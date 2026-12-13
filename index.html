@@ -4467,4 +4467,14 @@ render();
 })();
 </script>
 
-<script>if("serviceWorker" in navigator && location.protocol !== "file:"){navigator.serviceWorker.register("./sw.js").catch(console.error);}</script></body></html>
+<script>
+(()=>{const VERSION='1.0.3';let busy=false,reg;
+const panel=document.createElement('details');panel.style.cssText='position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
+panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
+const status=panel.querySelector('[role=status]');
+async function check(manual=false){if(busy)return;busy=true;try{if(reg)await reg.update();const response=await fetch('./version.json?t='+Date.now(),{cache:'no-store'});if(!response.ok)throw Error('HTTP '+response.status);const remote=await response.json();if(remote.version!==VERSION){status.textContent='Nouvelle version : '+remote.version;panel.open=true;panel.querySelector('button').textContent='Installer la mise à jour';panel.querySelector('button').onclick=()=>{const u=new URL(location.href);u.searchParams.set('v',remote.version);location.replace(u.href);};}else if(manual)status.textContent='Application à jour.';}catch(e){if(manual)status.textContent='Vérification impossible. Réessaie en ligne.';}finally{busy=false;}}
+panel.querySelector('button').onclick=()=>check(true);
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>{reg=r;check();}).catch(()=>check());else check();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)check();});window.addEventListener('online',()=>check());
+})();
+</script></body></html>
