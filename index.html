@@ -1300,7 +1300,7 @@ function pnlClear(sid,m){const P=pnl(sid);P.links=(P.links||[]).filter(l=>![l.a,
 function panelGeom(sid){
   const P=pnl(sid), ri=Math.min(ui.prow|0,P.rows.length-1), r=P.rows[ri], cs=symConds(sid), m=cs.length||1, out=[], ents={}, bw=PNL.W-20;
   r.slots.forEach((md,i)=>{if(!md)return; const x=PNL.sx0+i*PNL.sw;
-    if(md.t==='tele'){ents['B'+md.id+'A']={id:'B'+md.id+'A',k:'A',x:x+31.8,y:PNL.ry+17.8}; ents['B'+md.id+'B']={id:'B'+md.id+'B',k:'B',x:x+17.9,y:PNL.ry+17.8}; ents['B'+md.id+'P']={id:'B'+md.id+'P',k:'P',x:x+31.8,y:PNL.ry+140.1}; ents['B'+md.id+'Q']={id:'B'+md.id+'Q',k:'Q',x:x+17.9,y:PNL.ry+140.1}; return;}
+    if(md.t==='tele'){ents['B'+md.id+'A']={id:'B'+md.id+'A',k:'A',x:x+28.8,y:PNL.ry+5.9}; ents['B'+md.id+'B']={id:'B'+md.id+'B',k:'B',x:x+16.0,y:PNL.ry+5.9}; ents['B'+md.id+'P']={id:'B'+md.id+'P',k:'P',x:x+31.8,y:PNL.ry+140.1}; ents['B'+md.id+'Q']={id:'B'+md.id+'Q',k:'Q',x:x+17.9,y:PNL.ry+140.1}; return;}
     ents['B'+md.id+'N']={id:'B'+md.id+'N',k:'N',x:x+19.6,y:PNL.ey}; ents['B'+md.id+'L']={id:'B'+md.id+'L',k:'L',x:x+35.6,y:PNL.ey};});
   for(let i=0;i<NT;i++)ents['T'+(i+1)]={id:'T'+(i+1),k:'T',x:tx(i),y:293};
   cs.forEach((c,ci)=>{
