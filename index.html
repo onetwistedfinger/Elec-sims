@@ -1292,7 +1292,7 @@ function pnlClear(sid,m){const P=pnl(sid);P.links=(P.links||[]).filter(l=>![l.a,
 function panelGeom(sid){
   const P=pnl(sid), ri=Math.min(ui.prow|0,P.rows.length-1), r=P.rows[ri], cs=symConds(sid), m=cs.length||1, out=[], ents={}, bw=PNL.W-20;
   r.slots.forEach((md,i)=>{if(!md)return; const x=PNL.sx0+i*PNL.sw;
-    if(md.t==='tele'){ents['B'+md.id+'A']={id:'B'+md.id+'A',k:'A',x:x+34.6,y:PNL.ry+22.4}; ents['B'+md.id+'B']={id:'B'+md.id+'B',k:'B',x:x+62.4,y:PNL.ry+22.4}; ents['B'+md.id+'P']={id:'B'+md.id+'P',k:'P',x:x+34.6,y:PNL.ey}; ents['B'+md.id+'Q']={id:'B'+md.id+'Q',k:'Q',x:x+62.4,y:PNL.ey}; return;}
+    if(md.t==='tele'){ents['B'+md.id+'A']={id:'B'+md.id+'A',k:'A',x:x+31.2,y:PNL.ry+22.4}; ents['B'+md.id+'B']={id:'B'+md.id+'B',k:'B',x:x+17.3,y:PNL.ry+22.4}; ents['B'+md.id+'P']={id:'B'+md.id+'P',k:'P',x:x+31.2,y:PNL.ey}; ents['B'+md.id+'Q']={id:'B'+md.id+'Q',k:'Q',x:x+17.3,y:PNL.ey}; return;}
     ents['B'+md.id+'N']={id:'B'+md.id+'N',k:'N',x:x+19.6,y:PNL.ey}; ents['B'+md.id+'L']={id:'B'+md.id+'L',k:'L',x:x+35.6,y:PNL.ey};});
   for(let i=0;i<NT;i++)ents['T'+(i+1)]={id:'T'+(i+1),k:'T',x:tx(i),y:293};
   cs.forEach((c,ci)=>{
@@ -1380,16 +1380,16 @@ function panelView(sid){
   r.slots.map((m,i)=>[m,i]).reverse().forEach(([m,i])=>{
     const x=PNL.sx0+i*sw, isSel=ui.pslot===i;
     if(!m){
-      if(i>0&&r.slots[i-1]&&r.slots[i-1].t==='tele')return;
+
       s+='<rect x="'+(x+3)+'" y="'+ry+'" width="'+(sw-6)+'" height="'+mh+'" rx="4" style="fill:transparent;stroke:'+(isSel?'var(--accent)':'#E5B800')+';stroke-width:'+(isSel?2.6:1.5)+';stroke-dasharray:5 4"/>';
       s+='<text transform="translate('+(x+sw/2+3)+' '+(ry+mh/2)+') rotate(-90)" text-anchor="middle" style="font:600 10px var(--font-body);fill:#B58E00" pointer-events="none">libre</text>';
       s+='<rect data-act="pSel" data-arg="'+i+'" x="'+x+'" y="'+ry+'" width="'+sw+'" height="'+mh+'" style="fill:transparent;cursor:pointer"/>';
       return;
     }
     if(m.t==='tele'){
-      s+='<g transform="translate('+x+' '+ry+')" pointer-events="none">'+modBody({kind:'tele',on:!!(ui.tele&&ui.tele[m.id]),sel:isSel})+'</g>';
-      s+='<rect data-act="pSel" data-arg="'+i+'" x="'+x+'" y="'+ry+'" width="'+(sw*2-4)+'" height="'+mh+'" rx="3" style="fill:transparent;cursor:pointer"/>';
-      s+='<rect data-act="pTog" data-arg="'+i+'" x="'+(x+46)+'" y="'+(ry+56)+'" width="40" height="60" style="fill:transparent;cursor:pointer"/>';
+      s+='<g transform="translate('+x+' '+ry+') scale(.5 1)" pointer-events="none">'+modBody({kind:'tele',on:!!(ui.tele&&ui.tele[m.id]),sel:isSel})+'</g>';
+      s+='<rect data-act="pSel" data-arg="'+i+'" x="'+x+'" y="'+ry+'" width="'+sw+'" height="'+mh+'" rx="3" style="fill:transparent;cursor:pointer"/>';
+      s+='<rect data-act="pTog" data-arg="'+i+'" x="'+(x+23)+'" y="'+(ry+56)+'" width="20" height="60" style="fill:transparent;cursor:pointer"/>';
       return;
     }
     const nb=r.slots[i+1], fillG=(nb&&nb.t!=='tele')?'<g transform="scale('+(42/891)+' '+(160/1765)+')"><path d="'+BRKFILL+'" style="fill:#d4d4d4;stroke:none"/><rect x="590" y="49" width="162" height="7" style="fill:#030303"/><rect x="684" y="1683" width="152" height="7" style="fill:#030303"/></g>':'';
@@ -1419,7 +1419,8 @@ function panelView(sid){
     const e=G.ents[id], ob=byEnt[id]; if((ui.wire.linkPicks||[]).includes(id))s+='<circle cx="'+e.x+'" cy="'+e.y+'" r="6" style="fill:#2FA84F;stroke:#fff;stroke-width:1.5" pointer-events="none"/>';
     if(!/^B\d+[NLPAQB]$/.test(id))s+='<circle cx="'+e.x+'" cy="'+e.y+'" r="7" style="fill:#2b2f33;'+INK+';stroke-width:1.2"/>';
     if(ob)s+='<circle cx="'+e.x+'" cy="'+e.y+'" r="3.6" style="fill:'+(ob.w.c==='vertjaune'?'#2FA84F':COLORS[ob.w.c][1])+';stroke:#fff;stroke-width:.8" pointer-events="none"/>';
-    s+='<circle class="hot" data-ent="'+id+'" cx="'+e.x+'" cy="'+e.y+'" r="'+(/[ABPQ]$/.test(id)?13:9.5)+'" style="fill:transparent;pointer-events:all"/>';
+    if(/[ABPQ]$/.test(id))s+='<text x="'+e.x+'" y="'+(e.y-9)+'" text-anchor="middle" style="font:700 8px sans-serif;fill:#222;paint-order:stroke;stroke:#fff;stroke-width:2" pointer-events="none">'+({A:'A1',B:'A2',P:'1',Q:'2'}[e.k])+'</text>';
+    s+='<circle class="hot" data-ent="'+id+'" cx="'+e.x+'" cy="'+e.y+'" r="'+(/[ABPQ]$/.test(id)?6.8:8)+'" style="fill:transparent;pointer-events:all"/>';
   });
   G.ws.forEach(o=>{
     const conn=!!cn[o.key], isSel=sel===o.key;
@@ -3968,8 +3969,6 @@ function act(name,arg){
     case 'pSel':{const i=+arg; ui.pslot=ui.pslot===i?null:i; ui.wmsg=''; render(); break;}
     case 'pAdd':{const r=pnl(ui.wire.sym).rows[ui.prow|0]; let i=(ui.pslot!=null&&!r.slots[ui.pslot])?ui.pslot:r.slots.indexOf(null);
       if(i<0){ui.wmsg='Rangée pleine : ajoute une rangée.';}
-      else if(arg==='tele'&&(i+1>=r.slots.length||r.slots[i+1])){ui.wmsg='Le télérupteur occupe 2 places : choisis une place suivie d\'une place libre.';}
-      else if(arg!=='tele'&&i>0&&r.slots[i-1]&&r.slots[i-1].t==='tele'){ui.wmsg='Cette place est sous le télérupteur (il occupe 2 places).';}
       else if(arg==='tele'){r.slots[i]={id:String(data.nextId++),a:0,t:'tele',on:true}; ui.pslot=null; ui.wmsg='Télérupteur posé en place '+(i+1)+' : bornes 1 et 2 = contact, A1 et A2 = bobine.'; save();}
       else{r.slots[i]={id:String(data.nextId++),a:+arg,on:false}; ui.pslot=null; ui.wmsg=arg+' A posé en place '+(i+1)+' (coupé). Pense au peigne.'; save();}
       render(); break;}
