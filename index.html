@@ -3985,7 +3985,7 @@ function act(name,arg){
     case 'pType':{const r=pnl(ui.wire.sym).rows[ui.prow|0]; r.type=r.type==='AC'?'A':'AC'; save(); render(); break;}
     case 'pAmp':{const r=pnl(ui.wire.sym).rows[ui.prow|0]; r.amp=r.amp===63?40:63; save(); render(); break;}
     case 'pTog':{const m=pnl(ui.wire.sym).rows[ui.prow|0].slots[+arg]; if(m&&m.t==='tele'){ui.tele=ui.tele||{}; ui.tele[m.id]=!ui.tele[m.id]; ui.wmsg='Télérupteur '+(ui.tele[m.id]?'enclenché (contact fermé).':'déclenché (contact ouvert).');} else if(m){m.on=!m.on; ui.wmsg=m.a+' A '+(m.on?'armé.':'coupé.');} save(); render(); break;}
-    case 'pSel':{const i=+arg; ui.pslot=ui.pslot===i?null:i; ui.wmsg=''; render(); break;}
+    case 'pSel':{const i=+arg; if(pnl(ui.wire.sym).rows[ui.prow|0].slots[i])break; ui.pslot=ui.pslot===i?null:i; ui.wmsg=''; render(); break;}
     case 'pAdd':{const r=pnl(ui.wire.sym).rows[ui.prow|0]; let i=(ui.pslot!=null&&!r.slots[ui.pslot])?ui.pslot:r.slots.indexOf(null);
       if(i<0){ui.wmsg='Rangée pleine : ajoute une rangée.';}
       else if(arg==='tele'){r.slots[i]={id:String(data.nextId++),a:0,t:'tele',on:true}; ui.pslot=null; ui.wmsg='Télérupteur posé en place '+(i+1)+' : bornes 1 et 2 = contact, A1 et A2 = bobine.'; save();}
@@ -4503,7 +4503,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.10';let busy=false,reg;
+(()=>{const VERSION='1.1.11';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
