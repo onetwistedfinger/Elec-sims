@@ -413,7 +413,7 @@ try{
 }catch(e){}
 lvRestore(); histPush();
 function persist(){try{lvSync();localStorage.setItem(KEY,JSON.stringify(data));localStorage.setItem('elec-sim-ts',String(Date.now()));}catch(e){} if(typeof cloudPush==='function')cloudPush();}
-function save(){persist(); histPush(); if(typeof updUndo==='function')updUndo();}
+function save(){persist(); try{if(validPlan(data))localStorage.setItem('elec-sim-recovery',JSON.stringify(data));}catch(e){} histPush(); if(typeof updUndo==='function')updUndo();}
 const LIB='elec-sim-lib';
 function autoBak(){try{lvSync(); if(!data.rooms||!data.rooms.length)return; const snap=plain(), s=JSON.stringify(snap), lib=libLoad(); if(lib.some(x=>x.d&&JSON.stringify(x.d)===s))return;
   const keep=lib.filter(x=>x.auto).sort((a,b)=>b.t-a.t).slice(0,5).map(x=>x.id); const out=lib.filter(x=>!x.auto||keep.indexOf(x.id)>=0);
@@ -4463,16 +4463,23 @@ async function cloudWrite(){
     }
   }catch(e){}
 })();
+window.elecBackup={
+exportData(){const plans=libLoad().slice();const add=d=>{if(validPlan(d)&&!plans.some(p=>JSON.stringify(p.d)===JSON.stringify(d)))plans.push({id:'backup'+Date.now()+Math.random().toString(36).slice(2),name:d.name||'Plan en cours',t:Date.now(),d});};add(plain());try{add(JSON.parse(localStorage.getItem('elec-sim-recovery')||'null'));}catch(e){}return {format:'elec-library',version:1,plans};},
+restore(b){if(!b||b.format!=='elec-library'||b.version!==1||!Array.isArray(b.plans)||!b.plans.every(p=>p&&validPlan(p.d)))throw Error('Fichier de sauvegarde invalide.');const l=libLoad();let n=0;for(const p of b.plans){if(l.some(q=>JSON.stringify(q.d)===JSON.stringify(p.d)))continue;l.push({id:'restore'+Date.now()+Math.random().toString(36).slice(2),name:String(p.name||p.d.name||'Plan importé'),t:Date.now(),d:p.d});n++;}if(!libSave(l))throw Error('Stockage insuffisant.');render();return n;}
+};
 render();
 })();
 </script>
 
 <script>
-(()=>{const VERSION='1.0.3';let busy=false,reg;
+(()=>{const VERSION='1.0.4';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
-async function check(manual=false){if(busy)return;busy=true;try{if(reg)await reg.update();const response=await fetch('./version.json?t='+Date.now(),{cache:'no-store'});if(!response.ok)throw Error('HTTP '+response.status);const remote=await response.json();if(remote.version!==VERSION){status.textContent='Nouvelle version : '+remote.version;panel.open=true;panel.querySelector('button').textContent='Installer la mise à jour';panel.querySelector('button').onclick=()=>{const u=new URL(location.href);u.searchParams.set('v',remote.version);location.replace(u.href);};}else if(manual)status.textContent='Application à jour.';}catch(e){if(manual)status.textContent='Vérification impossible. Réessaie en ligne.';}finally{busy=false;}}
+async function check(manual=false){if(busy)return;busy=true;try{if(reg)await reg.update();const response=await fetch('./version.json?t='+Date.now(),{cache:'no-store'});if(!response.ok)throw Error('HTTP '+response.status);const remote=await response.json();if(remote.version!==VERSION){status.textContent='Nouvelle version : '+remote.version;panel.open=true;panel.querySelector('button').textContent='Installer la mise à jour';panel.querySelector('button').onclick=()=>{if(!confirm('As-tu exporté une sauvegarde de tes plans ?'))return;const u=new URL(location.href);u.searchParams.set('v',remote.version);location.replace(u.href);};}else if(manual)status.textContent='Application à jour.';}catch(e){if(manual)status.textContent='Vérification impossible. Réessaie en ligne.';}finally{busy=false;}}
+const backup=document.createElement('button');backup.textContent='Exporter la bibliothèque';backup.type='button';panel.appendChild(backup);
+backup.onclick=()=>{try{const blob=new Blob([JSON.stringify(window.elecBackup.exportData())],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='elec-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);status.textContent='Enregistre le fichier dans Fichiers.';}catch(e){status.textContent='Export impossible : '+e.message;}};
+const file=document.createElement('input');file.type='file';file.accept='.json,application/json';file.hidden=true;panel.appendChild(file);const restore=document.createElement('button');restore.type='button';restore.textContent='Importer la bibliothèque';panel.appendChild(restore);restore.onclick=()=>file.click();file.onchange=async()=>{try{if(file.files[0])status.textContent=window.elecBackup.restore(JSON.parse(await file.files[0].text()))+' plan(s) ajouté(s).';}catch(e){status.textContent=e.message;}finally{file.value='';}};
 panel.querySelector('button').onclick=()=>check(true);
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>{reg=r;check();}).catch(()=>check());else check();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)check();});window.addEventListener('online',()=>check());
