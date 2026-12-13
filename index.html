@@ -1373,6 +1373,9 @@ function panelView(sid){
     s+='<rect data-act="pComb" data-arg="'+i+'" x="'+x+'" y="'+(ry-24)+'" width="'+sw+'" height="24" style="fill:transparent;cursor:pointer"/>';
   }
   s+='<text x="'+(PNL.sx0+PNL.N*sw+4)+'" y="'+(ry-7)+'" class="wt2" style="font-size:8px">peigne</text>';
+  (P.links||[]).forEach((l,li)=>{const a=G.ents[l.a],b=G.ents[l.b]; if(!a||!b)return; const yU=ry+mh+10+(li%3)*6, rr=Math.min(8,Math.abs(b.x-a.x)/2), sg=Math.sign(b.x-a.x)||1;
+    const d=Math.abs(b.x-a.x)<1?'M'+a.x+' '+a.y+' V'+yU+' V'+b.y:'M'+a.x+' '+a.y+' V'+(yU-rr)+' Q'+a.x+' '+yU+' '+(a.x+sg*rr)+' '+yU+' H'+(b.x-sg*rr)+' Q'+b.x+' '+yU+' '+b.x+' '+(yU-rr)+' V'+b.y;
+    s+=wireDraw(d,l.c,4.5);});
   /* modules */
   r.slots.map((m,i)=>[m,i]).reverse().forEach(([m,i])=>{
     const x=PNL.sx0+i*sw, isSel=ui.pslot===i;
@@ -1412,7 +1415,6 @@ function panelView(sid){
     if(e)s+=wireDraw('M'+o.x+' '+(PNL.ty+9)+' C'+o.x+' '+(PNL.ty-90)+' '+e.x+' 312 '+e.x+' '+(e.y+2),o.w.c,4.5);
     else{s+=wireDraw('M'+o.x+' '+(PNL.ty+9)+' L'+o.x+' '+(PNL.ty-36),o.w.c,4.5); const a=rowOfEnt(id); s+='<text class="wt2" x="'+o.x+'" y="'+(PNL.ty-42)+'" text-anchor="middle" style="font-size:8px">'+(a>=0?'rangée '+(a+1):'?')+'</text>';}
   });
-  (P.links||[]).forEach(l=>{const a=G.ents[l.a],b=G.ents[l.b];if(a&&b)s+=wireDraw('M'+a.x+' '+a.y+' C'+a.x+' 270 '+b.x+' 270 '+b.x+' '+b.y,l.c,4.5);});
   Object.keys(G.ents).forEach(id=>{
     const e=G.ents[id], ob=byEnt[id]; if((ui.wire.linkPicks||[]).includes(id))s+='<circle cx="'+e.x+'" cy="'+e.y+'" r="6" style="fill:#2FA84F;stroke:#fff;stroke-width:1.5" pointer-events="none"/>';
     if(!/^B\d+[NLPAQB]$/.test(id))s+='<circle cx="'+e.x+'" cy="'+e.y+'" r="7" style="fill:#2b2f33;'+INK+';stroke-width:1.2"/>';
@@ -2055,7 +2057,7 @@ function planSVG(){
         let f=(ev[0]+(ev[1]-ev[0])*0.25)/len, pp=w2p(r,sd,len*f,0), tries=0;
         while(tries<6&&used.some(q=>Math.hypot(q.x-pp.x,q.y-pp.y)<u(18))){f+=u(20)/len; if(f>0.9)f=0.12; pp=w2p(r,sd,len*f,0); tries++;}
         used.push(pp);
-        wallS+='<g class="wl" data-wall="'+r.id+'|'+sd+'" tabindex="0" role="button" aria-label="'+esc(r.n)+', mur '+wlabel(r,sd)+'"'+((ui.tool||ui.cut||ui.mode==='cond')?' style="pointer-events:none"':'')+'><line class="wlh" x1="'+a.x+'" y1="'+a.y+'" x2="'+c.x+'" y2="'+c.y+'"/><line class="wlv" x1="'+a0.x+'" y1="'+a0.y+'" x2="'+c0.x+'" y2="'+c0.y+'"/><circle class="pill" cx="'+pp.x+'" cy="'+pp.y+'" r="'+u(8)+'"/><text class="pl" x="'+pp.x+'" y="'+(pp.y+u(3.6))+'" style="'+fs(isComp(r)?8.5:10.5)+'">'+wlabel(r,sd)+'</text></g>';
+        wallS+='<g class="wl" data-wall="'+r.id+'|'+sd+'" tabindex="0" role="button" aria-label="'+esc(r.n)+', mur '+wlabel(r,sd)+'"'+((ui.tool||ui.cut||(ui.mode==='cond'&&!ui.wunl))?' style="pointer-events:none"':'')+'><line class="wlh" x1="'+a.x+'" y1="'+a.y+'" x2="'+c.x+'" y2="'+c.y+'"/><line class="wlv" x1="'+a0.x+'" y1="'+a0.y+'" x2="'+c0.x+'" y2="'+c0.y+'"/><circle class="pill" cx="'+pp.x+'" cy="'+pp.y+'" r="'+u(8)+'"/><text class="pl" x="'+pp.x+'" y="'+(pp.y+u(3.6))+'" style="'+fs(isComp(r)?8.5:10.5)+'">'+wlabel(r,sd)+'</text></g>';
       });
     });
   }
@@ -2492,7 +2494,7 @@ function renderPlan(){
   let h=tabs+cwseg+PB[0]+PB[1]+vseg;
   const tb='<div id="planTb">'
       +'<div class="tbar2">'+iconBtn('delPlan',undefined,'trash',M==='furn'?'Supprimer le meuble sélectionné':M==='syms'?'Supprimer l\'appareil sélectionné':M==='cond'?'Supprimer la gaine sélectionnée':'Supprimer la sélection (pièce, porte, fenêtre ou escalier)',{dis:!delTarget(),danger:true})+slider(M)
-      +(M==='syms'?iconBtn('lock',undefined,ui.lock?'lock':'unlock',ui.lock?'Appareils verrouillés (toucher pour déverrouiller)':'Verrouiller les appareils',{on:!!ui.lock}):(M==='furn'?iconBtn('flock',undefined,ui.flock?'lock':'unlock',ui.flock?'Tailles verrouillées (toucher pour déverrouiller)':'Verrouiller les tailles des meubles',{on:!!ui.flock}):''))+undoBtns(1)+'</div>'+(wallRowHtml?'<div class="tbar2" style="margin-top:6px">'+wallRowHtml+'</div>':'')+wallHintHtml+'</div>';
+      +(M==='syms'?iconBtn('lock',undefined,ui.lock?'lock':'unlock',ui.lock?'Appareils verrouillés (toucher pour déverrouiller)':'Verrouiller les appareils',{on:!!ui.lock}):(M==='furn'?iconBtn('flock',undefined,ui.flock?'lock':'unlock',ui.flock?'Tailles verrouillées (toucher pour déverrouiller)':'Verrouiller les tailles des meubles',{on:!!ui.flock}):(M==='cond'?iconBtn('wlock',undefined,ui.wunl?'unlock':'lock',ui.wunl?'Murs déverrouillés (toucher pour verrouiller la sélection des murs)':'Murs verrouillés (toucher pour déverrouiller la sélection des murs)',{on:!ui.wunl}):'')))+undoBtns(1)+'</div>'+(wallRowHtml?'<div class="tbar2" style="margin-top:6px">'+wallRowHtml+'</div>':'')+wallHintHtml+'</div>';
   let below='';
   if(fr){
     below+='<div class="row" style="margin-top:6px">'+groupsList().map(g=>'<button type="button" class="ghost'+(gid(g[0])===gid(fr)?' on2':'')+'" data-act="focusRoom" data-arg="'+g[0].id+'">'+esc(g[0].n)+'</button>').join('')+'</div>';
@@ -4031,6 +4033,7 @@ function act(name,arg){
     case 'cmv':{const q=String(arg).split('|'), sid=q[0], cid=q[1], d=+q[2], cs=symConds(sid), ids=cs.map(c=>c.id), i=ids.indexOf(cid), j=i+d; if(i>=0&&j>=0&&j<ids.length){ids.splice(i,1); ids.splice(j,0,cid); (data.cord||(data.cord={}))[sid]=ids; save(); render();} break;}
     case 'lock':ui.lock=!ui.lock;render();break;
     case 'clock':ui.clock=!ui.clock;render();break;
+    case 'wlock':ui.wunl=!ui.wunl;render();break;
     case 'flock':ui.flock=!ui.flock;render();break;
     case 'clearWall':{
       const r0=ui.room, s0=ui.side; dropSymbols(p=>p.r===r0&&p.s===s0); ui.sel=null; save(); redrawWall(); break;}
@@ -4103,7 +4106,7 @@ view.addEventListener('click',function(e){
       ui.wmsg=ui.wire.w?'Fil choisi. Touche la borne où le brancher, ou d\'autres fils à relier dans un Wago.':''; render(); return;
     }
     if(en){
-      const id=en.dataset.ent; if(wkind(sid)==='panel'&&!ui.wire.w&&/^B\d+[NLABPQ]$/.test(id)){act('pLinkPick',id);return;} const occ=Object.keys(cn).filter(k=>k.indexOf(sid+'|')===0&&cn[k]===id)[0];
+      const id=en.dataset.ent; const occ=Object.keys(cn).filter(k=>k.indexOf(sid+'|')===0&&cn[k]===id)[0]; if(wkind(sid)==='panel'&&!ui.wire.w&&!occ&&/^B\d+[NLABPQ]$/.test(id)){act('pLinkPick',id);return;}
       if(ui.wire.w){if(wireConnect(sid,ui.wire.w,id)===false){render();return;} ui.wsel=(ui.wsel||[]).filter(function(q){return q!==ui.wire.w;}); ui.wire.w=null; ui.wmsg=wireStat(sid).ok?'Appareil entièrement câblé.':''; save(); render(); return;}
       if(occ){delete cn[occ]; ui.wire.w=occ; ui.wmsg='Fil débranché. Choisis une entrée.'; save(); render(); return;}
       ui.wmsg='Choisis d\'abord un fil en bas.'; render(); return;
@@ -4127,7 +4130,7 @@ view.addEventListener('click',function(e){
   if((el=t.closest('[data-pk]'))){const p=el.dataset.pk.split('|').map(Number); addRect({x:p[0],y:p[1],w:p[2],h:p[3]}); return;}
   if((el=t.closest('[data-wall]'))&&(ui.mode==='syms'||(ui.mode==='cond'&&ui.stage==='idle'))&&!ui.tool&&!ui.cut){openWall(el.dataset.wall);return;}
   if((el=t.closest('[data-cwsym]'))&&ui.mode==='cond'){ if(ui.stage==='pickA'||ui.stage==='pickB'){onPoint(el.dataset.cwsym);} return;}
-  if((el=t.closest('[data-cid]'))&&ui.mode==='cond'&&ui.stage==='idle'){ui.selC=el.dataset.cid;ui.msg='';render();return;}
+  if((el=t.closest('[data-cid]'))&&ui.mode==='cond'&&ui.stage==='idle'){ui.selC=el.dataset.cid;ui.msg='';ui.keepSc=true;render();return;}
   if((el=t.closest('[data-room]'))){
     if((ui.mode==='rooms'||ui.mode==='cond'||ui.mode==='syms')&&ui.cut==='addw'){
       const pt=svgPt('#planSvg',e,0), rr=room(el.dataset.room);
@@ -4151,7 +4154,7 @@ view.addEventListener('click',function(e){
   const svgXY=function(svg,e){const m=svg.getScreenCTM(); if(!m)return null; const p=svg.createSVGPoint(); p.x=e.clientX; p.y=e.clientY; const q=p.matrixTransform(m.inverse()); return {x:q.x,y:q.y};};
   view.addEventListener('pointerdown',function(e){
     if(ui.screen!=='plan'||ui.mode!=='3d'||!ui.wire)return;
-    if(wkind(ui.wire.sym)==='panel'&&e.target.closest('[data-ent]')&&!ui.wire.w)return;
+    {const en0=e.target.closest('[data-ent]'); if(wkind(ui.wire.sym)==='panel'&&en0&&!ui.wire.w){const cn0=conns(), sid0=ui.wire.sym; if(!Object.keys(cn0).some(function(k){return k.indexOf(sid0+'|')===0&&cn0[k]===en0.dataset.ent;}))return;}}
     const we=e.target.closest&&e.target.closest('[data-wire]'); let key=null, fromEnt=false;
     if(we&&!conns()[we.dataset.wire])key=we.dataset.wire;
     else{const en=e.target.closest&&e.target.closest('[data-ent]'); if(en){const cn=conns(), sid=ui.wire.sym; key=Object.keys(cn).filter(function(k){return k.indexOf(sid+'|')===0&&cn[k]===en.dataset.ent;})[0]||null; fromEnt=!!key;}}
@@ -4482,10 +4485,12 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.0.9';let busy=false,reg;
-const panel=document.createElement('details');panel.style.cssText='position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
+(()=>{const VERSION='1.1.0';let busy=false,reg;
+const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
+const place=()=>{const n=document.querySelector('.bnav'); const r=n&&n.getBoundingClientRect(); const off=(r&&r.height>0&&r.top<innerHeight)?Math.max(0,innerHeight-r.top):0; panel.style.bottom='calc('+(off+8)+'px + '+(off?'0px':'env(safe-area-inset-bottom,0px)')+')';};
+place();new MutationObserver(place).observe(document.body,{childList:true,subtree:true});addEventListener('resize',place);addEventListener('scroll',place,{passive:true});
 async function check(manual=false){if(busy)return;busy=true;try{if(reg)await reg.update();const response=await fetch('./version.json?t='+Date.now(),{cache:'no-store'});if(!response.ok)throw Error('HTTP '+response.status);const remote=await response.json();if(remote.version!==VERSION){status.textContent='Nouvelle version : '+remote.version;panel.open=true;panel.querySelector('button').textContent='Installer la mise à jour';panel.querySelector('button').onclick=()=>{if(!confirm('As-tu exporté une sauvegarde de tes plans ?'))return;const u=new URL(location.href);u.searchParams.set('v',remote.version);location.replace(u.href);};}else if(manual)status.textContent='Application à jour.';}catch(e){if(manual)status.textContent='Vérification impossible. Réessaie en ligne.';}finally{busy=false;}}
 const backup=document.createElement('button');backup.textContent='Exporter la bibliothèque';backup.type='button';panel.appendChild(backup);
 backup.onclick=()=>{try{const blob=new Blob([JSON.stringify(window.elecBackup.exportData())],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='elec-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);status.textContent='Enregistre le fichier dans Fichiers.';}catch(e){status.textContent='Export impossible : '+e.message;}};
