@@ -460,8 +460,9 @@ async function encodePlan(d){
   return tag+':'+b64u(out);
 }
 async function decodePlan(code){
-  const clean=String(code).replace(/[\s​-‍﻿ ]+/g,'');
-  const m=clean.match(/(ELEC[1-4]):([A-Za-z0-9+\/=_-]+)/);
+  const clean=String(code).normalize('NFKC').replace(/[\s\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g,'').replace(/[\u2010-\u2015\u2212]/g,'-');
+  const m=clean.match(/(ELEC[1-4]):([A-Za-z0-9+\/=_-]+)/i);
+  if(m)m[1]=m[1].toUpperCase();
   if(!m)throw new Error('Ce code n\'est pas reconnu. Copie-le en entier, de « ELEC » jusqu\'à la fin.');
   let d;
   try{
