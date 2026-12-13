@@ -2305,7 +2305,7 @@ function roomPanel(){
   const sr=room(ui.selRoom), o=ui.selO&&opn(ui.selO);
   const stl=t=>tile('furn',t,FURN[t].n,furnIcon(t),'');
   let h='<span class="f" style="margin:0">Portes, fenêtres et escaliers</span><div class="palette p3 pc">'
-    +tile('op','door','Porte',opIcon('door'),OPEN.door.w+' cm')+tile('op','window','Fenêtre',opIcon('window'),OPEN.window.w+' cm')+tile('op','patio','Porte patio',opIcon('patio'),OPEN.patio.w+' cm')+'<span></span>'+['esc_d','esc_l','esc_u'].map(stl).join('')+'</div>';
+    +tile('op','door','Porte',opIcon('door'),OPEN.door.w+' cm')+tile('op','window','Fenêtre',opIcon('window'),OPEN.window.w+' cm')+tile('op','patio','Porte patio',opIcon('patio'),OPEN.patio.w+' cm')+['esc_d','esc_l','esc_u'].map(stl).join('')+'</div>';
   const sf=ui.selF&&data.furn.find(x=>x.id===ui.selF&&isStair(x.t));
   if(sf)h+='<div class="card"><p class="sum" style="margin-top:0" id="finfo">'+esc(fInfo(sf))+'</p><div class="row" style="margin-top:0">'+arrows()+ib('rotF',undefined,'rot','Pivoter de 90° ('+(sf.rot||0)+'°)')+ib('flipF',undefined,'flip','Inverser le sens')+ib('fReset',undefined,'reset','Taille d\'origine')+ib('delF',undefined,'trash','Supprimer l\'escalier')+'</div></div>';
   if(o){
