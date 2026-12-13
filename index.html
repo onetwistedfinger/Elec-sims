@@ -1415,9 +1415,9 @@ function panelView(sid){
   (P.links||[]).forEach(l=>{const a=G.ents[l.a],b=G.ents[l.b];if(a&&b)s+=wireDraw('M'+a.x+' '+a.y+' C'+a.x+' 270 '+b.x+' 270 '+b.x+' '+b.y,l.c,4.5);});
   Object.keys(G.ents).forEach(id=>{
     const e=G.ents[id], ob=byEnt[id]; if(ui.wire.linkStart===id)s+='<circle cx="'+e.x+'" cy="'+e.y+'" r="15" style="fill:none;stroke:#2FA84F;stroke-width:3" pointer-events="none"/>';
-    if(/[ABPQ]$/.test(id)||!/^B\d+[NLPAQB]$/.test(id))s+='<circle cx="'+e.x+'" cy="'+e.y+'" r="7" style="fill:#2b2f33;'+INK+';stroke-width:1.2"/>';
+    if(!/^B\d+[NLPAQB]$/.test(id))s+='<circle cx="'+e.x+'" cy="'+e.y+'" r="7" style="fill:#2b2f33;'+INK+';stroke-width:1.2"/>';
     if(ob)s+='<circle cx="'+e.x+'" cy="'+e.y+'" r="3.6" style="fill:'+(ob.w.c==='vertjaune'?'#2FA84F':COLORS[ob.w.c][1])+';stroke:#fff;stroke-width:.8" pointer-events="none"/>';
-    if(/[ABPQ]$/.test(id))s+='<text x="'+e.x+'" y="'+(e.y-10)+'" text-anchor="middle" style="font:700 10px sans-serif;fill:var(--ink)" pointer-events="none">'+({A:'A1',B:'A2',P:'1',Q:'2'}[e.k])+'</text>'; s+='<circle class="hot" data-ent="'+id+'" cx="'+e.x+'" cy="'+e.y+'" r="'+(/[ABPQ]$/.test(id)?13:9.5)+'" style="fill:transparent;pointer-events:all"/>';
+    s+='<circle class="hot" data-ent="'+id+'" cx="'+e.x+'" cy="'+e.y+'" r="'+(/[ABPQ]$/.test(id)?13:9.5)+'" style="fill:transparent;pointer-events:all"/>';
   });
   G.ws.forEach(o=>{
     const conn=!!cn[o.key], isSel=sel===o.key;
@@ -1434,7 +1434,7 @@ function panelView(sid){
   const nm=r.slots.filter(Boolean).length;
   const sub=TYPES.tableau+' · rangée '+(ri+1)+'/'+P.rows.length+' · '+nm+' disjoncteur'+(nm>1?'s':'');
   let h='<div class="card" style="display:flex;flex-direction:column;gap:6px">'+wvHead(sid,sub,st);
-  h+='<p class="hint" style="margin:0">'+esc(ui.wmsg||'Ajoute des disjoncteurs (touche une place libre pour choisir où), pose les peignes, puis touche un fil et la borne N ou L du disjoncteur, ou la barrette de terre. Touche le levier pour armer ou couper. Télérupteur : bornes A1, A2, 1 et 2 sélectionnables.')+'</p>';
+  h+='<p class="hint" style="margin:0;height:5.5em;overflow:auto;overflow-anchor:none">'+esc(ui.wmsg||'Ajoute des disjoncteurs (touche une place libre pour choisir où), pose les peignes, puis touche un fil et la borne N ou L du disjoncteur, ou la barrette de terre. Touche le levier pour armer ou couper. Télérupteur : bornes A1, A2, 1 et 2 sélectionnables.')+'</p>';
   h+='<div class="row" style="margin-top:0"><button type="button" class="primary" data-act="wireBack">← Retour à la maquette</button><button type="button" class="ghost" data-act="wireClear">Tout débrancher</button></div>';
   h+='<div class="row" style="margin-top:0">'+P.rows.map((_,i)=>'<button type="button" class="ghost'+(i===ri?' on2':'')+'" data-act="pRow" data-arg="'+i+'">Rangée '+(i+1)+'</button>').join('')+(P.rows.length<6?'<button type="button" class="ghost" data-act="pAddRow">+ Rangée</button>':'')+(P.rows.length>1?'<button type="button" class="ghost" data-act="pDelRow">− Rangée</button>':'')+'</div>';
   h+='<span class="sec">Peigne (glisse-le sur le haut d\'une place)</span><div class="row" style="margin-top:0;gap:4px"><button type="button" class="brkT" data-act="pCombAll" aria-label="Peigne" title="Peigne"><svg width="40" height="62" viewBox="0 0 46 72" aria-hidden="true"><use href="#combImg" x="1" y="24" width="44" height="14"/>'+''+'<text x="23" y="65" text-anchor="middle" style="font:700 8px var(--font-body);fill:var(--ink)">peigne</text></svg></button></div>';
@@ -1442,6 +1442,7 @@ function panelView(sid){
   h+='<span class="sec">Disjoncteurs à poser'+(ui.pslot!=null&&!r.slots[ui.pslot]?' (place '+(ui.pslot+1)+')':'')+'</span><div class="row" style="margin-top:0;gap:4px">'+Object.keys(BRK).map(brkTile).join('')+'<button type="button" class="brkT" data-act="pAdd" data-arg="tele" aria-label="Poser un télérupteur" title="Télérupteur"><svg width="39" height="74" viewBox="0 0 60 112" aria-hidden="true"><g transform="translate(4 16) scale(.5)">'+modBody({kind:'tele',on:true})+'</g></svg></button></div>';
   h+='<div class="row"><button type="button" class="ghost'+(ui.wire.linkMode?' on2':'')+'" data-act="pLinkMode">Liaison interne</button>'+ (ui.wire.linkMode?['rouge','bleu','noir','orange','violet','marron'].filter(c=>COLORS[c]).map(c=>'<button type="button" class="ghost'+((ui.wire.linkColor||'rouge')===c?' on2':'')+'" data-act="pLinkColor" data-arg="'+c+'">'+esc(COLORS[c][0])+'</button>').join(''):'')+'</div>';
   h+=s;
+  if(ui.wire.linkMode)h+='<div class="row">'+Object.keys(G.ents).filter(id=>/^B\\d+[NLABPQ]$/.test(id)).map(id=>'<button type="button" class="ghost'+(ui.wire.linkStart===id?' on2':'')+'" data-act="pLinkPick" data-arg="'+id+'">'+esc(id.slice(0,-1)+' · '+({A:'A1',B:'A2',P:'1',Q:'2'}[id.slice(-1)]||id.slice(-1)))+'</button>').join('')+'</div>';
   const labelEnt=id=>{const m=P.rows.flatMap(r=>r.slots).find(m=>m&&'B'+m.id===id.slice(0,-1));return (m?(m.t==='tele'?'TL':'C'+m.a)+' #'+m.id:'')+' '+({A:'A1',B:'A2',P:'1',Q:'2'}[id.slice(-1)]||id.slice(-1));};
   h+=(P.links||[]).map((l,i)=>'<div class="row"><span style="flex:1">'+esc(labelEnt(l.a)+' → '+labelEnt(l.b))+'</span><button type="button" class="ghost" data-act="pLinkDel" data-arg="'+i+'">Supprimer</button></div>').join('');
   h+='<div class="row" style="margin-top:0"><button type="button" class="ghost" data-act="pDpDel"'+(r.dp?'':' disabled')+'>Retirer le différentiel</button><button type="button" class="ghost" data-act="pDel"'+(ui.pslot!=null&&r.slots[ui.pslot]?'':' disabled')+'>Retirer le disjoncteur</button></div>';
@@ -3950,6 +3951,7 @@ function act(name,arg){
       save(); render(); break;}
     case 'bxz':{const z=Math.max(1,Math.min(3,(ui.bxz||1)+(arg==='+'?.5:-.5))); ui.bxz=z; render(); break;}
     case 'bxOut':if(ui.wire){bxOut(ui.wire.sym); ui.wire.w=null;}render();break;
+    case 'pLinkPick':{const sid=ui.wire.sym,P=pnl(sid),a=ui.wire.linkStart,id=arg;if(!a){ui.wire.linkStart=id;ui.wmsg='Choisis la deuxième borne.';}else{ui.wire.linkStart=null;if(a!==id){P.links=P.links||[];if(!P.links.some(l=>(l.a===a&&l.b===id)||(l.a===id&&l.b===a)))P.links.push({a,b:id,c:ui.wire.linkColor||'rouge'});save();ui.wmsg='Liaison ajoutée.';}}render();break;}
     case 'pLinkMode':ui.wire.linkMode=!ui.wire.linkMode;ui.wire.linkStart=null;ui.wire.w=null;ui.wmsg=ui.wire.linkMode?'Choisis deux bornes à relier.':'';render();break;
     case 'pLinkColor':ui.wire.linkColor=arg;render();break;
     case 'pLinkDel':{const P=pnl(ui.wire.sym);(P.links||[]).splice(+arg,1);save();render();break;}
@@ -4150,6 +4152,7 @@ view.addEventListener('click',function(e){
   const svgXY=function(svg,e){const m=svg.getScreenCTM(); if(!m)return null; const p=svg.createSVGPoint(); p.x=e.clientX; p.y=e.clientY; const q=p.matrixTransform(m.inverse()); return {x:q.x,y:q.y};};
   view.addEventListener('pointerdown',function(e){
     if(ui.screen!=='plan'||ui.mode!=='3d'||!ui.wire)return;
+    if(wkind(ui.wire.sym)==='panel'&&ui.wire.linkMode)return;
     const we=e.target.closest&&e.target.closest('[data-wire]'); let key=null, fromEnt=false;
     if(we&&!conns()[we.dataset.wire])key=we.dataset.wire;
     else{const en=e.target.closest&&e.target.closest('[data-ent]'); if(en){const cn=conns(), sid=ui.wire.sym; key=Object.keys(cn).filter(function(k){return k.indexOf(sid+'|')===0&&cn[k]===en.dataset.ent;})[0]||null; fromEnt=!!key;}}
@@ -4404,7 +4407,7 @@ function centerOn(sel){
 }
 function render(){
   try{relinkAll();}catch(e){}
-  const _a=view.querySelector('#planBox,#cwBox,#wallBox,.v3wrap,#bxScroll,#wireSvg'), _t=_a?_a.getBoundingClientRect().top:null, _bs=view.querySelector('#bxScroll'), _bl=_bs?_bs.scrollLeft:0, _bt=_bs?_bs.scrollTop:0;
+  const _a=view.querySelector('#wireSvg')||view.querySelector('#planBox,#cwBox,#wallBox,.v3wrap,#bxScroll'), _t=_a?_a.getBoundingClientRect().top:null, _bs=view.querySelector('#bxScroll'), _bl=_bs?_bs.scrollLeft:0, _bt=_bs?_bs.scrollTop:0;
   const _panel=!!(ui.wire&&wkind(ui.wire.sym)==='panel'&&view.querySelector('#wireSvg')); const _k=ui.screen, _sy=window.scrollY, _keep=_panel||(ui.screen==='plan'&&ui.mode==='test'&&lastKey==='plan'&&lastMode==='test')||!!ui.keepSc; ui.keepSc=false;
   const st=ui.screen==='start';
   if(ui.screen!=='plan'||!(ui.mode==='test'||(ui.mode==='3d'&&ui.cv!=='2d'&&!(ui.wire&&wirable(ui.wire.sym)))))stop3d();
@@ -4419,7 +4422,7 @@ function render(){
   if(_bs){const nb=view.querySelector('#bxScroll'); if(nb){nb.scrollLeft=_bl; nb.scrollTop=_bt;}}
   if(!_panel&&_t!==null&&_k===lastKey){const b=view.querySelector('#planBox,#cwBox,#wallBox,.v3wrap,#bxScroll,#wireSvg'); if(b){const dl=b.getBoundingClientRect().top-_t; if(Math.abs(dl)>1)window.scrollBy(0,dl);}}
   lastKey=_k; lastMode=ui.mode;
-  if(_keep){window.scrollTo(0,_sy); requestAnimationFrame(function(){window.scrollTo(0,_sy);});}
+  if(_panel&&ui.wire&&wkind(ui.wire.sym)==='panel'){const b=view.querySelector('#wireSvg');if(b&&_t!==null){const y=window.scrollY+b.getBoundingClientRect().top-_t;window.scrollTo(0,y);requestAnimationFrame(()=>{if(b.isConnected)window.scrollBy(0,b.getBoundingClientRect().top-_t);});}}else if(_keep){window.scrollTo(0,_sy); requestAnimationFrame(function(){window.scrollTo(0,_sy);});}
 }
 const slider=sc=>'<div class="slr" data-sl="'+sc+'" role="group" aria-label="Tout supprimer : glisse la corbeille vers la gauche"><span class="slt"><i>◀</i>Supprimer tout</span><button type="button" class="slk danger" aria-label="Glisser vers la gauche pour tout supprimer">'+ico('trash',20)+'</button></div>';
 (function(){let dr=null;
@@ -4480,7 +4483,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.0.7';let busy=false,reg;
+(()=>{const VERSION='1.0.8';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
