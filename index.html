@@ -1394,6 +1394,9 @@ function panelView(sid){
       d=Math.abs(b.x-a.x)<1?'M'+a.x+' '+a.y+' V'+yU+' V'+b.y:'M'+a.x+' '+a.y+' V'+(yU-rr)+' Q'+a.x+' '+yU+' '+(a.x+sg*rr)+' '+yU+' H'+(b.x-sg*rr)+' Q'+b.x+' '+yU+' '+b.x+' '+(yU-rr)+' V'+b.y;
     }
     s+=wireDraw(d,l.c,4.5);});
+  /* fils des bornes d'appareils : derrière les appareils, ils sortent du trou */
+  G.ws.forEach(o=>{const id=cn[o.key]; const e=id&&G.ents[id]; if(!e||!/^B\d+[NLABPQ]$/.test(id))return;
+    const top=e.y<ry+mh/2; s+=wireDraw('M'+o.x+' '+(PNL.ty+9)+' C'+o.x+' '+(PNL.ty-90)+' '+e.x+' 312 '+e.x+' '+(top?ry-4:e.y+2),o.w.c,4.5);});
   /* modules */
   r.slots.map((m,i)=>[m,i]).reverse().forEach(([m,i])=>{
     const x=PNL.sx0+i*sw, isSel=ui.pslot===i;
@@ -1426,17 +1429,20 @@ function panelView(sid){
   s+=combSvg(r,ry,sw,dx);
   /* Visible wire ends over the relay face, aligned with the terminal hit points. */
   (P.links||[]).forEach(l=>[l.a,l.b].forEach(id=>{const e=G.ents[id];if(e&&/[AB]$/.test(id))s+=wireDraw('M'+e.x+' '+(ry-4)+' V'+e.y,l.c,4.5).replace(/stroke-linecap="round"/g,'stroke-linecap="butt"');}));
+  G.ws.forEach(o=>{const id=cn[o.key],e=id&&G.ents[id]; if(e&&/^B\d+[AB]$/.test(id))s+=wireDraw('M'+e.x+' '+(ry-4)+' V'+e.y,o.w.c,4.5).replace(/stroke-linecap="round"/g,'stroke-linecap="butt"');});
   s+='<text x="'+(dx+dw/2)+'" y="'+(ry+mh+14)+'" text-anchor="middle" class="wt2" style="font-size:8.5px">Différentiel</text>';
   /* barrette de terre */
   s+='<rect x="'+(tx(0)-18)+'" y="282" width="'+(tx(NT-1)-tx(0)+36)+'" height="22" rx="3" style="fill:#2FA84F;'+INK+';stroke-width:1"/><text x="'+(tx(NT-1)+30)+'" y="297" text-anchor="middle" style="font:700 12px var(--font-mono);fill:#1E7A38">⏚</text>';
   s+=tubesSvg(G,PNL.ty,10,W-20,INK);
   G.ws.forEach(o=>{
     const id=cn[o.key]; if(!id)return; const e=G.ents[id];
+    if(e&&/^B\d+[NLABPQ]$/.test(id))return;
     if(e)s+=wireDraw('M'+o.x+' '+(PNL.ty+9)+' C'+o.x+' '+(PNL.ty-90)+' '+e.x+' 312 '+e.x+' '+(e.y+2),o.w.c,4.5);
     else{s+=wireDraw('M'+o.x+' '+(PNL.ty+9)+' L'+o.x+' '+(PNL.ty-36),o.w.c,4.5); const a=rowOfEnt(id); s+='<text class="wt2" x="'+o.x+'" y="'+(PNL.ty-42)+'" text-anchor="middle" style="font-size:8px">'+(a>=0?'rangée '+(a+1):'?')+'</text>';}
   });
   Object.keys(G.ents).forEach(id=>{
-    const e=G.ents[id], ob=byEnt[id]; if((ui.wire.linkPicks||[]).includes(id))s+='<circle cx="'+e.x+'" cy="'+e.y+'" r="6" style="fill:#2FA84F;stroke:#fff;stroke-width:1.5" pointer-events="none"/>';
+    const e=G.ents[id], ob=/^B\d+[NLPAQB]$/.test(id)?null:byEnt[id], sc=/^B\d+[AB]$/.test(id)?{x:e.x+(/B$/.test(id)?2.2:6.2),y:e.y+13.7}:e; if((ui.wire.linkPicks||[]).includes(id))s+='<circle cx="'+sc.x+'" cy="'+sc.y+'" r="6" style="fill:#2FA84F;stroke:#fff;stroke-width:1.5" pointer-events="none"/>';
+    if(sc!==e)s+='<circle class="hot" data-ent="'+id+'" cx="'+sc.x+'" cy="'+sc.y+'" r="6.8" style="fill:transparent;pointer-events:all"/>';
     if(!/^B\d+[NLPAQB]$/.test(id))s+='<circle cx="'+e.x+'" cy="'+e.y+'" r="7" style="fill:#2b2f33;'+INK+';stroke-width:1.2"/>';
     if(ob)s+='<circle cx="'+e.x+'" cy="'+e.y+'" r="3.6" style="fill:'+(ob.w.c==='vertjaune'?'#2FA84F':COLORS[ob.w.c][1])+';stroke:#fff;stroke-width:.8" pointer-events="none"/>';
     s+='<circle class="hot" data-ent="'+id+'" cx="'+e.x+'" cy="'+e.y+'" r="'+(/[ABPQ]$/.test(id)?6.8:8)+'" style="fill:transparent;pointer-events:all"/>';
@@ -4124,7 +4130,7 @@ view.addEventListener('click',function(e){
       ui.wmsg=ui.wire.w?'Fil choisi. Touche la borne où le brancher, ou d\'autres fils à relier dans un Wago.':''; render(); return;
     }
     if(en){
-      const id=en.dataset.ent; const occ=Object.keys(cn).filter(k=>k.indexOf(sid+'|')===0&&cn[k]===id)[0]; if(wkind(sid)==='panel'&&!ui.wire.w&&!occ&&/^B\d+[NLABPQ]$/.test(id)){act('pLinkPick',id);return;}
+      const id=en.dataset.ent; const occ=Object.keys(cn).filter(k=>k.indexOf(sid+'|')===0&&cn[k]===id)[0]; if(wkind(sid)==='panel'&&!ui.wire.w&&(!occ||(ui.wire.linkPicks||[]).length>0)&&/^B\d+[NLABPQ]$/.test(id)){act('pLinkPick',id);return;}
       if(ui.wire.w){if(wireConnect(sid,ui.wire.w,id)===false){render();return;} ui.wsel=(ui.wsel||[]).filter(function(q){return q!==ui.wire.w;}); ui.wire.w=null; ui.wmsg=wireStat(sid).ok?'Appareil entièrement câblé.':''; save(); render(); return;}
       if(occ){delete cn[occ]; ui.wire.w=occ; ui.wmsg='Fil débranché. Choisis une entrée.'; save(); render(); return;}
       ui.wmsg='Choisis d\'abord un fil en bas.'; render(); return;
@@ -4503,7 +4509,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.11';let busy=false,reg;
+(()=>{const VERSION='1.1.12';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
