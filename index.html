@@ -1158,12 +1158,13 @@ function boxView(sid){
   const sides={bas:[],haut:[],gauche:[],droite:[]};
   G.cs.forEach(c=>{sides[bxSide(sid,c)].push(c);});
   Object.keys(sides).forEach(k=>{const l=sides[k], n=l.length; l.forEach((c,i)=>{c._k=(c.bxo&&c.bxo[sid]!=null)?c.bxo[sid]:((i+.5)/n*2*V.R-V.R);}); l.sort((a,b)=>a._k-b._k);});
-  const BK=.65, tubeW=(c,colw)=>{const n=G.ws.filter(z=>z.c===c).length, sp=Math.max(8,Math.min(24,(colw-12)/Math.max(1,n))); return BK*Math.min(colw-3,74);};
+  const BK=.65, tubeW=(c,colw)=>{const n=G.ws.filter(z=>z.c===c).length;return Math.min(BK*(n>=4?Math.min(150,74+(n-3)*26):74),Math.max(1,colw-6));};
+  const wireSpacing=(c,colw,n)=>n>=4?Math.min(24*BK,(tubeW(c,colw)-9*BK)/Math.max(1,n)):Math.min(24,(Math.min(colw-3,74)-14)/Math.max(1,n))*BK;
   const bxTh=(lst,c,colw)=>{const tw=tubeW(c,colw), th=28+((lst.length>3?48:V.TH)-28); return tubeParts(0,0,tw,th-28).len+28;};
-  const wsc=(c,colw)=>{const n=G.ws.filter(z=>z.c===c).length, sp=Math.min(24,(Math.min(colw-3,74)-14)/Math.max(1,n))*BK; return Math.min(tubeW(c,colw)/355,(sp-1)/71);};
+  const wsc=(c,colw)=>{const n=G.ws.filter(z=>z.c===c).length, sp=wireSpacing(c,colw,n); return Math.min(tubeW(c,colw)/355,(sp-1)/71);};
   const WRK=(a,b)=>({bleu:0,rouge:1,noir:1.2,marron:1.3,vertjaune:2}[a.w.c]??1.5)-({bleu:0,rouge:1,noir:1.2,marron:1.3,vertjaune:2}[b.w.c]??1.5), TIPV=V.R-8, WK=k=>(WCOL.indexOf(k)>=0?k:'gris');
   G.ws.forEach(o=>{
-    const side=bxSide(sid,o.c), lst=sides[side], ci=lst.indexOf(o.c), colw=bw/lst.length, ws=G.ws.filter(z=>z.c===o.c).sort(WRK), j=ws.indexOf(o), sp=Math.min(24,(Math.min(colw-3,74)-14)/Math.max(1,ws.length));
+    const side=bxSide(sid,o.c), lst=sides[side], ci=lst.indexOf(o.c), colw=bw/lst.length, ws=G.ws.filter(z=>z.c===o.c).sort(WRK), j=ws.indexOf(o), sp=wireSpacing(o.c,colw,ws.length)/BK;
     o.side=side; o.u=-V.R+(ci+.5)*colw+(j-(ws.length-1)/2)*sp*BK*((side==='haut'||side==='droite')?-1:1); o.cu=-V.R+(ci+.5)*colw;
     const p1=bxT(side,o.u,TIPV), bb=bxT(side,o.u,V.TV); o.px=p1[0]; o.py=p1[1]; o.lx=p1[0]; o.ly=p1[1]; o.bx=bb[0]; o.by=bb[1];
   });
@@ -4498,7 +4499,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.6';let busy=false,reg;
+(()=>{const VERSION='1.1.7';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
