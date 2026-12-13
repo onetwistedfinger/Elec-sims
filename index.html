@@ -641,7 +641,12 @@ function conduitPaths(){
   const maxW=Math.max.apply(null,[3.6].concat(data.conduits.map(c=>WPX[c.diam]||3.6)));
   data.conduits.forEach(c=>{
     const a=ptPos(c.a), b=ptPos(c.b); if(!a||!b)return;
-    const base=condBase(c,a,b,N), w=(WPX[c.diam]||3.6)*U, nm=[];
+    let base=condBase(c,a,b,N); const w=(WPX[c.diam]||3.6)*U, nm=[];
+    const pa=ptOf(c.a), pb=ptOf(c.b);
+    const rr=pa&&pb&&pa.t==='dcl'&&pb.t==='dcl'?data.rooms.find(r=>[a,b].every(p=>p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h)):null;
+    const inside=p=>!rr||(p[0]>=rr.x&&p[0]<=rr.x+rr.w&&p[1]>=rr.y&&p[1]<=rr.y+rr.h);
+    if(rr&&!base.every(inside))base=sampleCurve(a,defVia(a,b),b,N);
+    if(rr&&!base.every(inside))base=sampleCurve(a,{x:(a.x+b.x)/2,y:(a.y+b.y)/2},b,N);
     for(let i=0;i<=N;i++){
       const p=base[Math.max(0,i-1)], q=base[Math.min(N,i+1)], dx=q[0]-p[0], dy=q[1]-p[1], l=Math.hypot(dx,dy)||1;
       nm.push([-dy/l,dx/l]);
@@ -658,6 +663,7 @@ function conduitPaths(){
         const t=i/N, e=Math.min(t,1-t)/0.09, win=e>=1?1:e*e*(3-2*e);
         const sm=t*t*(3-2*t), off=k*step*win+cl(fa)*(1-sm)*(1-sm)+cl(fb)*sm*sm; return [p[0]+nm[i][0]*off, p[1]+nm[i][1]*off];
       });
+      if(rr&&!pts.every(inside))continue;
       let hit=0;
       for(let i=Math.round(N*0.1);i<=Math.round(N*0.9);i++){
         for(let j=0;j<placed.length;j++){
@@ -670,6 +676,7 @@ function conduitPaths(){
       if(hit<bestHit){bestHit=hit;best=pts;}
       if(hit<=6)break;
     }
+    if(!best)best=base;
     placed.push({pts:best,w:w});
     out.push({c:c,pts:best,base:base,a:a,b:b});
   });
@@ -4491,7 +4498,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.4';let busy=false,reg;
+(()=>{const VERSION='1.1.5';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
