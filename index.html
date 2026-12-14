@@ -1069,7 +1069,7 @@ function testPress(id){
   let m=testReport(id,symLabel(id)+' enfoncé',!fl.length);
   if(fl.length){const cl=fl.map(function(x){return ui.tele[x];}).every(Boolean); S=solve(); m=symLabel(id)+' enfoncé : la bobine de '+fl.map(function(x){return sym(x)?symLabel(x):'télérupteur';}).join(', ')+' est alimentée, le contact '+(cl?'se ferme':'s\'ouvre')+'. '+(cl?m.replace(/^[^:]*: ?/,''):'La lumière s\'éteint.');}
   ui.tmsg=m;
-  clearTimeout(ui.prT); ui.prT=setTimeout(function(){ui.pr[id]=false; render();},800);
+  clearTimeout(ui.prT); ui.prT=setTimeout(function(){ui.pr[id]=false; render();},250);
 }
 function testSet(id,on){
   if(!sym(id)||sym(id).t!=='interrupteur')return;
@@ -4588,7 +4588,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.22';let busy=false,reg;
+(()=>{const VERSION='1.1.23';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
