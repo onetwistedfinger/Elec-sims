@@ -2592,7 +2592,9 @@ function cwallBlock(){
 /* ===== Apprentissage : schémas ===== */
 const WC={ph:'#B5382C',ne:'#3F6EB0',na:'#DD8B3C',re:'#7E5A9B',r2:'#C0568B'};
 const SCH_TAN='#8A6D4B';
-function schBrk(x,y,amp,tele){return '<g transform="translate('+x+' '+y+') scale(.5)" pointer-events="none">'+modBody({kind:'tele',on:true,a:16})+'</g>';}
+function schBrk(x,y,amp,tele){
+  return '<g transform="translate('+x+' '+y+')" fill="none" stroke="#333" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"><path d="M6 7 V27 M6 27 L19 45 M6 51 V70 M36 7 V23 M36 49 V70"/><rect x="26" y="23" width="20" height="26" fill="#F8F6F1"/><path d="M13 36 H26" stroke-dasharray="3 3"/><circle cx="6" cy="27" r="1.8" fill="#fff"/><circle cx="6" cy="51" r="1.8" fill="#fff"/><text x="21" y="-3" text-anchor="middle" stroke="none" style="font:700 9px var(--font-body);fill:#333">TL</text></g>';
+}
 function schBreaker(x,y,amp){
   return '<g transform="translate('+x+' '+y+')" fill="none" stroke="#333" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M0 0 H10 M34 0 H46 M10 0 L31 -9 M0 24 H10 M34 24 H46 M10 24 L31 15 M19 20 l-4 -5 m4 5 l5 -2"/><path d="M23 -5 V19" stroke-dasharray="3 3"/><circle cx="10" cy="0" r="1.8" fill="#fff"/><circle cx="34" cy="0" r="1.8" fill="#fff"/><circle cx="10" cy="24" r="1.8" fill="#fff"/><circle cx="34" cy="24" r="1.8" fill="#fff"/><text x="23" y="-16" text-anchor="middle" style="font:700 9px var(--font-body);fill:#333">'+esc(amp)+'</text></g>';
 }
@@ -2654,7 +2656,7 @@ const SCHEMS=[
   wires:[{c:'ne',p:[[70,70],[239,70]],t:[130,64,'neutre']},{c:'ne',p:[[185,70],[185,175],[239,175]]},{c:'te',p:[[70,104],[252,104],[252,84]],t:[130,98,'terre']},{c:'te',p:[[200,104],[200,205],[252,205],[252,189]]},{c:'ph',p:[[70,270],[164,270]],t:[116,264,'phase']},{c:'re',p:[[265,70],[330,70],[330,238],[196,238]],t:[322,150,'retour L1','end']},{c:'r2',p:[[265,175],[300,175],[300,260],[196,260]],t:[292,222,'retour L2','end']}],
   dots:[[185,70],[200,104]],
   levers:[[164,270,196,238]],
-  terms:[{x:164,y:270,l:'L',o:[-2,-8]},{x:196,y:238,l:'1',o:[0,-7]},{x:196,y:260,l:'2',o:[0,13]}]},
+  terms:[{x:164,y:270,l:'L',o:[-2,-8]},{x:196,y:238,l:'1',o:[0,-7]},{x:196,y:260,l:'2',o:[0,18]}]},
  {id:'vv',t:'Va-et-vient : deux interrupteurs, une lampe',txt:'Deux interrupteurs commandent la même lampe. Entre eux, deux fils « navettes » relient les bornes 1 et 2. Chaque interrupteur choisit une navette : la lampe s\'allume quand les deux choisissent la même.',
   steps:['Phase du tableau → borne L de S1','Navette 1 : borne 1 ↔ borne 1 ; navette 2 : borne 2 ↔ borne 2','Borne L de S2 (retour lampe) → lampe L1','Neutre et terre directement du tableau vers L1'],
   h:290,cap:'Lames sur la même navette : la lampe s\'allume.',
@@ -2665,7 +2667,7 @@ const SCHEMS=[
   levers:[[126,222,160,192],[272,222,238,192]],
   terms:[{x:126,y:222,l:'L',o:[0,15]},{x:160,y:192,l:'1',o:[-2,-8]},{x:160,y:230,l:'2',o:[0,15]},{x:238,y:192,l:'1',o:[2,-8]},{x:238,y:230,l:'2',o:[0,15]},{x:272,y:222,l:'L',o:[0,15]}]},
  {id:'tr',t:'Télérupteur : une lampe, plusieurs boutons poussoirs',txt:'Le télérupteur (TL) se place dans le tableau. Chaque bouton poussoir envoie une impulsion à la bobine (A1/A2) : le contact (1/2) change d\'état à chaque impulsion. Les boutons sont en parallèle.',
-  steps:['Phase → borne 1 du télérupteur et → borne E de chaque bouton poussoir S1, S2','Borne R de chaque bouton → bobine A1 du télérupteur','Neutre → bobine A2 (non tracé) et neutre → lampe L1','Borne 2 du télérupteur → lampe L1'],
+  steps:['Phase → borne 1 du télérupteur et → borne E de chaque bouton poussoir S1, S2','Borne R de chaque bouton → bobine A1 du télérupteur','Neutre → bobine A2 et neutre → lampe L1','Borne 2 du télérupteur → lampe L1'],
   h:350,cap:'Chaque impulsion sur S1 ou S2 inverse le contact du télérupteur.',
   boxes:[{x:8,y:44,w:132,h:226,t:'TABLEAU'},{x:240,y:150,w:44,h:40,t:'',sub:'S1'},{x:240,y:215,w:44,h:40,t:'',sub:'S2'}],
   brk:[{x:20,y:152,a:'10 A'},{x:76,y:152,a:'TL',tele:true}],
@@ -2673,15 +2675,16 @@ const SCHEMS=[
   wires:[
    {c:'ne',p:[[140,84],[237,84]],t:[190,78,'neutre']},
    {c:'te',p:[[140,118],[250,118],[250,98]],t:[190,112,'terre']},
-   {c:'ph',p:[[35,159],[35,140],[216,140],[216,235],[240,235]],t:[170,134,'phase']},
+   {c:'ph',p:[[64,140],[216,140],[216,235],[240,235]],t:[170,134,'phase']},
    {c:'ph',p:[[82,140],[82,159]]},
    {c:'ph',p:[[216,170],[240,170]]},
-   {c:'na',p:[[284,170],[310,170],[310,284],[124,284],[124,159],[91,159]],t:[210,278,'vers A1']},
+   {c:'ne',p:[[140,84],[132,84],[132,245],[112,245],[112,222]]},
+   {c:'na',p:[[284,170],[310,170],[310,284],[124,284],[124,159],[112,159]],t:[210,278,'vers A1']},
    {c:'na',p:[[284,235],[310,235]]},
    {c:'re',p:[[263,84],[340,84],[340,302],[82,302],[82,222]],t:[332,200,'retour lampe','end']}
   ],
-  dots:[[82,140],[216,170],[310,235]],
-  terms:[{x:140,y:84},{x:140,y:118},{x:140,y:140},{x:35,y:159},{x:82,y:159,l:'1',o:[-8,3]},{x:91,y:159,l:'A1',o:[8,13]},{x:82,y:222,l:'2',o:[-8,3]},{x:240,y:170,l:'E',o:[-8,3]},{x:284,y:170,l:'R',o:[8,3]},{x:240,y:235,l:'E',o:[-8,3]},{x:284,y:235,l:'R',o:[8,3]}]}
+  dots:[[140,84],[82,140],[216,170],[310,235]],
+  terms:[{x:140,y:84},{x:140,y:118},{x:140,y:140},{x:82,y:159,l:'1',o:[-8,3]},{x:112,y:159,l:'A1',o:[0,13]},{x:112,y:222,l:'A2',o:[0,-8]},{x:82,y:222,l:'2',o:[-8,3]},{x:240,y:170,l:'E',o:[-8,3]},{x:284,y:170,l:'R',o:[8,3]},{x:240,y:235,l:'E',o:[-8,3]},{x:284,y:235,l:'R',o:[8,3]}]}
 ];
 function learnHtml(){
   const L=[['ph','Phase'],['ne','Neutre'],['te','Terre'],['re','Retour lampe'],['na','Navette']];
@@ -4585,7 +4588,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.19';let busy=false,reg;
+(()=>{const VERSION='1.1.20';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
