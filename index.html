@@ -2531,7 +2531,7 @@ function renderPlan(){
   let h=tabs+cwseg+PB[0]+PB[1]+vseg;
   const tb='<div id="planTb">'
       +'<div class="tbar2">'+iconBtn('delPlan',undefined,'trash',M==='furn'?'Supprimer le meuble sélectionné':M==='syms'?'Supprimer l\'appareil sélectionné':M==='cond'?'Supprimer la gaine sélectionnée':'Supprimer la sélection (pièce, porte, fenêtre ou escalier)',{dis:!delTarget(),danger:true})+slider(M)
-      +(M==='syms'?iconBtn('lock',undefined,ui.lock?'lock':'unlock',ui.lock?'Appareils verrouillés (toucher pour déverrouiller)':'Verrouiller les appareils',{on:!!ui.lock}):(M==='furn'?iconBtn('flock',undefined,ui.flock?'lock':'unlock',ui.flock?'Tailles verrouillées (toucher pour déverrouiller)':'Verrouiller les tailles des meubles',{on:!!ui.flock}):(M==='cond'?iconBtn('wlock',undefined,ui.wunl?'unlock':'lock',ui.wunl?'Murs déverrouillés (toucher pour verrouiller la sélection des murs)':'Murs verrouillés (toucher pour déverrouiller la sélection des murs)',{on:!ui.wunl}):'')))+undoBtns(1)+'</div>'+(wallRowHtml?'<div class="tbar2" style="margin-top:6px">'+wallRowHtml+'</div>':'')+wallHintHtml+'</div>';
+      +undoBtns(1)+(M==='syms'?iconBtn('lock',undefined,ui.lock?'lock':'unlock',ui.lock?'Appareils verrouillés (toucher pour déverrouiller)':'Verrouiller les appareils',{on:!!ui.lock}):(M==='furn'?iconBtn('flock',undefined,ui.flock?'lock':'unlock',ui.flock?'Tailles verrouillées (toucher pour déverrouiller)':'Verrouiller les tailles des meubles',{on:!!ui.flock}):(M==='cond'?iconBtn('wlock',undefined,ui.wunl?'unlock':'lock',ui.wunl?'Murs déverrouillés (toucher pour verrouiller la sélection des murs)':'Murs verrouillés (toucher pour déverrouiller la sélection des murs)',{on:!ui.wunl}):'')))+'</div>'+(wallRowHtml?'<div class="tbar2" style="margin-top:6px">'+wallRowHtml+'</div>':'')+wallHintHtml+'</div>';
   let below='';
   if(fr){
     below+='<div class="row" style="margin-top:6px">'+groupsList().map(g=>'<button type="button" class="ghost'+(gid(g[0])===gid(fr)?' on2':'')+'" data-act="focusRoom" data-arg="'+g[0].id+'">'+esc(g[0].n)+'</button>').join('')+'</div>';
@@ -4540,7 +4540,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.17';let busy=false,reg;
+(()=>{const VERSION='1.1.18';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
