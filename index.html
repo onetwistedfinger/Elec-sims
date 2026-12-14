@@ -1445,7 +1445,7 @@ function panelView(sid){
     if(sc!==e)s+='<circle class="hot" data-ent="'+id+'" cx="'+sc.x+'" cy="'+sc.y+'" r="6.8" style="fill:transparent;pointer-events:all"/>';
     if(!/^B\d+[NLPAQB]$/.test(id))s+='<circle cx="'+e.x+'" cy="'+e.y+'" r="7" style="fill:#2b2f33;'+INK+';stroke-width:1.2"/>';
     if(ob)s+='<circle cx="'+e.x+'" cy="'+e.y+'" r="3.6" style="fill:'+(ob.w.c==='vertjaune'?'#2FA84F':COLORS[ob.w.c][1])+';stroke:#fff;stroke-width:.8" pointer-events="none"/>';
-    s+='<circle class="hot" data-ent="'+id+'" cx="'+e.x+'" cy="'+e.y+'" r="'+(/[ABPQ]$/.test(id)?6.8:8)+'" style="fill:transparent;pointer-events:all"/>';
+    s+='<circle class="hot" data-ent="'+id+'" cx="'+e.x+'" cy="'+e.y+'" r="'+(/[ABPQ]$/.test(id)?7.5:9)+'" style="fill:transparent;pointer-events:all"/>';
   });
   G.ws.forEach(o=>{
     const conn=!!cn[o.key], isSel=sel===o.key;
@@ -1468,7 +1468,7 @@ function panelView(sid){
   h+='<span class="sec">Peigne (glisse-le sur le haut d\'une place)</span><div class="row" style="margin-top:0;gap:4px"><button type="button" class="brkT" data-act="pCombAll" aria-label="Peigne" title="Peigne"><svg width="40" height="62" viewBox="0 0 46 72" aria-hidden="true"><use href="#combImg" x="1" y="24" width="44" height="14"/>'+''+'<text x="23" y="65" text-anchor="middle" style="font:700 8px var(--font-body);fill:var(--ink)">peigne</text></svg></button></div>';
   h+='<span class="sec">Différentiels à poser</span><div class="row" style="margin-top:0;gap:4px">'+['40/AC','63/AC','40/A','63/A'].map(q=>{const v=q.split('/'); return '<button type="button" class="brkT" data-act="pDp" data-arg="'+q+'" aria-label="Différentiel '+v[0]+' A type '+v[1]+'"><svg width="52" height="84" viewBox="0 0 98.8 160" aria-hidden="true">'+diffBody({on:true,amp:v[0],type:v[1]})+'</svg></button>';}).join('')+'</div>';
   h+='<span class="sec">Disjoncteurs à poser'+(ui.pslot!=null&&!r.slots[ui.pslot]?' (place '+(ui.pslot+1)+')':'')+'</span><div class="row" style="margin-top:0;gap:4px">'+Object.keys(BRK).map(brkTile).join('')+'<button type="button" class="brkT" data-act="pAdd" data-arg="tele" aria-label="Poser un télérupteur" title="Télérupteur"><svg width="39" height="74" viewBox="0 0 60 112" aria-hidden="true"><g transform="translate(4 16) scale(.5)">'+modBody({kind:'tele',on:true})+'</g></svg></button></div>';
-  h+='<div class="row"><button type="button" class="primary" data-act="pLinkJoin"'+((ui.wire.linkPicks||[]).length===2?'':' disabled')+'>'+(((ui.wire.linkPicks||[]).length===2&&(P.links||[]).some(l=>{const q=ui.wire.linkPicks;return (l.a===q[0]&&l.b===q[1])||(l.a===q[1]&&l.b===q[0]);}))?'Déconnecter les bornes':'Connecter les bornes')+'</button><button type="button" class="ghost" data-act="pLinkCancel">Annuler</button></div>';
+  h+='<div class="row"><button type="button" class="primary" data-act="pLinkJoin"'+(((ui.wire.linkPicks||[]).length===2||(ui.wire.w&&cn[ui.wire.w]))?'':' disabled')+'>'+((ui.wire.linkPicks||[]).length!==2&&ui.wire.w&&cn[ui.wire.w]?'Débrancher le fil':(((ui.wire.linkPicks||[]).length===2&&(P.links||[]).some(l=>{const q=ui.wire.linkPicks;return (l.a===q[0]&&l.b===q[1])||(l.a===q[1]&&l.b===q[0]);}))?'Déconnecter les bornes':'Connecter les bornes'))+'</button><button type="button" class="ghost" data-act="pLinkCancel">Annuler</button></div>';
   h+=s;
     const labelEnt=id=>{const m=P.rows.flatMap(r=>r.slots).find(m=>m&&'B'+m.id===id.slice(0,-1));return (m?(m.t==='tele'?'TL':'C'+m.a)+' #'+m.id:'')+' '+({A:'A1',B:'A2',P:'1',Q:'2'}[id.slice(-1)]||id.slice(-1));};
   h+=(P.links||[]).map((l,i)=>'<div class="row"><span style="flex:1">'+esc(labelEnt(l.a)+' → '+labelEnt(l.b))+'</span><button type="button" class="ghost" data-act="pLinkDel" data-arg="'+i+'">Supprimer</button></div>').join('');
@@ -1482,6 +1482,13 @@ function wireList(){
   const ids=data.placed.filter(p=>tmOf(p.id)||p.t==='tableau'||p.t==='bd').map(p=>p.id).concat(data.points.filter(q=>q.t==='bd'||q.t==='dcl').map(q=>q.id));
   if(!ids.length)return '<p class="hint">Place des prises, interrupteurs ou un tableau, relie-les par des gaines, puis câble-les ici.</p>';
   return '<span class="sec">Appareils, boîtes de dérivation et tableau à câbler</span><div class="row" style="margin-top:0">'+ids.map(id=>{const st=wireStat(id), p=sym(id), r=p?room(p.r):null, nm=symLabel(id)||TYPES[(p||ptOf(id)).t]; return '<button type="button" class="ghost'+(st.ok?' ok2':'')+'" data-act="wireOpen" data-arg="'+id+'">'+(st.ok?'✓ ':'')+esc(nm+(r?' · '+r.n:''))+(st.tot&&!st.ok?' ('+st.done+'/'+st.tot+')':'')+'</button>';}).join('')+'</div>';
+}
+function panelNearEnt(sid,e){
+  const svg=document.getElementById('wireSvg'); if(!svg)return null; const p=svgPt('#wireSvg',e,0); if(!p)return null;
+  const G=panelGeom(sid); let best=null,bd=15;
+  Object.keys(G.ents).forEach(id=>{const en=G.ents[id], pts=/^B\d+[AB]$/.test(id)?[en,{x:en.x+(/B$/.test(id)?2.2:6.2),y:en.y+13.7}]:[en];
+    pts.forEach(q=>{const d=Math.hypot(q.x-p.x,q.y-p.y); if(d<bd){bd=d;best=id;}});});
+  return best;
 }
 function wireConnect(sid,key,ent){
   const cn=conns(); if(ent===null){delete cn[key]; return true;}
@@ -3993,7 +4000,7 @@ function act(name,arg){
     case 'bxz':{const z=Math.max(1,Math.min(3,(ui.bxz||1)+(arg==='+'?.5:-.5))); ui.bxz=z; render(); break;}
     case 'bxOut':if(ui.wire){bxOut(ui.wire.sym); ui.wire.w=null;}render();break;
     case 'pLinkPick':{const w=ui.wire,G=panelGeom(w.sym);if(!G.ents[arg])break;let q=w.linkPicks||[];q=q.includes(arg)?q.filter(k=>k!==arg):q.length===2?[arg]:q.concat(arg);w.linkPicks=q;w.w=null;ui.wmsg=q.length===2?'Appuie sur Connecter les bornes.':'Choisis une autre borne.';render();break;}
-    case 'pLinkJoin':{const w=ui.wire,P=pnl(w.sym),q=w.linkPicks||[],G=panelGeom(w.sym);if(q.length!==2||!q.every(k=>G.ents[k]))break;const [a,b]=q, pole=q.find(k=>/[NL]$/.test(k));if(!pole||!q.some(k=>/[ABPQ]$/.test(k))){ui.wmsg='Choisis une borne du disjoncteur et une du télérupteur.';render();break;}P.links=P.links||[];const same=l=>(l.a===a&&l.b===b)||(l.a===b&&l.b===a);if(P.links.some(same)){P.links=P.links.filter(l=>!same(l));ui.wmsg='Liaison supprimée.';}else{P.links.push({a,b,c:pole.endsWith('N')?'bleu':'rouge'});ui.wmsg='Liaison ajoutée.';}w.linkPicks=[];save();render();break;}
+    case 'pLinkJoin':{const w=ui.wire,P=pnl(w.sym),q=w.linkPicks||[],G=panelGeom(w.sym);if(q.length!==2&&w.w&&conns()[w.w]){const k=w.w; delete conns()[k]; ui.wsel=(ui.wsel||[]).filter(x=>x!==k); w.w=null; ui.wmsg='Fil débranché.'; save(); render(); break;}if(q.length!==2||!q.every(k=>G.ents[k]))break;const [a,b]=q, pole=q.find(k=>/[NL]$/.test(k));if(!pole||!q.some(k=>/[ABPQ]$/.test(k))){ui.wmsg='Choisis une borne du disjoncteur et une du télérupteur.';render();break;}P.links=P.links||[];const same=l=>(l.a===a&&l.b===b)||(l.a===b&&l.b===a);if(P.links.some(same)){P.links=P.links.filter(l=>!same(l));ui.wmsg='Liaison supprimée.';}else{P.links.push({a,b,c:pole.endsWith('N')?'bleu':'rouge'});ui.wmsg='Liaison ajoutée.';}w.linkPicks=[];save();render();break;}
     case 'pLinkCancel':ui.wire.linkPicks=[];render();break;
     case 'pLinkDel':{const P=pnl(ui.wire.sym);(P.links||[]).splice(+arg,1);save();render();break;}
     case 'pRow':if(ui.wire)ui.wire.linkPicks=[];ui.prow=+arg;ui.pslot=null;if(ui.wire)ui.wire.w=null;ui.wmsg='';render();break;
@@ -4131,7 +4138,8 @@ let lastDown=null;
 view.addEventListener('pointerdown',function(e){lastDown={x:e.clientX,y:e.clientY};},true);
 view.addEventListener('click',function(e){
   if(Date.now()<swallowUntil)return;
-  const t=e.target, b=t.closest('[data-act]');
+  const t=e.target; let b=t.closest('[data-act]');
+  if(b&&b.dataset.act==='pSel'&&ui.screen==='plan'&&ui.mode==='3d'&&ui.wire&&wkind(ui.wire.sym)==='panel'&&panelNearEnt(ui.wire.sym,e))b=null;
   if(b&&(b.dataset.act==='bxSel'||b.dataset.act==='bxWago')&&e.detail>0&&lastDown&&Math.hypot(e.clientX-lastDown.x,e.clientY-lastDown.y)>14)return;
   if(b){act(b.dataset.act,b.dataset.arg);return;}
   const nb=t.closest('[data-nudge]'); if(nb){if(e.detail===0)nudge(nb.dataset.nudge);return;}
@@ -4139,13 +4147,16 @@ view.addEventListener('click',function(e){
     const we=t.closest('[data-wire]'), en=t.closest('[data-ent]'), cn=conns(), sid=ui.wire.sym;
     if(we){
       const k=we.dataset.wire; ui.wire.linkPicks=[];
+      if(cn[k]&&wkind(sid)==='panel'){ui.wire.w=ui.wire.w===k?null:k; ui.wmsg=ui.wire.w?'Fil branché sélectionné. Appuie sur « Débrancher le fil » pour le débrancher.':''; render(); return;}
       if(cn[k]){delete cn[k]; ui.wire.w=k; ui.wmsg='Fil débranché. Choisis une entrée.'; save(); render(); return;}
       const ws=ui.wsel||(ui.wsel=[]), jj=ws.indexOf(k); if(jj>=0){ws.splice(jj,1); ui.wire.w=null;} else {ws.push(k); ui.wire.w=k;}
       ui.wmsg=ui.wire.w?'Fil choisi. Touche la borne où le brancher, ou d\'autres fils à relier dans un Wago.':''; render(); return;
     }
-    if(en){
-      const id=en.dataset.ent; const occ=Object.keys(cn).filter(k=>k.indexOf(sid+'|')===0&&cn[k]===id)[0]; if(wkind(sid)==='panel'&&!ui.wire.w&&(!occ||(ui.wire.linkPicks||[]).length>0)&&/^B\d+[NLABPQ]$/.test(id)){act('pLinkPick',id);return;}
-      if(ui.wire.w){if(wireConnect(sid,ui.wire.w,id)===false){render();return;} ui.wsel=(ui.wsel||[]).filter(function(q){return q!==ui.wire.w;}); ui.wire.w=null; ui.wmsg=wireStat(sid).ok?'Appareil entièrement câblé.':''; save(); render(); return;}
+    const nEnt=wkind(sid)==='panel'?panelNearEnt(sid,e):null;
+    if(en||nEnt){
+      const id=nEnt||en.dataset.ent; const occ=Object.keys(cn).filter(k=>k.indexOf(sid+'|')===0&&cn[k]===id)[0]; if(wkind(sid)==='panel'&&!ui.wire.w&&(!occ||(ui.wire.linkPicks||[]).length>0)&&/^B\d+[NLABPQ]$/.test(id)){act('pLinkPick',id);return;}
+      if(ui.wire.w){if(wireConnect(sid,ui.wire.w,id)===false){render();return;} ui.wsel=(ui.wsel||[]).filter(function(q){return q!==ui.wire.w;}); ui.wire.w=null; ui.wire.linkPicks=[]; ui.wmsg=wireStat(sid).ok?'Appareil entièrement câblé.':''; save(); render(); return;}
+      if(occ&&wkind(sid)==='panel'){ui.wire.w=occ; ui.wmsg='Fil branché sélectionné. Appuie sur « Débrancher le fil » pour le débrancher.'; render(); return;}
       if(occ){delete cn[occ]; ui.wire.w=occ; ui.wmsg='Fil débranché. Choisis une entrée.'; save(); render(); return;}
       ui.wmsg='Choisis d\'abord un fil en bas.'; render(); return;
     }
@@ -4217,7 +4228,7 @@ view.addEventListener('click',function(e){
     swallowUntil=Date.now()+150;
     const q=svgXY(d.svg,e); let best=null,bd=40;
     if(q&&e.type==='pointerup')Object.keys(d.G.ents).forEach(function(id){const en=d.G.ents[id], dd=Math.hypot(en.x-q.x,en.y-q.y); if(dd<bd){bd=dd;best=id;}});
-    if(best){if(wireConnect(ui.wire.sym,d.key,best)===false){render();return;} ui.wire.w=null; ui.wmsg=wireStat(ui.wire.sym).ok?'Appareil entièrement câblé.':''; save();}
+    if(best){if(wireConnect(ui.wire.sym,d.key,best)===false){render();return;} ui.wsel=(ui.wsel||[]).filter(function(q){return q!==d.key;}); ui.wire.w=null; ui.wire.linkPicks=[]; ui.wmsg=wireStat(ui.wire.sym).ok?'Appareil entièrement câblé.':''; save();}
     else{ui.wmsg=d.fromEnt?'Fil débranché. Reprends-le pour le brancher ailleurs.':'Dépose le fil sur une entrée de borne.'; if(d.fromEnt)save();}
     render();
   };
@@ -4523,7 +4534,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.12';let busy=false,reg;
+(()=>{const VERSION='1.1.13';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
