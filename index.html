@@ -359,11 +359,11 @@ const FURN={
   lit:{n:'Lit',w:160,d:200,h:50},chevet:{n:'Chevet',w:40,d:40,h:50},armoire:{n:'Armoire',w:100,d:55,h:200},
   bureau:{n:'Bureau',w:120,d:60,h:75},canape:{n:'Canapé',w:200,d:90,h:85},table:{n:'Table',w:160,d:90,h:75},
   frigo:{n:'Frigo',w:60,d:65,h:185},lv:{n:'Lave-vaisselle',w:60,d:60,h:85},ll:{n:'Lave-linge',w:60,d:60,h:85},
-  tv:{n:'Télévision',w:120,d:40,h:60},sl:{n:'Sèche-linge',w:60,d:60,h:85},plaque:{n:'Plaque de cuisson',w:60,d:52,h:90},evier:{n:'Évier',w:120,d:60,h:90},four:{n:'Four',w:60,d:60,h:60},
+  tv:{n:'Télévision',w:120,d:40,h:60},sl:{n:'Sèche-linge',w:60,d:60,h:85},plaque:{n:'Plaque de cuisson',w:60,d:60,h:90},evier:{n:'Évier',w:120,d:60,h:90},plan:{n:'Table de travail',w:60,d:60,h:90},
   wc:{n:'Toilettes',w:40,d:70,h:80},douche:{n:'Bac à douche',w:90,d:90,h:8},bain:{n:'Baignoire',w:170,d:70,h:55},
   esc_d:{n:'Escalier droit',w:90,d:320,h:250},esc_l:{n:'Escalier en L',w:240,d:240,h:250},esc_u:{n:'Escalier en U',w:190,d:270,h:250}
 };
-const FCATS=[['salon','Salon',['canape','tv','table']],['chambre','Chambre',['lit','chevet','armoire','bureau']],['cuisine','Cuisine',['plaque','four','frigo','lv','evier']],['buanderie','Buanderie',['ll','sl']],['wc','WC / bain',['wc','douche','bain']]];
+const FCATS=[['salon','Salon',['canape','tv','table']],['chambre','Chambre',['lit','chevet','armoire','bureau']],['cuisine','Cuisine',['plaque','plan','frigo','lv','evier']],['buanderie','Buanderie',['ll','sl']],['wc','WC / bain',['wc','douche','bain']]];
 const isStair=t=>String(t).indexOf('esc_')===0;
 const CCOL=['#1C7ED6','#F08C00','#1d2124','#868E96'];
 const CNAME=['bleu','orange','noir','gris'];
@@ -389,11 +389,12 @@ function defaultSpec(){return {diam:16,mode:'fils',fils:[{c:'rouge',s:'1,5'},{c:
 function freshData(){return {levels:null,cur:0,name:'',rooms:[],openings:[],placed:[],points:[],furn:[],conduits:[],nextId:100,spec:defaultSpec(),snap:true,rep:true,furnOn:true,conns:{},wagos:[],panels:{}};}
 let data=freshData();
 const LV=['rooms','openings','placed','points','furn','conduits'];
+function fixFurn(){(data.levels||[]).forEach(L=>{(L.furn||[]).forEach(f=>{if(f.t==='four')f.t='plan';});}); (data.furn||[]).forEach(f=>{if(f.t==='four')f.t='plan';});}
 function lvRestore(){
-  if(!Array.isArray(data.levels)||!data.levels.length){data.levels=[{n:'Rez-de-chaussée'}];data.cur=0;LV.forEach(k=>{data.levels[0][k]=data[k];});return;}
+  if(!Array.isArray(data.levels)||!data.levels.length){data.levels=[{n:'Rez-de-chaussée'}];data.cur=0;LV.forEach(k=>{data.levels[0][k]=data[k];});fixFurn();return;}
   data.cur=Math.max(0,Math.min(data.levels.length-1,data.cur|0));
   data.levels.forEach((L,i)=>{LV.forEach(k=>{if(!Array.isArray(L[k]))L[k]=(i===data.cur&&Array.isArray(data[k]))?data[k]:[];});});
-  LV.forEach(k=>{data[k]=data.levels[data.cur][k];});
+  LV.forEach(k=>{data[k]=data.levels[data.cur][k];}); fixFurn();
 }
 function lvSync(){if(!data.levels)return; const L=data.levels[data.cur]; if(L)LV.forEach(k=>{L[k]=data[k];});}
 function fixDiam(){if(data.dmv===1)return; (data.conduits||[]).forEach(c=>{const sp=c.spec; if(sp&&sp.base===undefined&&sp.mode&&(sp.mode==='cable'?sp.cable:sp.fils)){sp.base=spMin(sp); spFit(sp); c.diam=sp.diam; c.desc=specSummary(sp);}}); data.dmv=1;}
@@ -1884,6 +1885,11 @@ const ui={screen:'start',room:null,side:'top',mode:'rooms',stage:'idle',a:null,s
 
 function planBox(){
   if(ui.vb)return ui.vb;
+  const b0=planBase();
+  if(ui.zv&&ui.zv.k===(ui.focus||'')+'|'+ui.mode){const z=ui.zv; return {x:z.x,y:z.y,w:z.w,h:z.h,U:b0.U*z.w/b0.w};}
+  return b0;
+}
+function planBase(){
   const fr=ui.focus&&ui.mode!=='3d'&&ui.mode!=='test'?room(ui.focus):null;
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
   (fr?grpRooms(fr):data.rooms).forEach(r=>{x0=Math.min(x0,r.x);y0=Math.min(y0,r.y);x1=Math.max(x1,r.x+r.w);y1=Math.max(y1,r.y+r.h);});
@@ -2231,7 +2237,7 @@ const FICON={
   sl:'<rect x="5" y="5" width="22" height="22" rx="2" '+FF+' '+SW+'/><circle cx="16" cy="17" r="7" fill="var(--bg)" '+SW+'/><path d="M12.5 17.5a3.5 3.5 0 0 1 7 0M16 14v-2.5M14.8 12.8L16 11.5l1.2 1.3" '+NF+' '+SW+'/><circle cx="9" cy="8.5" r="1" fill="var(--furn-line)"/><path d="M13 8.5H23" '+SW+'/>',
   evier:'<rect x="2" y="8" width="28" height="16" rx="2" '+FF+' '+SW+'/><rect x="5" y="11" width="10" height="10" rx="2" fill="var(--bg)" '+SW+'/><rect x="17" y="11" width="10" height="10" rx="2" fill="var(--bg)" '+SW+'/><path d="M16 8V4.5H20" '+NF+' '+SW+'/>',
   plaque:'<rect x="4" y="5" width="24" height="22" rx="2" '+FF+' '+SW+'/><circle cx="11" cy="12" r="3.6" '+NF+' '+SW+'/><circle cx="21" cy="12" r="3.6" '+NF+' '+SW+'/><circle cx="11" cy="21" r="3.6" '+NF+' '+SW+'/><circle cx="21" cy="21" r="3.6" '+NF+' '+SW+'/>',
-  four:'<rect x="5" y="5" width="22" height="22" rx="2" '+FF+' '+SW+'/><rect x="8" y="12" width="16" height="12" rx="1.5" fill="var(--bg)" '+SW+'/><path d="M9 8.5H23" '+SW+'/><circle cx="23" cy="8.5" r="0.6" fill="var(--furn-line)"/>',
+  plan:'<rect x="3" y="8" width="26" height="16" rx="2" '+FF+' '+SW+'/><path d="M3 12H29" '+SW+'/><path d="M11 17H21" '+SW+'/>',
   wc:'<rect x="9" y="3" width="14" height="8" rx="1.5" '+FF+' '+SW+'/><path d="M10 11C6 14 7 29 16 29S26 14 22 11Z" fill="var(--bg)" '+SW+'/><ellipse cx="16" cy="20" rx="4" ry="5.5" '+NF+' '+SW+'/>',
   douche:'<rect x="4" y="4" width="24" height="24" rx="2" '+FF+' '+SW+'/><circle cx="16" cy="16" r="2.3" fill="var(--bg)" '+SW+'/><path d="M6 6L26 26M6 26L26 6" stroke="var(--furn-line)" stroke-width=".7" opacity=".5"/>',
   bain:'<rect x="3" y="7" width="26" height="18" rx="5" '+FF+' '+SW+'/><rect x="6" y="10" width="20" height="12" rx="4" fill="var(--bg)" '+SW+'/><circle cx="8.5" cy="16" r="1.2" fill="var(--furn-line)"/>',
@@ -3122,8 +3128,7 @@ function init3d(){
         cy('y',.7,.7,14,Hh*.6,0xA39C90,-W*.25,D/2+1.4,.4); cy('y',.7,.7,14,Hh*.6,0xA39C90,W*.25,D/2+1.4,.4); break;
       case 'plaque': bx(W,Hh-4,D,0,0xCFC8BC,0,0,.6,1.8); bx(W,3,D,Hh-4,0x24282D,0,0,.15,1.2);
         [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(function(k){cy('y',7,7,1.2,Hh-.4,0x7A8088,k[0]*W*.22,k[1]*D*.2,.4); cy('y',3.6,3.6,1.5,Hh-.3,0x2B2F34,k[0]*W*.22,k[1]*D*.2,.4);}); break;
-      case 'four': bx(W,Hh,D,0,0xCDD1D4,0,0,.4,2); bx(W-12,Hh-26,.8,6,0x1B1F23,0,D/2+.3,.15,.5); cy('x',.9,.9,W-14,Hh-12,0x8D9399,0,D/2+2.6,.3);
-        cy('z',1.6,1.6,1.4,Hh-5.6,0x8D9399,-W*.3,D/2+.7,.3); cy('z',1.6,1.6,1.4,Hh-5.6,0x8D9399,W*.3,D/2+.7,.3); break;
+      case 'plan': bx(W,Hh-3,D,0,0xD8D2C6,0,0,.5,2); bx(W+1,3,D+1,Hh-3,0xB9B0A0,0,0,.35,1.2); bx(W-8,Hh-12,.8,5,0xC4BDAF,0,D/2+.3,.3,.4); break;
       case 'wc': {
         bx(W,Hh*.9,18,0,0xF4F5F5,0,-D/2+9,.3,3);
         const bw=sh(new THREE.Mesh(new THREE.CylinderGeometry(W*.44,W*.3,Hh*.5,40),M(0xF4F5F5,.3))); bw.scale.z=(D-22)/(W*.88); bw.position.set(0,Hh*.25,10); g.add(bw);
@@ -3994,7 +3999,7 @@ view.addEventListener('pointerdown',function(e){
 
 /* Actions */
 let wallRowHtml='',wallGlueHtml='',wallHintHtml='';
-function resetSel(){ui.pre=null;ui.tmsg='';ui.wire=null;ui.wmsg='';ui.cut=false;ui.cutMark=null;ui.stage='idle';ui.a=null;ui.msg='';ui.selF=null;ui.selS=null;ui.selO=null;ui.selC=null;ui.vb=null;ui.ghost=null;ui.tool=null;ui.redo=null;}
+function resetSel(){ui.zv=null;ui.pre=null;ui.tmsg='';ui.wire=null;ui.wmsg='';ui.cut=false;ui.cutMark=null;ui.stage='idle';ui.a=null;ui.msg='';ui.selF=null;ui.selS=null;ui.selO=null;ui.selC=null;ui.vb=null;ui.ghost=null;ui.tool=null;ui.redo=null;}
 function dropSymbols(pred){
   const ids=data.placed.filter(pred).map(p=>p.id);
   data.placed=data.placed.filter(p=>!pred(p));
@@ -4036,9 +4041,9 @@ function act(name,arg){
     case 'mode':resetSel();ui.mode=arg;ui.cw=false;if(ui.screen==='wall'){ui.screen='plan';ui.tool=null;ui.vb=null;ui.ghost=null;}render();break;
     case 'furnOn':data.furnOn=!data.furnOn;save();render();break;
     case 'rep':data.rep=!data.rep;save();render();break;
-    case 'focus':ui.focus=ui.selRoom&&room(ui.selRoom)?ui.selRoom:data.rooms[0].id;ui.selRoom=ui.focus;ui.vb=null;render();centerOn('#planBox');break;
-    case 'focusRoom':ui.focus=arg;ui.selRoom=arg;ui.vb=null;render();break;
-    case 'unfocus':ui.focus=null;ui.vb=null;render();break;
+    case 'focus':ui.zv=null;ui.focus=ui.selRoom&&room(ui.selRoom)?ui.selRoom:data.rooms[0].id;ui.selRoom=ui.focus;ui.vb=null;render();centerOn('#planBox');break;
+    case 'focusRoom':ui.zv=null;ui.focus=arg;ui.selRoom=arg;ui.vb=null;render();break;
+    case 'unfocus':ui.zv=null;ui.focus=null;ui.vb=null;render();break;
     case 'selRoom':ui.selRoom=arg;if(ui.focus)ui.focus=arg;render();break;
     case 'lv':{const i=+arg; if(data.levels&&data.levels[i]){lvSync();data.cur=i;LV.forEach(k=>{data[k]=data.levels[i][k];});persist();resetSel();ui.focus=null;ui.selRoom=data.rooms[0]?data.rooms[0].id:null;render();} break;}
     case 'lvAdd':{
@@ -4213,7 +4218,7 @@ function act(name,arg){
     case 'deselC':ui.selC=null;ui.msg='';render();break;
     case 'ccol':{const c=cond(ui.selC); if(c){c.color=+arg;save();render();} break;}
     case 'wall':ui.side=arg;ui.sel=null;render();break;
-    case 'back':ui.screen='plan';ui.sel=null;ui.tool=null;ui.vb=null;ui.ghost=null;render();centerOn('#planBox');break;
+    case 'back':ui.zv=null;ui.screen='plan';ui.sel=null;ui.tool=null;ui.vb=null;ui.ghost=null;render();centerOn('#planBox');break;
     case 'delSel':{
       const id=ui.sel; if(!id)break;
       if(sym(id))dropSymbols(p=>p.id===id); else delOpening(id);
@@ -4299,6 +4304,41 @@ view.addEventListener('click',function(e){
     else if(ui.mode==='cond'&&ui.stage==='idle'&&ui.selC){ui.selC=null;render();}
   }
 });
+(function(){
+  const P=new Map(); let pz=null;
+  const mid=()=>{const a=[...P.values()]; return {x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)||1};};
+  view.addEventListener('pointerdown',function(e){
+    if(e.pointerType!=='touch'||ui.screen!=='plan')return;
+    const sv=e.target.closest&&e.target.closest('#planSvg'); if(!sv&&!pz)return;
+    P.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(P.size===2&&!pz){
+      const sv2=document.getElementById('planSvg'); if(!sv2)return;
+      if(pd){endP(); ui.vb=null;}
+      const b=planBox(), base=planBase(), m=mid(), r=sv2.getBoundingClientRect();
+      pz={svg:sv2,b:{x:b.x,y:b.y,w:b.w,h:b.h},base:base,m:m,r:r,cur:null};
+      e.preventDefault(); e.stopPropagation(); swallowUntil=Date.now()+400;
+    }
+  },true);
+  window.addEventListener('pointermove',function(e){
+    if(!P.has(e.pointerId))return; P.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(!pz||P.size<2)return; e.preventDefault();
+    const m=mid(), s=Math.max(1,Math.min(6,(pz.base.w/pz.b.w)*(m.d/pz.m.d))), w=pz.base.w/s, hh=pz.base.h/s, r=pz.r;
+    const px=pz.b.x+(pz.m.x-r.left)/r.width*pz.b.w, py=pz.b.y+(pz.m.y-r.top)/r.height*pz.b.h;
+    let x=px-(m.x-r.left)/r.width*w, y=py-(m.y-r.top)/r.height*hh;
+    const mx=pz.base.w*.15, my=pz.base.h*.15;
+    x=Math.max(pz.base.x-mx,Math.min(pz.base.x+pz.base.w+mx-w,x)); y=Math.max(pz.base.y-my,Math.min(pz.base.y+pz.base.h+my-hh,y));
+    pz.cur={x:x,y:y,w:w,h:hh};
+    pz.svg.setAttribute('viewBox',[x,y,w,hh].map(v=>v.toFixed(1)).join(' '));
+  },{passive:false});
+  const up=function(e){
+    if(!P.has(e.pointerId))return; P.delete(e.pointerId);
+    if(pz&&P.size<2){
+      const z=pz; pz=null; swallowUntil=Date.now()+300;
+      if(z.cur){ui.zv=z.cur.w>=z.base.w*.995?null:Object.assign({k:(ui.focus||'')+'|'+ui.mode},z.cur); if(ui.zv===null){} render();}
+    }
+  };
+  window.addEventListener('pointerup',up); window.addEventListener('pointercancel',up);
+})();
 (function(){
   let dg=null;
   const svgXY=function(svg,e){const m=svg.getScreenCTM(); if(!m)return null; const p=svg.createSVGPoint(); p.x=e.clientX; p.y=e.clientY; const q=p.matrixTransform(m.inverse()); return {x:q.x,y:q.y};};
@@ -4680,7 +4720,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.28';let busy=false,reg;
+(()=>{const VERSION='1.1.29';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
