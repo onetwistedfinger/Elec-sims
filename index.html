@@ -3093,8 +3093,7 @@ function init3d(){
   });
 
   /* meubles */
-  data.furn.forEach(function(f){
-    if(ui.nof&&!isStair(f.t)&&ui.mode!=='furn')return;
+  const mkFurn=function(f){
     const q=fsize(f), W=q.w, D=q.d, Hh=q.h, g=new THREE.Group(); g.position.set(f.x,0,f.y); g.rotation.y=-(f.rot||0)*Math.PI/180; if(f.fl)g.scale.x=-1;
     const bx=function(w,h,d,y,c,x,z,r,rad){const m=sh(new THREE.Mesh(RB(w,h,d,rad==null?2:rad),M(c,r))); m.position.set(x||0,y+h/2,z||0); g.add(m); return m;};
     const cy=function(ax,rt,rb,len,yc,c,x,z,r){const m=sh(new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,len,36),M(c,r==null?.5:r))); if(ax==='x')m.rotation.z=Math.PI/2; else if(ax==='z')m.rotation.x=Math.PI/2; m.position.set(x||0,yc,z||0); g.add(m); return m;};
@@ -3139,7 +3138,11 @@ function init3d(){
       default: bx(W,Hh,D,0,0xF0F1F2,0,0,.4,2.4); {const R0=Math.min(W,Hh)*.3; cy('z',R0,R0,2,Hh*.48,0xC9CED2,0,D/2+1,.35); cy('z',R0*.78,R0*.78,2.6,Hh*.48,0x2C3238,0,D/2+1.2,.15); bx(W-10,6,1,Hh-9,0xC5CACE,0,D/2+.4,.4,.4);} break;
     }
     {const mg=Math.max(10,Math.min(W,D)*.22), ap=aoPlane(W+2*mg,D+2*mg,mg); ap.position.set(0,.35,0); g.add(ap);}
-    scene.add(g); g.userData.fid=f.id; furnG[f.id]=g;
+    return g;
+  };
+  data.furn.forEach(function(f){
+    if(ui.nof&&!isStair(f.t)&&ui.mode!=='furn')return;
+    const g=mkFurn(f); scene.add(g); g.userData.fid=f.id; furnG[f.id]=g;
   });
   let selBox=null;
   if(ui.mode==='furn'&&ui.selF&&furnG[ui.selF]){selBox=new THREE.BoxHelper(furnG[ui.selF],0x1279A7); scene.add(selBox);}
@@ -3559,6 +3562,17 @@ function init3d(){
   const dropGhost=function(){if(ghost){scene.remove(ghost); ghost=null;} gi=null; clearHud();};
   const updPlace=function(e){
     const tl=ui.tool;
+    if(tl.c==='furn'){
+      const q=floorHit(e); if(!q||!inRoom(q.x,q.y)){if(ghost)ghost.visible=false; gi=null; return;}
+      if(!ghost||ghost.userData.ft!==tl.t){
+        if(ghost)scene.remove(ghost);
+        ghost=mkFurn({t:tl.t,x:0,y:0,rot:0}); ghost.userData.ft=tl.t;
+        ghost.traverse(function(o){if(o.isMesh&&o.material&&!Array.isArray(o.material)){o.material=o.material.clone(); o.material.transparent=true; o.material.opacity=.6; o.castShadow=false;}});
+        scene.add(ghost);
+      }
+      const st=data.snap?5:1; gi={x:Math.round(q.x/st)*st,y:Math.round(q.y/st)*st};
+      ghost.visible=true; ghost.position.set(gi.x,0,gi.y); return;
+    }
     if(tl.c==='sym'){
       const h=wallHit(e); if(!h){if(ghost)ghost.visible=false; gi=null; clearHud(); return;}
       if(!ghost){ghost=symObj(tl.t,true,false,kOf(tl.t)); ghost.scale.setScalar(SKT(tl.t)); scene.add(ghost);}
@@ -3574,6 +3588,7 @@ function init3d(){
     const n=Object.keys(ptrs).length;
     if(n>1){if(mode==='place'){dropGhost();} mode='cam'; return;}
     mode='cam'; tapC=null; tapS=null; sx0=e.clientX; sy0=e.clientY;
+    if(furnMode&&ui.tool&&ui.tool.c==='furn'){mode='place'; updPlace(e); drawNow(); return;}
     if(personG&&!(ui.tool)&&ui.stage!=='pickA'&&ui.stage!=='pickB'){aim(e,true); if(ray.intersectObject(personG,true).length){mode='person'; return;}}
     if(furnMode){
       aim(e,true); const fh=ray.intersectObjects(Object.keys(furnG).map(function(k){return furnG[k];}),true);
@@ -3632,7 +3647,8 @@ function init3d(){
     const had=ptrs[e.pointerId]; delete ptrs[e.pointerId]; if(!had)return;
     if(mode==='place'&&gi&&Object.keys(ptrs).length===0&&e.type==='pointerup'){
       const tl=ui.tool;
-      if(tl.c==='sym'){const id=nid('s'); data.placed.push(Object.assign({id:id,r:gi.r,s:gi.s,t:tl.t,x:gi.x,h:gi.h},gi.o?{o:1}:{},swK(tl.t))); ui.selS=id; ui.selC=null;}
+      if(tl.c==='furn'){const id=nid('f'); data.furn.push({id:id,t:tl.t,x:gi.x,y:gi.y,rot:0}); ui.selF=id;}
+      else if(tl.c==='sym'){const id=nid('s'); data.placed.push(Object.assign({id:id,r:gi.r,s:gi.s,t:tl.t,x:gi.x,h:gi.h},gi.o?{o:1}:{},swK(tl.t))); ui.selS=id; ui.selC=null;}
       else{const id=nid('p'); data.points.push({id:id,t:tl.t,x:gi.x,y:gi.y}); ui.selS=id; ui.selC=null;}
       save(); mode='cam'; render(); return;
     }
@@ -3990,7 +4006,7 @@ view.addEventListener('pointerdown',function(e){
   }else if(M==='cond'&&ui.stage==='idle'){
     el=t.closest('[data-via]'); if(el){startP(e,{k:'via',id:el.dataset.via,vi:+el.dataset.vi||0});return;}
   }
-  el=t.closest('[data-tool]'); if(el){const p=el.dataset.tool.split('|'); startP(e,{k:'new',c:p[0],t:p[1],tile:true}); return;}
+  el=t.closest('[data-tool]'); if(el){const p=el.dataset.tool.split('|'); if(ui.v3&&M==='furn'&&p[0]==='furn'){e.preventDefault(); swallowUntil=Date.now()+150; toggleTool(p[0],p[1]); ui.selF=null; render(); return;} startP(e,{k:'new',c:p[0],t:p[1],tile:true}); return;}
   if(ui.tool&&t.closest('#planSvg')){
     const ok=(M==='rooms'&&(ui.tool.c==='op'||ui.tool.c==='furn'))||(M==='furn'&&ui.tool.c==='furn')||(M==='syms'&&(ui.tool.c==='sym'||ui.tool.c==='pt'));
     if(ok)startP(e,{k:'new',c:ui.tool.c,t:ui.tool.t,tile:false});
@@ -4720,7 +4736,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.29';let busy=false,reg;
+(()=>{const VERSION='1.1.30';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
