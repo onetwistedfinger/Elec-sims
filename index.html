@@ -3797,6 +3797,7 @@ function shiftRoomItems(r,old){
     const len=wallLen(r,o.s); o.x+=sh(o.s); o.w=Math.min(o.w,len-10); o.x=clamp(o.x,0,len-o.w);
   });
   data.placed.forEach(p=>{if(p.r===r.id)p.x=clamp(p.x+sh(p.s),5,wallLen(r,p.s)-5);});
+  if(r.gp)Object.keys(r.gp).forEach(s=>{const len=wallLen(r,s), d=sh(s); r.gp[s]=r.gp[s].map(g=>[clamp(g[0]+d,0,len),clamp(g[1]+d,0,len)]).filter(g=>g[1]-g[0]>.5); if(!r.gp[s].length)delete r.gp[s];});
 }
 function startP(e,info){
   e.preventDefault();
@@ -4736,7 +4737,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.30';let busy=false,reg;
+(()=>{const VERSION='1.1.31';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
