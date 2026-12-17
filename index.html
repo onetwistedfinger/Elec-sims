@@ -3797,7 +3797,26 @@ function shiftRoomItems(r,old){
     const len=wallLen(r,o.s); o.x+=sh(o.s); o.w=Math.min(o.w,len-10); o.x=clamp(o.x,0,len-o.w);
   });
   data.placed.forEach(p=>{if(p.r===r.id)p.x=clamp(p.x+sh(p.s),5,wallLen(r,p.s)-5);});
-  if(r.gp)Object.keys(r.gp).forEach(s=>{const len=wallLen(r,s), d=sh(s); r.gp[s]=r.gp[s].map(g=>[clamp(g[0]+d,0,len),clamp(g[1]+d,0,len)]).filter(g=>g[1]-g[0]>.5); if(!r.gp[s].length)delete r.gp[s];});
+  if(r.gp)Object.keys(r.gp).forEach(s=>{const len=wallLen(r,s), oLen=wallLen(old,s), d=sh(s);
+    r.gp[s]=r.gp[s].map(g=>[g[0]<=.5?0:clamp(g[0]+d,0,len), g[1]>=oLen-.5?len:clamp(g[1]+d,0,len)]).filter(g=>g[1]-g[0]>.5); if(!r.gp[s].length)delete r.gp[s];});
+  // murs lies : la partie de mur qui n'appartient plus a cette piece se referme chez la piece voisine
+  const OPP={top:'bottom',bottom:'top',left:'right',right:'left'};
+  SIDES.forEach(s=>{
+    const L=lineOf(r,s); if(Math.abs(L-lineOf(old,s))>.5)return;
+    const H0=isH(s), a0=H0?old.x:old.y, a1=a0+wallLen(old,s), b0=H0?r.x:r.y, b1=b0+wallLen(r,s), cuts=[];
+    if(b0>a0+.5)cuts.push([a0,Math.min(b0,a1)]);
+    if(b1<a1-.5)cuts.push([Math.max(b1,a0),a1]);
+    if(!cuts.length)return;
+    data.rooms.forEach(rr=>{
+      if(rr.id===r.id||!rr.gp)return; const ss=OPP[s];
+      if(!rr.gp[ss]||Math.abs(lineOf(rr,ss)-L)>.5)return;
+      let iv=rr.gp[ss].map(g=>{const A=w2p(rr,ss,g[0],0), B=w2p(rr,ss,g[1],0), u=H0?[A.x,B.x]:[A.y,B.y]; return [Math.min(u[0],u[1]),Math.max(u[0],u[1])];});
+      cuts.forEach(c=>{const nx=[]; iv.forEach(g=>{if(g[1]<=c[0]+.5||g[0]>=c[1]-.5){nx.push(g);return;} if(g[0]<c[0]-.5)nx.push([g[0],c[0]]); if(g[1]>c[1]+.5)nx.push([c[1],g[1]]);}); iv=nx;});
+      const back=u=>(H0?p2w(rr,ss,u,L):p2w(rr,ss,L,u)).x;
+      const out=iv.map(g=>{const p=back(g[0]), q=back(g[1]); return [Math.min(p,q),Math.max(p,q)];}).filter(g=>g[1]-g[0]>.5);
+      if(out.length)rr.gp[ss]=out; else delete rr.gp[ss];
+    });
+  });
 }
 function startP(e,info){
   e.preventDefault();
@@ -4762,7 +4781,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.33';let busy=false,reg;
+(()=>{const VERSION='1.1.34';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
