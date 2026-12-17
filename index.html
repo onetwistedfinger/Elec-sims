@@ -4322,7 +4322,7 @@ view.addEventListener('click',function(e){
   }
 });
 (function(){
-  const P=new Map(); let pz=null, raf=0, pend=null, late=false;
+  const P=new Map(); let pz=null, raf=0, pend=null, late=false, pan=null;
   const fin=function(){
     if(raf){cancelAnimationFrame(raf);raf=0;}
     if(pend&&pz){pz.svg.setAttribute('viewBox',[pend.x,pend.y,pend.w,pend.h].map(v=>v.toFixed(1)).join(' '));}
@@ -4331,15 +4331,19 @@ view.addEventListener('click',function(e){
     const z=pz; pz=null; swallowUntil=Date.now()+300;
     if(z.cur){ui.zv=z.cur.w>=z.base.w*.995?null:Object.assign({k:(ui.focus||'')+'|'+ui.mode},z.cur); if(P.size===0)render(); else late=true;}
   };
-  window.addEventListener('touchend',function(e){ if(e.touches.length===0){P.clear(); fin(); if(late){late=false; render();}} },true);
-  window.addEventListener('touchcancel',function(e){ if(e.touches.length===0){P.clear(); fin(); if(late){late=false; render();}} },true);
+  window.addEventListener('touchend',function(e){ if(e.touches.length===0){P.clear(); pan=null; fin(); if(late){late=false; render();}} },true);
+  window.addEventListener('touchcancel',function(e){ if(e.touches.length===0){P.clear(); pan=null; fin(); if(late){late=false; render();}} },true);
   const mid=()=>{const a=[...P.values()]; return {x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)||1};};
   view.addEventListener('pointerdown',function(e){
     if(e.pointerType!=='touch'||ui.screen!=='plan')return;
     const sv=e.target.closest&&e.target.closest('#planSvg'); if(!sv&&!pz)return;
     const now=Date.now(); if(!pz)P.forEach(function(v,k){if(now-v.t>1500)P.delete(k);});
     P.set(e.pointerId,{x:e.clientX,y:e.clientY,t:now});
-    if(P.size===2&&!pz){
+    if(P.size===1&&ui.zv&&!pz){
+      let n=e.target, ok=!!sv; while(ok&&n&&n.id!=='planSvg'){ if(n.dataset&&Object.keys(n.dataset).some(function(k){return k!=='room';})){ok=false;} n=n.parentNode; }
+      if(ok){const b=planBox(), sv1=document.getElementById('planSvg'); if(sv1)pan={id:e.pointerId,x0:e.clientX,y0:e.clientY,b:{x:b.x,y:b.y,w:b.w,h:b.h},base:planBase(),r:sv1.getBoundingClientRect(),svg:sv1,moved:false,cur:null};}
+    }
+    if(P.size===2&&!pz){pan=null;
       const sv2=document.getElementById('planSvg'); if(!sv2)return;
       if(pd){endP(); ui.vb=null;}
       const b=planBox(), base=planBase(), m=mid(), r=sv2.getBoundingClientRect();
@@ -4349,6 +4353,17 @@ view.addEventListener('click',function(e){
   },true);
   window.addEventListener('pointermove',function(e){
     if(!P.has(e.pointerId))return; P.set(e.pointerId,{x:e.clientX,y:e.clientY,t:Date.now()});
+    if(pan&&e.pointerId===pan.id&&!pz){
+      const dx=e.clientX-pan.x0, dy=e.clientY-pan.y0;
+      if(!pan.moved&&Math.hypot(dx,dy)<8)return;
+      pan.moved=true; e.preventDefault();
+      const b=pan.b, base=pan.base, mx=base.w*.15, my=base.h*.15;
+      let x=b.x-dx/pan.r.width*b.w, y=b.y-dy/pan.r.height*b.h;
+      x=Math.max(base.x-mx,Math.min(base.x+base.w+mx-b.w,x)); y=Math.max(base.y-my,Math.min(base.y+base.h+my-b.h,y));
+      pan.cur={x:x,y:y,w:b.w,h:b.h};
+      if(!raf)raf=requestAnimationFrame(function(){raf=0; if(pan&&pan.cur)pan.svg.setAttribute('viewBox',[pan.cur.x,pan.cur.y,pan.cur.w,pan.cur.h].map(function(v){return v.toFixed(1);}).join(' '));});
+      return;
+    }
     if(!pz||P.size<2)return; e.preventDefault();
     const m=mid(), s=Math.max(1,Math.min(6,(pz.base.w/pz.b.w)*(m.d/pz.m.d))), w=pz.base.w/s, hh=pz.base.h/s, r=pz.r;
     const px=pz.b.x+(pz.m.x-r.left)/r.width*pz.b.w, py=pz.b.y+(pz.m.y-r.top)/r.height*pz.b.h;
@@ -4360,6 +4375,7 @@ view.addEventListener('click',function(e){
   },{passive:false});
   const up=function(e){
     if(!P.has(e.pointerId))return; P.delete(e.pointerId);
+    if(pan&&e.pointerId===pan.id){const pn=pan; pan=null; if(raf){cancelAnimationFrame(raf);raf=0;} if(pn.moved&&pn.cur){swallowUntil=Date.now()+300; ui.zv=Object.assign({k:(ui.focus||'')+'|'+ui.mode},pn.cur); render();}}
     if(pz&&P.size<2)fin();
     if(late&&P.size===0){late=false; render();}
   };
@@ -4746,7 +4762,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.32';let busy=false,reg;
+(()=>{const VERSION='1.1.33';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
