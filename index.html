@@ -1900,12 +1900,66 @@ function planBase(){
 }
 const overlap=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;
 const fits=(c,skip)=>{const sk=Array.isArray(skip)?skip:[skip]; return data.rooms.every(r=>sk.indexOf(r.id)>=0||!overlap(c,r));};
-function spotBeside(r,s){
-  const D=300;
-  if(s==='right')return {x:r.x+r.w,y:r.y,w:D,h:r.h};
-  if(s==='left')return {x:r.x-D,y:r.y,w:D,h:r.h};
-  if(s==='top')return {x:r.x,y:r.y-D,w:r.w,h:D};
-  return {x:r.x,y:r.y+r.h,w:r.w,h:D};
+/* Un bouton d'ajout par mur extérieur réel. Les rectangles invisibles
+   d'une zone ouverte ne créent plus de boutons supplémentaires. */
+function exteriorAddSpots(rooms){
+  const E=1e-6,D=300,faces=[],lines=new Map();
+  const rect=(sd,L,lo,hi)=>isH(sd)
+    ?{x:lo,y:sd==='top'?L-D:L,w:hi-lo,h:D}
+    :{x:sd==='left'?L-D:L,y:lo,w:D,h:hi-lo};
+  const subtract=(ivs,lo,hi)=>ivs.flatMap(([a,b])=>hi<=a+E||lo>=b-E?[[a,b]]:[[a,Math.min(lo,b)],[Math.max(hi,a),b]].filter(v=>v[1]-v[0]>E));
+  for(const q of rooms)for(const sd of SIDES){
+    const L=lineOf(q,sd), k=sd+':'+L;
+    for(const iv of exposedPlan(q,sd))if(iv[1]-iv[0]>E)faces.push({q,sd,L,lo:iv[0],hi:iv[1]});
+  }
+  // Ne garder que les faces donnant sur l'extérieur, y compris si une
+  // cloison mitoyenne a été conservée ou si un morceau de mur a été effacé.
+  for(const f of faces){
+    let ivs=[[f.lo,f.hi]];
+    for(const q of rooms){
+      if(q===f.q||Math.abs(lineOf(q,OPP[f.sd])-f.L)>E)continue;
+      const [a,b]=axisRange(q,f.sd);
+      ivs=subtract(ivs,a,b);
+    }
+    const k=f.sd+':'+f.L;
+    for(const [lo,hi] of ivs){
+      if(!lines.has(k))lines.set(k,[]);
+      lines.get(k).push({...f,lo,hi});
+    }
+  }
+  // Une véritable cloison en T reste une limite de mur ; une jonction
+  // virtuelle entre deux rectangles, en revanche, ne sépare rien.
+  const realJoin=(sd,L,u)=>faces.some(f=>{
+    if(isH(f.sd)===isH(sd)||Math.abs(f.L-u)>E)return false;
+    return sd==='top'||sd==='left'?f.lo<=L+E&&f.hi>L+E:f.hi>=L-E&&f.lo<L-E;
+  });
+  const result=[];
+  for(const pieces of lines.values()){
+    const runs=[];
+    pieces.sort((a,b)=>a.lo-b.lo).forEach(p=>{
+      const r=runs[runs.length-1];
+      if(r&&p.lo<=r.hi+E&&(p.lo<r.hi-E||!realJoin(p.sd,p.L,p.lo))){
+        r.hi=Math.max(r.hi,p.hi);r.pieces.push(p);
+      }else runs.push({sd:p.sd,L:p.L,lo:p.lo,hi:p.hi,pieces:[p]});
+    });
+    for(const r of runs){
+      // Si un autre mur limite l'espace extérieur, proposer la plus grande
+      // portion disponible, sans multiplier les boutons sur le même mur.
+      let free=[[r.lo,r.hi]];
+      const full=rect(r.sd,r.L,r.lo,r.hi);
+      for(const q of rooms)if(overlap(full,q)){
+        const [a,b]=axisRange(q,r.sd);free=subtract(free,a,b);
+      }
+      const mid=(r.lo+r.hi)/2;
+      free.sort((a,b)=>(b[1]-b[0])-(a[1]-a[0])||Math.abs((a[0]+a[1])/2-mid)-Math.abs((b[0]+b[1])/2-mid));
+      const iv=free[0];if(!iv)continue;
+      const c=rect(r.sd,r.L,iv[0],iv[1]);
+      if(!fits(c))continue;
+      const u=(iv[0]+iv[1])/2,p=r.pieces.find(p=>p.lo<=u+E&&p.hi>=u-E)||r.pieces[0];
+      result.push({sd:r.sd,L:r.L,wall:[r.lo,r.hi],iv,c,q:p.q});
+    }
+  }
+  return result;
 }
 function planSummary(){
   const n=groupsList().length, tot=data.rooms.reduce((a,r)=>a+r.w*r.h,0);
@@ -2120,17 +2174,18 @@ function planSVG(){
   if(M==='rooms'){
     if(!fr&&ui.cut!=='del'&&ui.cut!=='addw'){
       const plused=[];
-      data.rooms.forEach(r=>{
-        SIDES.forEach(sd=>{
-          if(chainSeg(r,sd).primary!==r)return;
-          if(!fits(spotBeside(r,sd)))return;
-          const ex=exposedIv(r,sd); if(!ex.length)return;
-          const ev=ex.reduce((b,i)=>(i[1]-i[0]>b[1]-b[0]?i:b),ex[0]);
-          const q=w2p(r,sd,(ev[0]+ev[1])/2,-u(26));
-          if(plused.some(p=>Math.hypot(p.x-q.x,p.y-q.y)<u(46)))return;
-          plused.push({x:q.x,y:q.y});
-          s+=plusSVG('data-plus="'+r.id+'|'+sd+'"',q.x,q.y,u,'Ajouter une pièce à côté de '+esc(r.n)+', mur '+SL[sd]);
+      exteriorAddSpots(data.rooms).forEach(({sd,L,iv,c,q:r})=>{
+        const n=inwardN(sd), horiz=isH(sd);
+        // Centrer les boutons ; si deux vrais murs sont proches, déplacer
+        // légèrement le bouton le long de son mur au lieu de le supprimer.
+        const candidates=[.5,.25,.75,.1,.9].map(f=>{
+          const m=iv[0]+(iv[1]-iv[0])*f;
+          return {x:(horiz?m:L)-n.x*u(26),y:(horiz?L:m)-n.y*u(26)};
         });
+        const clearance=p=>plused.reduce((d,q)=>Math.min(d,Math.hypot(p.x-q.x,p.y-q.y)),Infinity);
+        const p=candidates.find(p=>clearance(p)>=u(40))||candidates.reduce((a,b)=>clearance(b)>clearance(a)?b:a);
+        plused.push(p);
+        s+=plusSVG('data-plus="'+[c.x,c.y,c.w,c.h].join('|')+'"',p.x,p.y,u,'Ajouter une pièce à côté de '+esc(r.n)+', mur '+SL[sd]);
       });
     }
     const sr=sr0;
@@ -4936,7 +4991,9 @@ view.addEventListener('click',function(e){
     }
     onPoint(near[0]||el.dataset.pt); return;}
   if((el=t.closest('[data-plus]'))){
-    const p=el.dataset.plus.split('|'), r=room(p[0]); if(r)addRect(spotBeside(r,p[1])); return;
+    const p=el.dataset.plus.split('|').map(Number);
+    if(p.length===4&&p.every(Number.isFinite)&&p[2]>0&&p[3]>0)addRect({x:p[0],y:p[1],w:p[2],h:p[3]});
+    return;
   }
   if((el=t.closest('[data-pk]'))){const p=el.dataset.pk.split('|').map(Number); addRect({x:p[0],y:p[1],w:p[2],h:p[3]}); return;}
   if((el=t.closest('[data-wall]'))&&(ui.mode==='syms'||(ui.mode==='cond'&&ui.stage==='idle'))&&!ui.tool&&!ui.cut){openWall(el.dataset.wall);return;}
@@ -5401,7 +5458,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.46';let busy=false,reg;
+(()=>{const VERSION='1.1.47';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
