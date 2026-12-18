@@ -3806,10 +3806,23 @@ function shiftRoomItems(r,old){
     const len=wallLen(r,o.s); o.x+=sh(o.s); o.w=Math.min(o.w,len-10); o.x=clamp(o.x,0,len-o.w);
   });
   data.placed.forEach(p=>{if(p.r===r.id)p.x=clamp(p.x+sh(p.s),5,wallLen(r,p.s)-5);});
-  if(r.gp)Object.keys(r.gp).forEach(s=>{const len=wallLen(r,s), oLen=wallLen(old,s), d=sh(s);
-    r.gp[s]=r.gp[s].map(g=>[g[0]<=.5?0:clamp(g[0]+d,0,len), g[1]>=oLen-.5?len:clamp(g[1]+d,0,len)]).filter(g=>g[1]-g[0]>.5); if(!r.gp[s].length)delete r.gp[s];});
-  // murs lies : la partie de mur qui n'appartient plus a cette piece se referme chez la piece voisine
   const OPP={top:'bottom',bottom:'top',left:'right',right:'left'};
+  // parties de mur (coordonnees du mur) qui ont une piece voisine en face
+  const cover=(s,x0,x1)=>{
+    const L=lineOf(r,s), H0=isH(s), A=w2p(r,s,x0,0), B=w2p(r,s,x1,0), va=H0?A.x:A.y, vb=H0?B.x:B.y, u0=Math.min(va,vb), u1=Math.max(va,vb), out=[];
+    data.rooms.forEach(q=>{if(q.id===r.id)return; const sq=OPP[s]; if(Math.abs(lineOf(q,sq)-L)>.5)return;
+      const q0=H0?q.x:q.y, q1=q0+wallLen(q,sq), lo=Math.max(u0,q0), hi=Math.min(u1,q1); if(hi-lo<=.5)return;
+      const p=(H0?p2w(r,s,lo,L):p2w(r,s,L,lo)).x, p2=(H0?p2w(r,s,hi,L):p2w(r,s,L,hi)).x; out.push([Math.min(p,p2),Math.max(p,p2)]);});
+    out.sort((a,b)=>a[0]-b[0]); return out.reduce((m,g)=>{const t=m[m.length-1]; if(t&&g[0]<=t[1]+.5)t[1]=Math.max(t[1],g[1]); else m.push([g[0],g[1]]); return m;},[]);
+  };
+  if(r.gp)Object.keys(r.gp).forEach(s=>{const len=wallLen(r,s), oLen=wallLen(old,s), d=sh(s);
+    // une ouverture qui touchait un bout du mur suit ce bout, mais seulement devant une piece voisine (sinon trou dans le mur exterieur)
+    r.gp[s]=r.gp[s].map(g=>{
+      let n0=clamp(g[0]+d,0,len), n1=clamp(g[1]+d,0,len);
+      if(g[0]<=.5&&d>.5){const c=cover(s,0,d).find(c=>Math.abs(c[1]-d)<.5); if(c)n0=c[0];}
+      if(g[1]>=oLen-.5&&len>oLen+d+.5){const c=cover(s,oLen+d,len).find(c=>Math.abs(c[0]-(oLen+d))<.5); if(c)n1=c[1];}
+      return [n0,n1];}).filter(g=>g[1]-g[0]>.5); if(!r.gp[s].length)delete r.gp[s];});
+  // murs lies : la partie de mur qui n'appartient plus a cette piece se referme chez la piece voisine
   SIDES.forEach(s=>{
     const L=lineOf(r,s); if(Math.abs(L-lineOf(old,s))>.5)return;
     const H0=isH(s), a0=H0?old.x:old.y, a1=a0+wallLen(old,s), b0=H0?r.x:r.y, b1=b0+wallLen(r,s), cuts=[];
@@ -4813,7 +4826,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.38';let busy=false,reg;
+(()=>{const VERSION='1.1.39';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
