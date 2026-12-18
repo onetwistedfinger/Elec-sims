@@ -1705,11 +1705,11 @@ function exposedIv(r,s){
 function addGap(r,s,a,b){ if(!r.gp)r.gp={}; if(!r.gp[s])r.gp[s]=[]; r.gp[s].push([Math.min(a,b),Math.max(a,b)]); }
 function delWallSeg(v){
   const q=v.split('|'), r=room(q[0]); if(!r)return; const sd=q[1], a=+q[2], b=+q[3];
-  const P=w2p(r,sd,a,0), Q=w2p(r,sd,b,0), nb=neighborWall(r,sd);
+  const P=w2p(r,sd,a,0), Q=w2p(r,sd,b,0), ns=neighborWalls(r,sd);
   addGap(r,sd,a,b);
   const rm=(rr,ss,lo,hi)=>{data.openings=data.openings.filter(o=>!(o.r===rr.id&&o.s===ss&&o.x<hi&&o.x+o.w>lo)); dropSymbols(p=>p.r===rr.id&&p.s===ss&&p.x>=lo-1&&p.x<=hi+1);};
   rm(r,sd,a,b);
-  if(nb){const n1=p2w(nb.r,nb.s,P.x,P.y).x, n2=p2w(nb.r,nb.s,Q.x,Q.y).x; addGap(nb.r,nb.s,n1,n2); rm(nb.r,nb.s,Math.min(n1,n2),Math.max(n1,n2));}
+  ns.forEach(nb=>{const len=wallLen(nb.r,nb.s),n1=clamp(p2w(nb.r,nb.s,P.x,P.y).x,0,len),n2=clamp(p2w(nb.r,nb.s,Q.x,Q.y).x,0,len),lo=Math.min(n1,n2),hi=Math.max(n1,n2);if(hi-lo>.5){addGap(nb.r,nb.s,lo,hi);rm(nb.r,nb.s,lo,hi);}});
   data.openings.forEach(o=>{if(o.link&&!opn(o.link))o.link=null;});
 }
 function restoreGap(rid,sd,a,b){
@@ -1760,7 +1760,7 @@ function splitRoom(rid,axis,pos){
   const sy=data.placed.filter(p=>p.r===r.id).map(p=>({p:p,a:w2p(r,p.s,p.x,0)}));
   const gps=[]; SIDES.forEach(sd=>((r.gp&&r.gp[sd])||[]).forEach(g=>gps.push({sd:sd,a:w2p(r,sd,g[0],0),c:w2p(r,sd,g[1],0)})));
   const old={x:r.x,y:r.y,w:r.w,h:r.h};
-  const nr={id:nid('r'),n:'Pièce '+(data.rooms.length+1)};
+  const nr={id:nid('r'),n:'Pièce '+(groupsList().length+1)};
   if(v){nr.x=pos;nr.y=r.y;nr.w=old.x+old.w-pos;nr.h=r.h; r.w=pos-old.x;}
   else{nr.x=r.x;nr.y=pos;nr.w=r.w;nr.h=old.y+old.h-pos; r.h=pos-old.y;}
   r.gp=undefined; delete r.gp;
@@ -1907,7 +1907,7 @@ function spotBeside(r,s){
   return {x:r.x,y:r.y+r.h,w:r.w,h:D};
 }
 function planSummary(){
-  const n=data.rooms.length, tot=data.rooms.reduce((a,r)=>a+r.w*r.h,0);
+  const n=groupsList().length, tot=data.rooms.reduce((a,r)=>a+r.w*r.h,0);
   return n+' pièce'+(n>1?'s':'')+' · '+(tot/10000).toFixed(1).replace('.',',')+' m²';
 }
 
@@ -2170,7 +2170,7 @@ function planSVG(){
       const wallDir=(x,y,dx,dy)=>{const px=x+dx*3, py=y+dy*3; return data.rooms.some(q=>SIDES.some(sd=>{
         if(isH(sd)!==(dy===0))return false; const L=lineOf(q,sd); if(Math.abs(L-(dy===0?y:x))>.5)return false;
         const u=dy===0?px:py, q0=dy===0?q.x:q.y, q1=q0+(dy===0?q.w:q.h); if(u<=q0||u>=q1)return false;
-        return !(q.gp&&q.gp[sd]||[]).some(g=>{const A=w2p(q,sd,g[0],0), B=w2p(q,sd,g[1],0), v=dy===0?[A.x,B.x]:[A.y,B.y]; return u>Math.min(v[0],v[1])&&u<Math.max(v[0],v[1]);});
+        return exposedPlan(q,sd).some(v=>u>v[0]&&u<v[1]);
       }));};
       const occ=(x,y)=>gr.some(q=>x>q.x&&x<q.x+q.w&&y>q.y&&y<q.y+q.h), verts=[];
       gr.forEach(q=>[['tl',q.x,q.y],['tr',q.x+q.w,q.y],['br',q.x+q.w,q.y+q.h],['bl',q.x,q.y+q.h]].forEach(h=>{
@@ -2184,6 +2184,16 @@ function planSVG(){
         if(verts.some(v=>Math.hypot(v[1]-h[1],v[2]-h[2])<1))return;
         verts.push([h[0],h[1],h[2],q.id]);
       }));
+      const zone=ui.glue!==false&&!ui.cut?openCornerZone(sr):null;
+      if(zone){
+        const inside=(x,y)=>zone.some(q=>x>q.x&&x<q.x+q.w&&y>q.y&&y<q.y+q.h);
+        zone.forEach(q=>[['tl',q.x,q.y],['tr',q.x+q.w,q.y],['br',q.x+q.w,q.y+q.h],['bl',q.x,q.y+q.h]].forEach(h=>{
+          const x=h[1],y=h[2],n=[inside(x-1,y-1),inside(x+1,y-1),inside(x+1,y+1),inside(x-1,y+1)].filter(Boolean).length;
+          if(n!==3||verts.some(v=>Math.hypot(v[1]-x,v[2]-y)<1))return;
+          if(!(wallDir(x,y,1,0)||wallDir(x,y,-1,0))||!(wallDir(x,y,0,1)||wallDir(x,y,0,-1)))return;
+          verts.push([h[0],x,y,q.id]);
+        }));
+      }
       verts.forEach(h=>{
         s+='<circle class="hdl2" cx="'+h[1]+'" cy="'+h[2]+'" r="'+u(8)+'"/>';
         if(!ui.tool&&!ui.cut)s+='<circle class="hhit" data-corner="'+h[0]+'" data-cr="'+h[3]+'" cx="'+h[1]+'" cy="'+h[2]+'" r="'+u(20)+'"/>';
@@ -2343,6 +2353,30 @@ function liveInfo(){
   const o=ui.selO&&opn(ui.selO); if(o)set('#oinfo',opInfo(o));
   const f=ui.selF&&data.furn.find(x=>x.id===ui.selF); if(f)set('#finfo',fInfo(f));
   const p=ui.selS&&sym(ui.selS); if(p)set('#sinfo',sInfo(p));
+}
+
+/* Afficher les jonctions rentrantes de toute la zone ouverte sélectionnée.
+   Un coin virtuel dû au découpage en rectangles ne doit pas devenir une poignée. */
+function openCornerZone(sr){
+  const rs=data.rooms, edges=[], cv=rs.map(()=>({top:[],right:[],bottom:[],left:[]}));
+  for(let i=0;i<rs.length;i++)for(let j=i+1;j<rs.length;j++)for(const s of SIDES){
+    const t=OPP[s],a=rs[i],b=rs[j];
+    if(Math.abs(lineOf(a,s)-lineOf(b,t))>1e-6)continue;
+    const A=axisRange(a,s),B=axisRange(b,t),lo=Math.max(A[0],B[0]),hi=Math.min(A[1],B[1]);
+    if(hi-lo<=.5)continue;
+    const visible=(r,sd)=>exposedPlan(r,sd).some(v=>Math.min(v[1],hi)-Math.max(v[0],lo)>.5);
+    edges.push({i,j,open:!visible(a,s)&&!visible(b,t)});
+    cv[i][s].push([lo,hi]);cv[j][t].push([lo,hi]);
+  }
+  const zone=new Set([rs.indexOf(sr)]);
+  let grew=true;while(grew){grew=false;for(const e of edges){if(e.open&&zone.has(e.i)!==zone.has(e.j)){zone.add(e.i);zone.add(e.j);grew=true;}}}
+  if(zone.size<2||edges.some(e=>zone.has(e.i)!==zone.has(e.j)||zone.has(e.i)&&!e.open))return null;
+  for(const i of zone)for(const s of SIDES){
+    const span=axisRange(rs[i],s),iv=exposedPlan(rs[i],s).concat(cv[i][s]).sort((a,b)=>a[0]-b[0]);let end=span[0];
+    for(const v of iv){if(v[0]>end+.5)return null;end=Math.max(end,v[1]);}
+    if(end<span[1]-.5)return null;
+  }
+  return rs.filter((_,i)=>zone.has(i));
 }
 
 function roomPanel(){
@@ -4109,6 +4143,219 @@ function applyLinkedResize(d,rects,restore=false){
   });
 }
 
+/* Coin d'un espace ouvert : éditer ses vrais murs périphériques et non les
+   rectangles invisibles qui servent à calculer les surfaces des pièces.
+   Recomposer ensuite ces rectangles, en conservant les groupes et les objets. */
+function makeOpenJunction(rooms,rid,c,nextId,openings=[],placed=[]){
+  if(c.length!==2)return null;
+  const E=1e-6, origin=JSON.parse(JSON.stringify(rooms)), copy=v=>JSON.parse(JSON.stringify(v));
+  const group=r=>r.g||r.id, chosen=origin.find(r=>r.id===rid);
+  if(!chosen)return null;
+  const names=['top','right','bottom','left'];
+  const sides=r=>[
+    {s:'top',axis:1,v:r.y,a:r.x,b:r.x+r.w,rev:false},
+    {s:'right',axis:0,v:r.x+r.w,a:r.y,b:r.y+r.h,rev:false},
+    {s:'bottom',axis:1,v:r.y+r.h,a:r.x,b:r.x+r.w,rev:true},
+    {s:'left',axis:0,v:r.x,a:r.y,b:r.y+r.h,rev:true}
+  ];
+  const sd=origin.map(sides), links=[];
+  const merge=xs=>{const out=[];xs.filter(([a,b])=>b-a>E).sort((a,b)=>a[0]-b[0]).forEach(v=>{const l=out[out.length-1];if(l&&v[0]<=l[1]+E)l[1]=Math.max(l[1],v[1]);else out.push(v.slice());});return out;};
+  const subtract=(xs,cut)=>cut.reduce((out,[a,b])=>out.flatMap(([l,h])=>b<=l+E||a>=h-E?[[l,h]]:[[l,Math.min(a,h)],[Math.max(b,l),h]].filter(v=>v[1]-v[0]>E)),xs);
+  const oldGaps=(i,k)=>{
+    const s=sd[i][k],co=p=>s.rev?s.b-p:s.a+p;
+    return merge(((origin[i].gp&&origin[i].gp[s.s])||[]).map(([a,b])=>[Math.max(s.a,Math.min(co(a),co(b))),Math.min(s.b,Math.max(co(a),co(b)))]));
+  };
+  const full=(i,k,a,b)=>oldGaps(i,k).some(v=>v[0]<=a+.5&&v[1]>=b-.5);
+  for(let i=0;i<origin.length;i++)for(let j=i+1;j<origin.length;j++)for(let k=0;k<4;k++){
+    const l=(k+2)%4,a=sd[i][k],b=sd[j][l],lo=Math.max(a.a,b.a),hi=Math.min(a.b,b.b);
+    if(Math.abs(a.v-b.v)<E&&hi-lo>.5)links.push({i,j,k,l,lo,hi,open:group(origin[i])===group(origin[j])||full(i,k,lo,hi)&&full(j,l,lo,hi)});
+  }
+  const inZone=new Set([origin.indexOf(chosen)]);
+  let grew=true;while(grew){grew=false;links.forEach(l=>{if(!l.open||inZone.has(l.i)===inZone.has(l.j))return;inZone.add(l.i);inZone.add(l.j);grew=true;});}
+  if(inZone.size<2)return null;
+  // Une zone entièrement ouverte et autonome peut être recomposée sans
+  // toucher une vraie cloison mitoyenne, ni une ouverture extérieure effacée.
+  if(links.some(l=>inZone.has(l.i)!==inZone.has(l.j)||inZone.has(l.i)&&!l.open))return null;
+  const cov=origin.map(()=>names.map(()=>[]));
+  links.forEach(l=>{if(inZone.has(l.i)&&inZone.has(l.j)){cov[l.i][l.k].push([l.lo,l.hi]);cov[l.j][l.l].push([l.lo,l.hi]);}});
+  for(const i of inZone)for(let k=0;k<4;k++)if(subtract(oldGaps(i,k),cov[i][k]).some(v=>v[1]-v[0]>.5))return null;
+  const zone=origin.filter((_,i)=>inZone.has(i)), outside=origin.filter((_,i)=>!inZone.has(i)), zids=new Set(zone.map(r=>r.id));
+  const groups=new Map();
+  zone.forEach(r=>{const g=group(r);if(!groups.has(g))groups.set(g,[]);groups.get(g).push(r);});
+  const contains=(r,x,y)=>x>r.x-E&&x<r.x+r.w+E&&y>r.y-E&&y<r.y+r.h+E;
+  const area=(a,b)=>Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
+  // Contours orientés : chaque segment suit le sens de la face du mur.
+  const segments=[];
+  for(const i of inZone)sd[i].forEach((s,k)=>subtract([[s.a,s.b]],cov[i][k]).forEach(([a,b])=>{
+    const pt=t=>s.axis?[t,s.v]:[s.v,t];segments.push([pt(s.rev?b:a),pt(s.rev?a:b)]);
+  }));
+  const key=p=>p[0]+':'+p[1], outgoing=new Map();
+  for(let i=0;i<segments.length;i++){const k=key(segments[i][0]);if(outgoing.has(k))return null;outgoing.set(k,i);}
+  const used=new Set(), loops=[];
+  for(let i=0;i<segments.length;i++){
+    if(used.has(i))continue;
+    const vs=[];let j=i;
+    while(!used.has(j)){used.add(j);vs.push(segments[j][0]);j=outgoing.get(key(segments[j][1]));if(j===undefined)return null;}
+    if(j!==i)return null;
+    const clean=vs.filter((p,k)=>{const a=vs[(k+vs.length-1)%vs.length],b=vs[(k+1)%vs.length];return !(a[0]===p[0]&&p[0]===b[0]||a[1]===p[1]&&p[1]===b[1]);});
+    if(clean.length<4)return null;loops.push(clean);
+  }
+  const start=[c.includes('l')?chosen.x:chosen.x+chosen.w,c.includes('t')?chosen.y:chosen.y+chosen.h];
+  const li=loops.findIndex(v=>v.some(p=>key(p)===key(start)));
+  if(li<0)return null;
+  const vi=loops[li].findIndex(p=>key(p)===key(start)), n=loops[li].length, prev=(vi+n-1)%n, next=(vi+1)%n;
+  const xEnd=loops[li][prev][0]===start[0]?prev:next, yEnd=xEnd===prev?next:prev;
+  const edgeList=ls=>ls.flatMap((v,l)=>v.map((a,i)=>({l,i,a,b:v[(i+1)%v.length]})));
+  const oldEdges=edgeList(loops);
+  const edgesCross=(a,b)=>{
+    const ar=[Math.min(a.a[0],a.b[0]),Math.max(a.a[0],a.b[0]),Math.min(a.a[1],a.b[1]),Math.max(a.a[1],a.b[1])];
+    const br=[Math.min(b.a[0],b.b[0]),Math.max(b.a[0],b.b[0]),Math.min(b.a[1],b.b[1]),Math.max(b.a[1],b.b[1])];
+    return ar[0]<=br[1]+E&&br[0]<=ar[1]+E&&ar[2]<=br[3]+E&&br[2]<=ar[3]+E;
+  };
+  const contour=p=>{
+    const ls=copy(loops),v=ls[li];v[vi]=p.slice();v[xEnd][0]=p[0];v[yEnd][1]=p[1];return ls;
+  };
+  const validContour=ls=>{
+    const edges=edgeList(ls);
+    for(let i=0;i<edges.length;i++){
+      const e=edges[i],o=oldEdges[i],dx=o.b[0]-o.a[0],dy=o.b[1]-o.a[1];
+      if(dx?Math.abs(e.b[1]-e.a[1])>E||(e.b[0]-e.a[0])*Math.sign(dx)<Math.min(20,Math.abs(dx))-E:Math.abs(e.b[0]-e.a[0])>E||(e.b[1]-e.a[1])*Math.sign(dy)<Math.min(20,Math.abs(dy))-E)return false;
+      for(let j=0;j<i;j++){
+        const f=edges[j],count=ls[e.l].length;
+        if(e.l===f.l&&(Math.abs(e.i-f.i)===1||Math.abs(e.i-f.i)===count-1))continue;
+        if(edgesCross(e,f))return false;
+      }
+    }
+    return true;
+  };
+  const onPoly=(ls,x,y)=>{
+    let inside=false;
+    for(const v of ls)for(let i=0,j=v.length-1;i<v.length;j=i++){
+      const a=v[i],b=v[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+    }return inside;
+  };
+  const dir=e=>{const a=e.a,b=e.b;return a[1]===b[1]?(b[0]>a[0]?'top':'bottom'):(b[1]>a[1]?'right':'left');};
+  const edgeSpan=e=>{const hor=e.a[1]===e.b[1],j=hor?0:1;return {axis:hor?1:0,v:e.a[1-j],lo:Math.min(e.a[j],e.b[j]),hi:Math.max(e.a[j],e.b[j])};};
+  const ownerAt=(x,y)=>zone.find(r=>contains(r,x,y));
+  // Les nouveaux morceaux sont attribués à la pièce voisine du bord déplacé.
+  const touched=new Set();
+  for(const e of oldEdges.filter(e=>e.l===li&&(e.i===vi||e.i===prev))){
+    const s=edgeSpan(e),d=dir(e);
+    zone.forEach(r=>{const f=sides(r).find(z=>z.s===d);if(Math.abs(f.v-s.v)<E&&Math.min(f.b,s.hi)-Math.max(f.a,s.lo)>E)touched.add(group(r));});
+  }
+  const dist2=(r,x,y)=>Math.max(r.x-x,0,x-r.x-r.w)**2+Math.max(r.y-y,0,y-r.y-r.h)**2;
+  const nearest=(x,y)=>zone.reduce((a,r)=>{
+    if(!a)return r;const d=dist2(r,x,y),b=dist2(a,x,y);
+    return d<b-E||Math.abs(d-b)<E&&touched.has(group(r))&&!touched.has(group(a))?r:a;
+  },null);
+  const originById=new Map(origin.map(r=>[r.id,r]));
+  // Garder les ouvertures et les appareils sur leur segment de vrai mur.
+  const objects=[];
+  for(const [items,type] of [[openings,'opening'],[placed,'placed']])for(const obj of items){
+    if(!zids.has(obj.r))continue;
+    const r=originById.get(obj.r),s=sides(r).find(v=>v.s===obj.s);
+    if(!s)return null;
+    const w=type==='opening'?obj.w:0,co=p=>s.rev?s.b-p:s.a+p,lo=Math.min(co(obj.x),co(obj.x+w)),hi=Math.max(co(obj.x),co(obj.x+w));
+    const i=oldEdges.findIndex(e=>{const z=edgeSpan(e);return dir(e)===s.s&&Math.abs(z.v-s.v)<E&&lo>=z.lo-.5&&hi<=z.hi+.5;});
+    if(i<0)return null;
+    objects.push({type,obj:copy(obj),edge:i,lo,hi,g:group(r)});
+  }
+  const resetResult=()=>({rooms:copy(origin),nextId,items:objects.map(o=>({type:o.type,id:o.obj.id,r:o.obj.r,s:o.obj.s,x:o.obj.x}))});
+  function tile(ls){
+    // Découpage sur une grille exacte, puis fusion des cases de même pièce.
+    const xs=[...new Set(zone.flatMap(r=>[r.x,r.x+r.w]).concat(ls.flat().map(p=>p[0])))].sort((a,b)=>a-b);
+    const ys=[...new Set(zone.flatMap(r=>[r.y,r.y+r.h]).concat(ls.flat().map(p=>p[1])))].sort((a,b)=>a-b);
+    if(xs.length*ys.length>15000)return null;
+    const tiles=new Map(), changed=new Set();let active=new Map();
+    for(let j=0;j<ys.length-1;j++){
+      const y=ys[j],h=ys[j+1]-y,newActive=new Map();
+      let run=null;
+      const flush=()=>{if(!run)return;const k=JSON.stringify([run.g,run.x,run.w]),old=active.get(k);
+        if(old){old.h+=h;newActive.set(k,old);}else{const r={x:run.x,y,w:run.w,h};if(!tiles.has(run.g))tiles.set(run.g,[]);tiles.get(run.g).push(r);newActive.set(k,r);}run=null;};
+      for(let i=0;i<xs.length-1;i++){
+        const x=xs[i],w=xs[i+1]-x,mx=x+w/2,my=y+h/2,old=ownerAt(mx,my),inside=onPoly(ls,mx,my);
+        if(!inside){if(old)changed.add(group(old));flush();continue;}
+        const r=old||nearest(mx,my),g=group(r);if(!old)changed.add(g);
+        if(run&&run.g===g)run.w=xs[i+1]-run.x;else{flush();run={g,x,w};}
+      }
+      flush();active=newActive;
+    }
+    const ids=new Set(origin.map(r=>r.id));let nid=Math.max(1,nextId||1);
+    const alloc=()=>{let id;do{id='r'+nid++;}while(ids.has(id));ids.add(id);return id;};
+    const output=[];
+    for(const [g,old] of groups){
+      const parts=tiles.get(g)||[],a0=old.reduce((n,r)=>n+r.w*r.h,0);
+      if(!parts.length||parts.reduce((n,r)=>n+r.w*r.h,0)<Math.min(6400,a0)-E)return null;
+      if(!changed.has(g)){old.forEach(r=>{const p={...r};delete p.gp;output.push(p);});continue;}
+      // Empêcher de couper une pièce logique en deux îlots.
+      const vis=new Set([0]);let grew=true;while(grew){grew=false;parts.forEach((a,i)=>{
+        if(vis.has(i))return;for(const j of vis){const b=parts[j];const ox=Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x),oy=Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);
+          if(Math.abs(ox)<E&&oy>E||Math.abs(oy)<E&&ox>E){vis.add(i);grew=true;break;}}
+      });}
+      if(vis.size!==parts.length)return null;
+      // Réutiliser les identifiants existants, en priorité le groupe logique.
+      const left=parts.map((p,i)=>({p,i})), assigned=new Map();
+      const pri=old.slice().sort((a,b)=>(b.id===g)-(a.id===g)||(b.id===rid)-(a.id===rid));
+      for(const r of pri){if(!left.length)break;left.sort((a,b)=>area(r,b.p)-area(r,a.p)||b.p.w*b.p.h-a.p.w*a.p.h);const t=left.shift();assigned.set(t.i,r);}
+      parts.forEach((p,i)=>{const oldR=assigned.get(i),r={...(oldR||old[0]),...p,id:oldR?oldR.id:alloc(),n:old[0].n};delete r.gp;
+        if(parts.length>1||old[0].g||r.id!==g)r.g=g;else delete r.g;
+        output.push(r);
+      });
+    }
+    if(output.some(r=>outside.some(q=>area(r,q)>E)))return null;
+    // Toutes les nouvelles faces internes restent invisibles ; aucun petit
+    // morceau de cloison ne peut réapparaître quand le rectangle change.
+    const ss=output.map(sides),gap=(r,s,lo,hi)=>{const a=s.rev?s.b-hi:lo-s.a,b=s.rev?s.b-lo:hi-s.a;((r.gp||(r.gp={}))[s.s]|| (r.gp[s.s]=[])).push([a,b]);};
+    for(let i=0;i<output.length;i++)for(let j=i+1;j<output.length;j++){
+      if(group(output[i])===group(output[j]))continue;
+      for(let k=0;k<4;k++){const a=ss[i][k],b=ss[j][(k+2)%4],lo=Math.max(a.a,b.a),hi=Math.min(a.b,b.b);if(Math.abs(a.v-b.v)<E&&hi-lo>.5){gap(output[i],a,lo,hi);gap(output[j],b,lo,hi);}}
+    }
+    output.forEach(r=>{if(r.gp)Object.keys(r.gp).forEach(s=>r.gp[s]=merge(r.gp[s]));});
+    const newEdges=edgeList(ls), items=[];
+    for(const o of objects){
+      const edge=newEdges[o.edge],sp=edgeSpan(edge),w=o.hi-o.lo,margin=o.type==='opening'?0:5;
+      const candidates=[];
+      output.forEach((r,i)=>{
+        const s=ss[i].find(z=>z.s===o.obj.s);if(Math.abs(s.v-sp.v)>E)return;
+        const lo=Math.max(s.a,sp.lo)+margin,hi=Math.min(s.b,sp.hi)-margin;
+        if(hi-lo<w-E)return;
+        const p=clamp(o.lo,lo,hi-w),x=s.rev?s.b-p-w:p-s.a;
+        candidates.push({r:r.id,s:s.s,x,dist:Math.abs(p-o.lo),same:group(r)===o.g,orig:r.id===o.obj.r});
+      });
+      candidates.sort((a,b)=>a.dist-b.dist||Number(b.same)-Number(a.same)||Number(b.orig)-Number(a.orig));
+      if(!candidates.length)return null;
+      const p=candidates[0];items.push({type:o.type,id:o.obj.id,r:p.r,s:p.s,x:p.x});
+    }
+    // Garder les pièces hors de cette zone strictement identiques.
+    return {rooms:origin.filter(r=>!zids.has(r.id)).concat(output),nextId:nid,items};
+  }
+  let pos=start.slice(),result=resetResult();
+  function solve(p){
+    if(Math.abs(p[0]-start[0])<E&&Math.abs(p[1]-start[1])<E)return resetResult();
+    const ls=contour(p);return validContour(ls)?tile(ls):null;
+  }
+  const walk=target=>{
+    const from=pos.slice(),n=Math.max(1,Math.ceil(Math.max(...target.map((v,i)=>Math.abs(v-from[i])))/5));
+    for(let i=1;i<=n;i++){
+      const p=target.map((v,j)=>i===n?v:clamp(Math.round((from[j]+(v-from[j])*i/n)/5)*5,Math.min(from[j],v),Math.max(from[j],v)));
+      if(p[0]===pos[0]&&p[1]===pos[1])continue;
+      const r=solve(p);if(!r)return;pos=p;result=r;
+    }
+  };
+  return {openContour:true,origin,skip:[...zids],start,selectedGroup:group(chosen),
+    move(x,y){const target=[x,y].map((v,i)=>clamp(v,start[i]-800,start[i]+800));walk(target);walk([target[0],pos[1]]);walk([pos[0],target[1]]);return result;},
+    reset(){pos=start.slice();result=resetResult();return result;},
+    position:()=>pos.slice()
+  };
+}
+function applyOpenJunction(d,result){
+  const selected=room(ui.selRoom),selectedGroup=selected?(selected.g||selected.id):d.selectedGroup;
+  data.rooms=result.rooms.map(r=>JSON.parse(JSON.stringify(r)));data.nextId=result.nextId;
+  const ops=new Map(data.openings.map(o=>[o.id,o])),sy=new Map(data.placed.map(p=>[p.id,p]));
+  result.items.forEach(o=>{const p=(o.type==='opening'?ops:sy).get(o.id);if(p){p.r=o.r;p.s=o.s;p.x=o.x;}});
+  if(!room(ui.selRoom)){const r=data.rooms.find(r=>(r.g||r.id)===selectedGroup);ui.selRoom=r?r.id:null;}
+}
+
 function startP(e,info){
   e.preventDefault();
   pd=Object.assign({lift:0,sx:e.clientX,sy:e.clientY,moved:false,dx:0,dy:0,pid:e.pointerId,cur:null},info);
@@ -4120,7 +4367,7 @@ function startP(e,info){
   if(q&&info.k==='movePt'){const p=ptOf(info.id); pd.dx=p.x-q.x; pd.dy=p.y-q.y;}
   if(q&&info.k==='moveO'){const o=opn(info.id), r=room(o.r), w=p2w(r,o.s,q.x,q.y); pd.dx=o.x+o.w/2-w.x;}
   if(info.k==='corner'&&ui.glue!==false){
-    const model=makeLinkedResize(data.rooms,info.room,info.c);
+    const model=makeOpenJunction(data.rooms,info.room,info.c,data.nextId,data.openings,data.placed)||makeLinkedResize(data.rooms,info.room,info.c);
     if(model){
       pd.linkResize={model,opening0:new Map(data.openings.map(o=>[o.id,{x:o.x,w:o.w}])),placed0:new Map(data.placed.map(p=>[p.id,p.x])),dx:q?model.start[0]-q.x:0,dy:q?model.start[1]-q.y:0};
     }
@@ -4177,9 +4424,10 @@ function onPMove(e){
     const d=cutClamp(r,pd.s,pd.lo,pd.hi,sn(d0)); pd.cur={d:d};
     ui.ghost={k:'cut',r:r.id,s:pd.s,lo:pd.lo,hi:pd.hi,d:d};
   }else if(k==='corner'&&pd.linkResize){
-    const d=pd.linkResize, r=room(pd.room), px=snapEdge(q.x+d.dx,'x',d.model.skip), py=snapEdge(q.y+d.dy,'y',d.model.skip);
-    applyLinkedResize(d,d.model.move(px,py));
-    const inf=document.querySelector('[data-rinfo="'+r.id+'"]');
+    const d=pd.linkResize, contour=d.model.openContour, px=contour?sn(q.x+d.dx):snapEdge(q.x+d.dx,'x',d.model.skip), py=contour?sn(q.y+d.dy):snapEdge(q.y+d.dy,'y',d.model.skip);
+    const result=d.model.move(px,py);
+    if(contour)applyOpenJunction(d.model,result);else applyLinkedResize(d,result);
+    const r=room(pd.room)||room(ui.selRoom), inf=r&&document.querySelector('[data-rinfo="'+r.id+'"]');
     if(inf)inf.textContent=fm(r.w)+' × '+fm(r.h)+' · '+fa(r.w,r.h);
   }else if(k==='corner'){
     const r=room(pd.room), c=pd.c, P=pd.P||{l:[],r:[],t:[],b:[]}, old={x:r.x,y:r.y,w:r.w,h:r.h};
@@ -4284,7 +4532,7 @@ function onPUp(e){
   }else{save();}
   ui.vb=null; render();
 }
-function onPCancel(e){if(!pd||e.pointerId!==pd.pid)return; if(pd.linkResize)applyLinkedResize(pd.linkResize,pd.linkResize.model.reset(),true); endP(); ui.vb=null; render();}
+function onPCancel(e){if(!pd||e.pointerId!==pd.pid)return; if(pd.linkResize){const d=pd.linkResize;if(d.model.openContour)applyOpenJunction(d.model,d.model.reset());else applyLinkedResize(d,d.model.reset(),true);} endP(); ui.vb=null; render();}
 window.addEventListener('touchmove',function(e){if(wd||pd)e.preventDefault();},{passive:false});
 
 view.addEventListener('pointerdown',function(e){
@@ -4345,7 +4593,7 @@ function dropSymbols(pred){
 }
 function addRect(c){
   if(!fits(c))return;
-  const nr={id:nid('r'),n:'Pièce '+(data.rooms.length+1),x:c.x,y:c.y,w:c.w,h:c.h};
+  const nr={id:nid('r'),n:'Pièce '+(groupsList().length+1),x:c.x,y:c.y,w:c.w,h:c.h};
   data.rooms.push(nr); ui.selRoom=nr.id; save(); render();
 }
 function onPoint(id){
@@ -4915,7 +5163,7 @@ function openRename(){
 }
 const sheetWrap=document.getElementById('sheetWrap'), sheet=document.getElementById('sheet');
 function closeSheet(){sheetWrap.hidden=true;sheet.innerHTML='';}
-function planInfo(d){const n=d.rooms.length, a=d.rooms.reduce((s,r)=>s+r.w*r.h,0); return n+' pièce'+(n>1?'s':'')+' · '+(a/10000).toFixed(1).replace('.',',')+' m²';}
+function planInfo(d){const n=new Set(d.rooms.map(r=>r.g||r.id)).size, a=d.rooms.reduce((s,r)=>s+r.w*r.h,0); return n+' pièce'+(n>1?'s':'')+' · '+(a/10000).toFixed(1).replace('.',',')+' m²';}
 function openSave(msg){
   const lib=libLoad(), cur=lib.find(x=>x.id===data.libId);
   sheet.innerHTML='<h2>Enregistrer le plan</h2><label class="f" for="planName" style="margin:0">Nom du plan</label><input type="text" id="planName" maxlength="40" value="'+esc(data.name||'Mon plan')+'" placeholder="Ex. : Appartement Lyon">'
@@ -5083,7 +5331,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.43';let busy=false,reg;
+(()=>{const VERSION='1.1.44';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
