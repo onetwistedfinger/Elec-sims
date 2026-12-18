@@ -3865,9 +3865,9 @@ function shiftRoomItems(r,old){
     });
   });
 }
-/* Redimensionnement lié : les segments colinéaires qui se touchent partagent
-   une seule coordonnée, même si le mur a été supprimé (gp). Le graphe et les
-   ouvertures sont gelés au début du geste, pas reconstruits à chaque pixel. */
+/* Redimensionnement lié : un coin déplace ses jonctions réelles et les murs
+   partagés, sans entraîner les alignements lointains. Les poignées de mur
+   conservent leur comportement. Le graphe est gelé au début du geste. */
 function makeLinkedResize(rooms,rid,c){
   const origin=rooms.map(r=>JSON.parse(JSON.stringify(r)));
   const ix=origin.findIndex(r=>r.id===rid), keys={l:0,r:1,t:2,b:3};
@@ -3881,11 +3881,44 @@ function makeLinkedResize(rooms,rid,c){
       {v:B,a:r.x,b:R,axis:1,ends:[j,j+1]}
     ];
   });
+  const local=c.length===2, EPS=1e-6, contacts=[];
   const parent=sides.map((_,i)=>i);
+  const component=origin.map((_,i)=>i);
+  const compRoot=i=>{while(component[i]!==i){component[i]=component[component[i]];i=component[i];}return i;};
   const root=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;};
   for(let i=0;i<sides.length;i++)for(let j=i+1;j<sides.length;j++){
     const a=sides[i],b=sides[j];
-    if(a.axis===b.axis&&Math.abs(a.v-b.v)<1e-6&&Math.min(a.b,b.b)>=Math.max(a.a,b.a)-1e-6)parent[root(j)]=root(i);
+    if(a.axis!==b.axis||Math.abs(a.v-b.v)>EPS)continue;
+    const lo=Math.max(a.a,b.a),hi=Math.min(a.b,b.b);
+    if(hi-lo>EPS&&i%4!==j%4){
+      contacts.push({i,j,lo,hi});
+      component[compRoot(j>>2)]=compRoot(i>>2);
+      parent[root(j)]=root(i);
+    }else if(!local&&hi>=lo-EPS)parent[root(j)]=root(i);
+  }
+  if(local){
+    // Lier le vrai sommet visé seulement, pas les prolongements de murs
+    // parallèles aux autres extrémités d'une pièce rectangulaire.
+    const ns=[-1,-1];
+    for(const k of c){const j=ix*4+keys[k];ns[sides[j].axis]=j;}
+    const pos=ns.map(j=>sides[j].v);
+    sides.forEach((s,j)=>{
+      const v=pos[s.axis],u=pos[1-s.axis];
+      if(Math.abs(s.v-v)<EPS&&u>=s.a-EPS&&u<=s.b+EPS)parent[root(j)]=root(ns[s.axis]);
+    });
+    // Deux blocs qui ne se touchent que par un coin gardent ce lien.
+    // Dans un même bloc, un autre angle peut coulisser le long d'un mur.
+    for(let i=0;i<origin.length;i++)for(let j=i+1;j<origin.length;j++){
+      if(compRoot(i)===compRoot(j))continue;
+      for(const a of [0,1])for(const b of [0,1]){
+        const A=i*4+a,B=j*4+b;
+        if(Math.abs(sides[A].v-sides[B].v)>EPS)continue;
+        for(const t of [2,3])for(const u of [2,3]){
+          const T=i*4+t,U=j*4+u;
+          if(Math.abs(sides[T].v-sides[U].v)<EPS){parent[root(B)]=root(A);parent[root(U)]=root(T);}
+        }
+      }
+    }
   }
   const roots=sides.map((_,i)=>root(i)), values=sides.map(s=>s.v), base=values.slice();
   const nodes=[-1,-1];
@@ -3905,7 +3938,7 @@ function makeLinkedResize(rooms,rid,c){
     anchors.set(g,ends);
     for(let i=1;i<ends.length;i++){
       const a=ends[i-1],b=ends[i],delta=base[b]-base[a];
-      if(delta>1e-6)constrain(a,b,Math.min(5,delta));
+      if(!local&&delta>1e-6)constrain(a,b,Math.min(5,delta));
     }
   });
   const bounds=nodes.map(g=>{
@@ -3929,7 +3962,15 @@ function makeLinkedResize(rooms,rid,c){
   for(let i=0;i<origin.length;i++)for(let j=i+1;j<origin.length;j++){
     if(skip.includes(origin[i].id)||skip.includes(origin[j].id))pairs.push([i,j,area(origin[i],origin[j])]);
   }
-  const valid=()=>{const rs=rects();return pairs.every(([i,j,a])=>area(rs[i],rs[j])<=a+1e-6);};
+  const valid=()=>{
+    const rs=rects();
+    if(!pairs.every(([i,j,a])=>area(rs[i],rs[j])<=a+EPS))return false;
+    if(local&&!contacts.every(({i,j,lo,hi})=>{
+      const a=sides[i].ends.map(k=>values[roots[k]]),b=sides[j].ends.map(k=>values[roots[k]]);
+      return Math.min(a[1],b[1])-Math.max(a[0],b[0])>=Math.min(5,hi-lo)-EPS;
+    }))return false;
+    return true;
+  };
   const get=()=>nodes.map(g=>g<0?0:values[g]);
   const set=p=>nodes.forEach((g,i)=>{if(g>=0)values[g]=p[i];});
   const walk=target=>{
@@ -3942,7 +3983,9 @@ function makeLinkedResize(rooms,rid,c){
       good=p;
     }
   };
+  let localGapCache=null;
   function move(x,y){
+    localGapCache=null;
     const target=[x,y].map((v,i)=>nodes[i]<0?0:clamp(v,bounds[i][0],bounds[i][1]));
     walk(target);
     // Si une diagonale rencontre un obstacle, autoriser l'axe encore libre.
@@ -3959,7 +4002,72 @@ function makeLinkedResize(rooms,rid,c){
     }
     return values[ends[ends.length-1]];
   }
+  // Recalculer les portions supprimées à partir des VRAIES surfaces en
+  // contact. Si une ancienne cloison ouverte devient partiellement extérieure,
+  // son bord extérieur se referme, tandis que les pièces déjà ouvertes entre
+  // elles restent ouvertes lors d'un nouveau contact.
+  const sideNames=['left','right','top','bottom'];
+  const merge=iv=>{
+    const out=[];
+    iv.filter(v=>v[1]-v[0]>.5).sort((a,b)=>a[0]-b[0]).forEach(v=>{
+      const last=out[out.length-1];if(last&&v[0]<=last[1]+EPS)last[1]=Math.max(last[1],v[1]);else out.push(v.slice());
+    });return out;
+  };
+  const intersect=(iv,lo,hi)=>iv.map(v=>[Math.max(v[0],lo),Math.min(v[1],hi)]).filter(v=>v[1]-v[0]>.5);
+  const subtract=(iv,cut)=>{
+    let res=iv.map(v=>v.slice());
+    cut.forEach(([a,b])=>{
+      const next=[];res.forEach(([lo,hi])=>{
+        if(b<=lo+EPS||a>=hi-EPS){next.push([lo,hi]);return;}
+        if(a-lo>.5)next.push([lo,a]);if(hi-b>.5)next.push([b,hi]);
+      });res=next;
+    });return res;
+  };
+  const oldGaps=sides.map((s,i)=>{
+    const r=origin[i>>2],sd=sideNames[i%4],rev=sd==='left'||sd==='bottom';
+    const coord=p=>rev?s.b-clamp(p,0,s.b-s.a):s.a+clamp(p,0,s.b-s.a);
+    return merge(((r.gp&&r.gp[sd])||[]).map(([a,b])=>{const x=coord(a),y=coord(b);return [Math.min(x,y),Math.max(x,y)];}));
+  });
+  const oldCov=sides.map(()=>[]), oldLinks=new Map(), openParent=origin.map((_,i)=>i);
+  const openRoot=i=>{while(openParent[i]!==i){openParent[i]=openParent[openParent[i]];i=openParent[i];}return i;};
+  const sameGroup=(i,j)=>(origin[i].g||origin[i].id)===(origin[j].g||origin[j].id);
+  const full=(iv,lo,hi)=>iv.some(v=>v[0]<=lo+.5&&v[1]>=hi-.5);
+  if(local)contacts.forEach(o=>{
+    const {i,j,lo,hi}=o;oldLinks.set(i+':'+j,o);oldCov[i].push([lo,hi]);oldCov[j].push([lo,hi]);
+    if(sameGroup(i>>2,j>>2)||(full(oldGaps[i],lo,hi)&&full(oldGaps[j],lo,hi)))openParent[openRoot(j>>2)]=openRoot(i>>2);
+  });
+  function calcLocalGaps(){
+    if(nodes.every(g=>g<0||Math.abs(values[g]-base[g])<EPS))return origin.map(r=>r.gp);
+    const now=sides.map((s,i)=>({v:values[roots[i]],a:values[roots[s.ends[0]]],b:values[roots[s.ends[1]]],axis:s.axis}));
+    const cov=now.map(()=>[]), gaps=now.map(()=>[]);
+    for(let i=0;i<now.length;i++)for(let j=i+1;j<now.length;j++){
+      const a=now[i],b=now[j];
+      if(a.axis!==b.axis||i%4===j%4||Math.abs(a.v-b.v)>EPS)continue;
+      const lo=Math.max(a.a,b.a),hi=Math.min(a.b,b.b);
+      if(hi-lo<=.5)continue;
+      cov[i].push([lo,hi]);cov[j].push([lo,hi]);
+      const old=oldLinks.get(i+':'+j);
+      if(old){
+        const map=u=>lo+(hi-lo)*clamp((u-old.lo)/(old.hi-old.lo),0,1);
+        for(const k of [i,j])intersect(oldGaps[k],old.lo,old.hi).forEach(([p,q])=>gaps[k].push([map(p),map(q)]));
+      }else if(openRoot(i>>2)===openRoot(j>>2)&&!sameGroup(i>>2,j>>2)){
+        // Nouvelle portion commune entre deux pièces déjà réunies par des
+        // cloisons entièrement supprimées : pas de mur parasite.
+        gaps[i].push([lo,hi]);gaps[j].push([lo,hi]);
+      }
+    }
+    const result=origin.map(()=>({}));
+    now.forEach((s,i)=>{
+      const o=sides[i],sd=sideNames[i%4],rev=sd==='left'||sd==='bottom';
+      const map=p=>s.a+(s.b-s.a)*clamp((p-o.a)/(o.b-o.a),0,1);
+      const ext=subtract(oldGaps[i],oldCov[i]).map(([a,b])=>[map(a),map(b)]);
+      const iv=merge(gaps[i].concat(subtract(ext,cov[i])));
+      if(iv.length)result[i>>2][sd]=iv.map(([a,b])=>rev?[s.b-b,s.b-a]:[a-s.a,b-s.a]).sort((a,b)=>a[0]-b[0]);
+    });
+    return result.map(g=>Object.keys(g).length?g:undefined);
+  }
   function gaps(i,r){
+    if(local){if(!localGapCache)localGapCache=calcLocalGaps();return localGapCache[i];}
     const old=origin[i];if(!old.gp)return undefined;
     const out={};
     for(const s of Object.keys(old.gp)){
@@ -3975,7 +4083,7 @@ function makeLinkedResize(rooms,rid,c){
     }
     return Object.keys(out).length?out:undefined;
   }
-  return {origin,skip,start:get(),move,gaps,reset:()=>{set(nodes.map(g=>g<0?0:base[g]));return rects();}};
+  return {origin,skip,start:get(),move,gaps,reset:()=>{localGapCache=null;set(nodes.map(g=>g<0?0:base[g]));return rects();}};
 }
 function applyLinkedResize(d,rects,restore=false){
   const old=d.model.origin;
@@ -4975,7 +5083,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.42';let busy=false,reg;
+(()=>{const VERSION='1.1.43';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
