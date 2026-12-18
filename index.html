@@ -272,6 +272,7 @@ svg path,svg rect,svg line,svg circle{vector-effect:non-scaling-stroke}
 .osel2{stroke:var(--accent);stroke-width:13;opacity:.4;fill:none;pointer-events:none}
 .ogh{fill:none;stroke:transparent;stroke-width:20;cursor:grab}
 .ehit{fill:none;stroke:transparent;stroke-width:22;cursor:move}
+.whit{fill:transparent;cursor:move}
 .egrip{fill:var(--surface);stroke:var(--accent);stroke-width:1.6;pointer-events:none}
 .veil{fill:var(--bg);opacity:.7;pointer-events:none}
 .fdim{fill:var(--accent);text-anchor:middle;font-family:var(--font-mono);font-weight:600;paint-order:stroke;stroke:var(--room);pointer-events:none}
@@ -2135,6 +2136,7 @@ function planSVG(){
     const sr=sr0;
     if(sr){
       const EK={top:'t',right:'r',bottom:'b',left:'l'}, gr=grpRooms(sr);
+      const zone=ui.glue!==false&&!ui.cut?openCornerZone(sr):null, wallCenters=[];
       if(ui.cut==='del'||ui.cut==='addw'){}
       else if(ui.cut){
         gr.forEach(q=>SIDES.forEach(sd=>exposedPlan(q,sd).forEach(iv=>{
@@ -2154,13 +2156,20 @@ function planSVG(){
           }
         }
       }else{
-        gr.forEach(q=>SIDES.forEach(sd=>{
-          const cs=chainSeg(q,sd); if(cs.primary!==q||!cs.iv)return;
-          const iv=cs.iv, L=cs.L, horiz=isH(sd), mid=(iv[0]+iv[1])/2;
-          const a=horiz?[iv[0],L]:[L,iv[0]], c=horiz?[iv[1],L]:[L,iv[1]], m=horiz?[mid,L]:[L,mid];
-          if(!ui.tool)s+='<line class="ehit" data-corner="'+EK[sd]+'" data-cr="'+q.id+'" x1="'+a[0]+'" y1="'+a[1]+'" x2="'+c[0]+'" y2="'+c[1]+'"/>';
-          s+='<rect class="egrip" x="'+(m[0]-u(horiz?12:4))+'" y="'+(m[1]-u(horiz?4:12))+'" width="'+u(horiz?24:8)+'" height="'+u(horiz?8:24)+'" rx="'+u(4)+'"/>';
+        const grips=zone?openWallGrips(zone,sr):gr.flatMap(q=>SIDES.flatMap(sd=>{
+          const cs=chainSeg(q,sd);return cs.primary===q&&cs.iv?[{q,sd,L:cs.L,iv:cs.iv}]:[];
         }));
+        grips.forEach(({q,sd,iv,L})=>{
+          const horiz=isH(sd), mid=(iv[0]+iv[1])/2, len=iv[1]-iv[0];
+          const a=horiz?[iv[0],L]:[L,iv[0]], c=horiz?[iv[1],L]:[L,iv[1]], m=horiz?[mid,L]:[L,mid];
+          const attr=' data-corner="'+EK[sd]+'" data-cr="'+q.id+'"';
+          if(!ui.tool)s+='<line class="ehit"'+attr+' x1="'+a[0]+'" y1="'+a[1]+'" x2="'+c[0]+'" y2="'+c[1]+'"/>';
+          const half=zone?Math.min(u(12),len*.25):u(12), w=horiz?half:u(4), h=horiz?u(4):half;
+          s+='<rect class="egrip" x="'+(m[0]-w)+'" y="'+(m[1]-h)+'" width="'+(w*2)+'" height="'+(h*2)+'" rx="'+u(4)+'"/>';
+          // Une petite zone centrée reste saisissable lorsque les grandes zones
+          // tactiles des deux coins recouvrent le milieu d'un mur court.
+          if(zone&&!ui.tool&&len<u(60)&&len>u(20))wallCenters.push('<rect class="whit"'+attr+' x="'+(m[0]-w)+'" y="'+(m[1]-h)+'" width="'+(w*2)+'" height="'+(h*2)+'"/>');
+        });
       }
       data.openings.forEach(o=>{
         const r=room(o.r); if(!r)return;
@@ -2184,7 +2193,6 @@ function planSVG(){
         if(verts.some(v=>Math.hypot(v[1]-h[1],v[2]-h[2])<1))return;
         verts.push([h[0],h[1],h[2],q.id]);
       }));
-      const zone=ui.glue!==false&&!ui.cut?openCornerZone(sr):null;
       if(zone){
         const inside=(x,y)=>zone.some(q=>x>q.x&&x<q.x+q.w&&y>q.y&&y<q.y+q.h);
         zone.forEach(q=>[['tl',q.x,q.y],['tr',q.x+q.w,q.y],['br',q.x+q.w,q.y+q.h],['bl',q.x,q.y+q.h]].forEach(h=>{
@@ -2198,6 +2206,7 @@ function planSVG(){
         s+='<circle class="hdl2" cx="'+h[1]+'" cy="'+h[2]+'" r="'+u(8)+'"/>';
         if(!ui.tool&&!ui.cut)s+='<circle class="hhit" data-corner="'+h[0]+'" data-cr="'+h[3]+'" cx="'+h[1]+'" cy="'+h[2]+'" r="'+u(20)+'"/>';
       });
+      s+=wallCenters.join('');
     }else{
       data.openings.forEach(o=>{
         const r=room(o.r); if(!r)return;
@@ -2377,6 +2386,36 @@ function openCornerZone(sr){
     if(end<span[1]-.5)return null;
   }
   return rs.filter((_,i)=>zone.has(i));
+}
+
+/* Dans une zone ouverte, les séparations virtuelles des pièces ne
+   découpent pas les poignées des murs physiques. */
+function openWallGrips(zone,sr){
+  const spans=new Map(), E=1e-6, group=gid(sr);
+  zone.forEach(q=>SIDES.forEach(sd=>{
+    const L=lineOf(q,sd), k=sd+':'+L;
+    exposedPlan(q,sd).forEach(([lo,hi])=>{
+      if(hi-lo<=E)return;
+      if(!spans.has(k))spans.set(k,[]);
+      spans.get(k).push({q,sd,L,lo,hi});
+    });
+  }));
+  const out=[];
+  for(const pieces of spans.values()){
+    const runs=[];
+    pieces.sort((a,b)=>a.lo-b.lo).forEach(p=>{
+      const r=runs[runs.length-1];
+      if(r&&p.lo<=r.hi+E){r.hi=Math.max(r.hi,p.hi);r.pieces.push(p);}
+      else runs.push({lo:p.lo,hi:p.hi,pieces:[p]});
+    });
+    runs.forEach(r=>{
+      if(!r.pieces.some(p=>gid(p.q)===group))return;
+      const mid=(r.lo+r.hi)/2;
+      const p=r.pieces.find(p=>p.lo<=mid+E&&p.hi>=mid-E);
+      if(p)out.push({q:p.q,sd:p.sd,L:p.L,iv:[r.lo,r.hi]});
+    });
+  }
+  return out;
 }
 
 function roomPanel(){
@@ -4212,9 +4251,8 @@ function makeOpenJunction(rooms,rid,c,nextId,openings=[],placed=[],pointer=null)
     const e=oldEdges.find(e=>{
       const z=edgeSpan(e);
       if(dir(e)!==wall||Math.abs(z.v-face.v)>E||u<z.lo-E||u>z.hi+E)return false;
-      const owned=groups.get(group(chosen)).flatMap(r=>sides(r).filter(f=>f.s===wall&&Math.abs(f.v-z.v)<E).map(f=>[f.a,f.b]));
-      // Never pull an adjacent room just because its exterior wall is aligned.
-      return subtract([[z.lo,z.hi]],merge(owned)).length===0;
+      // A real continuous wall can span several invisible room boundaries.
+      return Math.min(face.b,z.hi)-Math.max(face.a,z.lo)>E;
     });
     if(!e)return null;
     li=e.l;vi=e.i;wallAxis=axis;wallNext=(vi+1)%loops[li].length;
@@ -4266,11 +4304,19 @@ function makeOpenJunction(rooms,rid,c,nextId,openings=[],placed=[],pointer=null)
     zone.forEach(r=>{const f=sides(r).find(z=>z.s===d);if(Math.abs(f.v-s.v)<E&&Math.min(f.b,s.hi)-Math.max(f.a,s.lo)>E)touched.add(group(r));});
   }
   const dist2=(r,x,y)=>Math.max(r.x-x,0,x-r.x-r.w)**2+Math.max(r.y-y,0,y-r.y-r.h)**2;
-  const nearest=(x,y)=>zone.reduce((a,r)=>{
+  const wallFace=wall?edgeSpan(oldEdges.find(e=>e.l===li&&e.i===vi)):null;
+  const nearest=(x,y)=>{
+    if(wall){
+      const u=wallAxis?x:y;
+      const owner=zone.find(r=>sides(r).some(s=>s.s===wall&&Math.abs(s.v-wallFace.v)<E&&u>s.a-E&&u<s.b+E));
+      if(owner)return owner;
+    }
+    return zone.reduce((a,r)=>{
     if(wall&&!touched.has(group(r)))return a;
     if(!a)return r;const d=dist2(r,x,y),b=dist2(a,x,y);
     return d<b-E||Math.abs(d-b)<E&&touched.has(group(r))&&!touched.has(group(a))?r:a;
-  },null);
+    },null);
+  };
   const originById=new Map(origin.map(r=>[r.id,r]));
   // Garder les ouvertures et les appareils sur leur segment de vrai mur.
   const objects=[];
@@ -4304,7 +4350,6 @@ function makeOpenJunction(rooms,rid,c,nextId,openings=[],placed=[],pointer=null)
       flush();active=newActive;
     }
     const ids=new Set(origin.map(r=>r.id));let nid=Math.max(1,nextId||1);
-    if(wall&&[...changed].some(g=>!touched.has(g)))return null;
     const alloc=()=>{let id;do{id='r'+nid++;}while(ids.has(id));ids.add(id);return id;};
     const output=[];
     for(const [g,old] of groups){
@@ -4372,6 +4417,7 @@ function makeOpenJunction(rooms,rid,c,nextId,openings=[],placed=[],pointer=null)
     position:()=>pos.slice()
   };
 }
+
 function applyOpenJunction(d,result){
   const selected=room(ui.selRoom),selectedGroup=selected?(selected.g||selected.id):d.selectedGroup;
   data.rooms=result.rooms.map(r=>JSON.parse(JSON.stringify(r)));data.nextId=result.nextId;
@@ -5355,7 +5401,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.45';let busy=false,reg;
+(()=>{const VERSION='1.1.46';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
