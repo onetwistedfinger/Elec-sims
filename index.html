@@ -3831,17 +3831,15 @@ function shiftRoomItems(r,old){
     const grows=[]; if(b0<a0-.5)grows.push([b0,a0,'l']); if(b1>a1+.5)grows.push([a1,b1,'r']);
     if(!cuts.length&&!grows.length)return;
     const rIv=(r.gp&&r.gp[s]||[]).map(g=>{const A=w2p(r,s,g[0],0), B=w2p(r,s,g[1],0), u=H0?[A.x,B.x]:[A.y,B.y]; return [Math.min(u[0],u[1]),Math.max(u[0],u[1])];});
-    // murs voisins qui arrivent bout a bout sur l'ancien coin : ils restent colles au mur deplace
+    // seul le mur qui arrivait sur le coin au DEBUT du geste reste colle au mur deplace
     const att={};
+    const gs=(pd&&pd.g0&&pd.g0[r.id])||old, gS0=H0?gs.x:gs.y, gS1=gS0+wallLen(gs,s);
     grows.forEach(c=>{
-      const left=c[2]==='l'; let edge=left?c[1]:c[0], guard=0;
-      while(guard++<12&&(left?edge>c[0]+.5:edge<c[1]-.5)){
-        const nb=data.rooms.find(q=>{if(q.id===r.id)return false; const sq=OPP[s]; if(Math.abs(lineOf(q,sq)-L)>.5)return false; const q0=H0?q.x:q.y, q1=q0+wallLen(q,sq); return left?Math.abs(q1-edge)<.5:Math.abs(q0-edge)<.5;});
-        if(!nb)break; const q0=H0?nb.x:nb.y, q1=q0+wallLen(nb,OPP[s]);
-        const lo=left?Math.max(c[0],q0):edge, hi=left?edge:Math.min(c[1],q1);
-        if(hi-lo>.5&&rIv.some(g=>g[0]<=lo+.5&&g[1]>=hi-.5))(att[nb.id]=att[nb.id]||[]).push([lo,hi]); else break;
-        edge=left?q0:q1;
-      }
+      const left=c[2]==='l', edge=left?gS0:gS1;
+      const nb=data.rooms.find(q=>{if(q.id===r.id)return false; const sq=OPP[s]; if(Math.abs(lineOf(q,sq)-L)>.5)return false; const q0=H0?q.x:q.y, q1=q0+wallLen(q,sq); return left?Math.abs(q1-edge)<.5:Math.abs(q0-edge)<.5;});
+      if(!nb)return; const q0=H0?nb.x:nb.y, q1=q0+wallLen(nb,OPP[s]);
+      const lo=left?Math.max(b0,q0):edge, hi=left?edge:Math.min(b1,q1);
+      if(hi-lo>.5&&rIv.some(g=>g[0]<=lo+.5&&g[1]>=hi-.5))(att[nb.id]=att[nb.id]||[]).push([lo,hi]);
     });
     data.rooms.forEach(rr=>{
       if(rr.id===r.id)return; const ss=OPP[s];
@@ -3866,6 +3864,7 @@ function shiftRoomItems(r,old){
 function startP(e,info){
   e.preventDefault();
   pd=Object.assign({lift:0,sx:e.clientX,sy:e.clientY,moved:false,dx:0,dy:0,pid:e.pointerId,cur:null},info);
+  pd.g0={}; data.rooms.forEach(q=>{pd.g0[q.id]={x:q.x,y:q.y,w:q.w,h:q.h};});
   const touch=e.pointerType==='touch';
   if(info.k==='new'&&touch&&info.tile&&(info.c==='furn'||info.c==='pt'))pd.lift=LIFT;
   const q=svgPt('#planSvg',e,0);
@@ -4826,7 +4825,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.39';let busy=false,reg;
+(()=>{const VERSION='1.1.40';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
