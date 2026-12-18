@@ -3830,6 +3830,10 @@ function shiftRoomItems(r,old){
     if(b1<a1-.5)cuts.push([Math.max(b1,a0),a1]);
     const grows=[]; if(b0<a0-.5)grows.push([b0,a0,'l']); if(b1>a1+.5)grows.push([a1,b1,'r']);
     if(!cuts.length&&!grows.length)return;
+    // une bande que cette piece quitte mais qu'une autre piece reprend en restant ouverte ne se referme pas chez le voisin d'en face
+    const spans=[]; data.rooms.forEach(q=>{ if(q.id===r.id||Math.abs(lineOf(q,s)-L)>.5||!q.gp||!q.gp[s])return;
+      q.gp[s].forEach(g=>{const A=w2p(q,s,g[0],0), B=w2p(q,s,g[1],0), u=H0?[A.x,B.x]:[A.y,B.y]; spans.push([Math.min(u[0],u[1]),Math.max(u[0],u[1])]);});});
+    const cutsEff=[]; cuts.forEach(c=>{let seg=[c]; spans.forEach(sp=>{const nx=[]; seg.forEach(g=>{if(sp[1]<=g[0]+.5||sp[0]>=g[1]-.5){nx.push(g);return;} if(g[0]<sp[0]-.5)nx.push([g[0],sp[0]]); if(g[1]>sp[1]+.5)nx.push([sp[1],g[1]]);}); seg=nx;}); seg.forEach(g=>cutsEff.push(g));});
     const rIv=(r.gp&&r.gp[s]||[]).map(g=>{const A=w2p(r,s,g[0],0), B=w2p(r,s,g[1],0), u=H0?[A.x,B.x]:[A.y,B.y]; return [Math.min(u[0],u[1]),Math.max(u[0],u[1])];});
     // seul le mur qui arrivait sur le coin au DEBUT du geste reste colle au mur deplace
     const att={};
@@ -3845,7 +3849,7 @@ function shiftRoomItems(r,old){
       if(rr.id===r.id)return; const ss=OPP[s];
       if(Math.abs(lineOf(rr,ss)-L)>.5)return;
       let iv=(rr.gp&&rr.gp[ss]||[]).map(g=>{const A=w2p(rr,ss,g[0],0), B=w2p(rr,ss,g[1],0), u=H0?[A.x,B.x]:[A.y,B.y]; return [Math.min(u[0],u[1]),Math.max(u[0],u[1])];});
-      cuts.forEach(c=>{const nx=[]; iv.forEach(g=>{if(g[1]<=c[0]+.5||g[0]>=c[1]-.5){nx.push(g);return;} if(g[0]<c[0]-.5)nx.push([g[0],c[0]]); if(g[1]>c[1]+.5)nx.push([c[1],g[1]]);}); iv=nx;});
+      cutsEff.forEach(c=>{const nx=[]; iv.forEach(g=>{if(g[1]<=c[0]+.5||g[0]>=c[1]-.5){nx.push(g);return;} if(g[0]<c[0]-.5)nx.push([g[0],c[0]]); if(g[1]>c[1]+.5)nx.push([c[1],g[1]]);}); iv=nx;});
       // mur agrandi : l'ouverture du voisin qui s'arretait a l'ancien bord le suit, si la piece est ouverte a cet endroit
       grows.forEach(c=>{
         const rs0=H0?rr.x:rr.y, rs1=rs0+wallLen(rr,ss), lo=Math.max(c[0],rs0), hi=Math.min(c[1],rs1); if(hi-lo<.5)return;
@@ -4825,7 +4829,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.40';let busy=false,reg;
+(()=>{const VERSION='1.1.41';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
