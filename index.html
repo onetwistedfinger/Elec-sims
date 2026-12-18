@@ -2179,6 +2179,7 @@ function planSVG(){
         if(k===0||k===4||straight)return;
         // mur reel : si le mur n'existe plus que dans l'alignement (l'autre mur a ete supprime), ce n'est plus un coin
         const wl=wallDir(h[1],h[2],-1,0), wr=wallDir(h[1],h[2],1,0), wu=wallDir(h[1],h[2],0,-1), wd=wallDir(h[1],h[2],0,1);
+        if(!wl&&!wr&&!wu&&!wd)return;
         if((wl&&wr&&!wu&&!wd)||(wu&&wd&&!wl&&!wr))return;
         if(verts.some(v=>Math.hypot(v[1]-h[1],v[2]-h[2])<1))return;
         verts.push([h[0],h[1],h[2],q.id]);
@@ -4812,7 +4813,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.37';let busy=false,reg;
+(()=>{const VERSION='1.1.38';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
