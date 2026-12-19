@@ -101,6 +101,12 @@ button:focus-visible,select:focus-visible,input:focus-visible,.tile:focus-visibl
 .seg.sm button{min-height:36px}
 .app>*{min-width:0;max-width:100%}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px}
+.autoMenu>summary{display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;font-weight:600;min-height:46px;list-style:none}
+.autoMenu>summary::-webkit-details-marker{display:none}
+.autoMenu>summary span{margin-left:auto;background:var(--bg);color:var(--muted);padding:3px 8px;border-radius:20px;font-size:12px}
+.autoMenu>summary::after{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin:-4px 4px 0 0}
+.autoMenu[open]>summary::after{transform:rotate(225deg);margin-top:4px}
+.autoMenu>.card{margin-top:8px}
 .draw{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:6px}
 .draw svg{display:block;width:100%;height:auto;user-select:none;-webkit-user-select:none}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}
@@ -5482,7 +5488,7 @@ function saveToLib(asCopy){
   data.name=nm;
   const lib=libLoad(), snap=plain();
   let ent=!asCopy&&lib.find(x=>x.id===data.libId);
-  if(ent){ent.name=nm;ent.t=Date.now();ent.d=snap;}
+  if(ent){delete ent.auto;ent.name=nm;ent.t=Date.now();ent.d=snap;}
   else{const id='lib'+Date.now().toString(36); data.libId=id; snap.libId=id; lib.push({id:id,name:nm,t:Date.now(),d:snap});}
   const ok=libSave(lib); save(); render();
   openSave(ok?(asCopy?'✓ Copie créée : « '+nm+' ». Tu travailles maintenant sur la copie.':'✓ Plan enregistré sous « '+nm+' ».'):'!Impossible d\'enregistrer ici (stockage du navigateur bloqué). Utilise le code de partage pour garder une copie.');
@@ -5531,9 +5537,14 @@ function renderStart(){
   const has=data.rooms.length>0;
   let h='';
   if(has)h+='<div class="card"><h3>Plan en cours : '+esc(data.name||'Mon plan')+'</h3><p class="sum" style="margin-top:0">'+planSummary()+'</p><div class="row" style="margin-top:0"><button type="button" class="primary" data-act="cont">Continuer</button></div></div>';
-  const lib=libLoad();
-  if(!lib.length)h+='<span class="sec">Mes plans enregistrés</span><div class="card"><p class="hint" style="margin:0">Aucun plan enregistré. Dans le plan, utilise « Enregistrer » pour en ajouter ici.</p></div>';
-  if(lib.length)h+='<span class="sec">Mes plans enregistrés</span>'+lib.slice().sort((a,b)=>b.t-a.t).map(x=>'<div class="card" style="gap:6px"><p class="sum" style="margin:0"><b>'+esc(x.name)+'</b><br><small>'+esc(planInfo(x.d))+'</small></p><div class="row" style="margin-top:0"><button type="button" class="primary" data-act="openLib" data-arg="'+x.id+'">Ouvrir</button><button type="button" class="ghost" data-act="shareLib" data-arg="'+x.id+'">Partager</button><button type="button" class="ghost" data-act="delLib" data-arg="'+x.id+'">Supprimer</button></div></div>').join('');
+  const entries=libLoad().sort((a,b)=>b.t-a.t);
+  const plans=entries.filter(x=>!x.auto), backups=entries.filter(x=>x.auto);
+  const planCard=x=>'<div class="card" style="gap:6px"><p class="sum" style="margin:0"><b>'+esc(x.auto?x.name.replace(/^Sauvegarde auto · /,''):x.name)+'</b><br><small>'+esc(planInfo(x.d))+'</small></p><div class="row" style="margin-top:0"><button type="button" class="primary" data-act="openLib" data-arg="'+esc(x.id)+'">Ouvrir</button><button type="button" class="ghost" data-act="shareLib" data-arg="'+esc(x.id)+'">Partager</button><button type="button" class="ghost" data-act="delLib" data-arg="'+esc(x.id)+'">Supprimer</button></div></div>';
+  const expanded=view.querySelector('.autoMenu[open]')&&backups.length;
+  h+='<details class="autoMenu"'+(expanded?' open':'')+'><summary class="card">Sauvegardes automatiques<span>'+backups.length+'</span></summary>'
+    +(backups.length?backups.map(planCard).join(''):'<p class="hint">Aucune sauvegarde automatique pour le moment.</p>')+'</details>';
+  h+='<span class="sec">Mes plans enregistrés</span>';
+  h+=plans.length?plans.map(planCard).join(''):'<div class="card"><p class="hint" style="margin:0">Aucun plan enregistré. Dans le plan, utilise « Enregistrer » pour en ajouter ici.</p></div>';
   h+='<span class="sec">Plans prêts à l\'emploi</span>'+PLANS.map(p=>{
     const d=buildPlan(p.id);
     return '<button type="button" class="pcard" data-act="startPlan" data-arg="'+p.id+'">'+miniPlan(d)+'<span><b>'+p.n+'</b><br><small>'+p.d+'</small></span></button>';
@@ -5629,7 +5640,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.51';let busy=false,reg;
+(()=>{const VERSION='1.1.52';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
