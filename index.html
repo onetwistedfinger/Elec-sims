@@ -143,6 +143,7 @@ select,input[type=text]{font:inherit;color:var(--ink);background:var(--surface);
 .chip{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
 .c0{background:var(--ink)}.c1{background:var(--accent)}.c2{background:var(--ref2)}
 .palette{display:grid;gap:8px}
+.palette.p4{grid-template-columns:repeat(4,minmax(0,1fr))}
 .palette.p3{grid-template-columns:repeat(3,1fr)}
 .palette.p2{grid-template-columns:repeat(2,1fr)}
 .tile{background:var(--surface);border:1px dashed var(--line);border-radius:12px;padding:8px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;font-weight:600;font-size:12px;text-align:center}
@@ -1967,7 +1968,7 @@ function planSummary(){
 }
 
 const shutterHint='Touche une fenêtre ou une porte patio pour poser ou retirer un volet roulant.';
-const shutterActive=()=>ui.mode==='furn'&&ui.tool?.c==='shutter';
+const shutterActive=()=>ui.mode==='rooms'&&ui.tool?.c==='shutter';
 const acceptsShutter=o=>o&&(o.k==='window'||o.k==='patio');
 function toggleShutter(o){
   if(!acceptsShutter(o))return;
@@ -2491,8 +2492,9 @@ function openWallGrips(zone,sr){
 function roomPanel(){
   const sr=room(ui.selRoom), o=ui.selO&&opn(ui.selO);
   const stl=t=>tile('furn',t,FURN[t].n,furnIcon(t),'');
-  let h='<span class="f" style="margin:0">Portes, fenêtres et escaliers</span><div class="palette p3 pc">'
-    +tile('op','door','Porte',opIcon('door'),OPEN.door.w+' cm')+tile('op','window','Fenêtre',opIcon('window'),OPEN.window.w+' cm')+tile('op','patio','Porte patio',opIcon('patio'),OPEN.patio.w+' cm')+['esc_d','esc_l','esc_u'].map(stl).join('')+'</div>';
+  let h='<span class="f" style="margin:0">Portes, fenêtres, volets et escaliers</span><div class="palette p4 pc">'
+    +tile('op','door','Porte',opIcon('door'),OPEN.door.w+' cm')+tile('op','window','Fenêtre',opIcon('window'),OPEN.window.w+' cm')+tile('op','patio','Porte patio',opIcon('patio'),OPEN.patio.w+' cm')+tile('shutter','roller','Volet roulant',
+    '<svg class="ti" viewBox="0 0 36 36" aria-hidden="true"><g '+SW+' '+FF+'><rect x="4" y="4" width="28" height="6" rx="2"/><path d="M6 10h24v21H6z"/><path d="M9 10v21m18-21v21M9 14h18M9 18h18M9 22h18M9 26h18" fill="none"/></g><path d="M9 28h18" stroke="var(--accent)" stroke-width="2"/></svg>')+['esc_d','esc_l','esc_u'].map(stl).join('')+'</div>';
   const sf=ui.selF&&data.furn.find(x=>x.id===ui.selF&&isStair(x.t));
   if(sf)h+='<div class="card"><p class="sum" style="margin-top:0" id="finfo">'+esc(fInfo(sf))+'</p><div class="row" style="margin-top:0">'+arrows()+ib('rotF',undefined,'rot','Pivoter de 90° ('+(sf.rot||0)+'°)')+ib('flipF',undefined,'flip','Inverser le sens')+ib('fReset',undefined,'reset','Taille d\'origine')+ib('delF',undefined,'trash','Supprimer l\'escalier')+'</div></div>';
   if(o){
@@ -2516,8 +2518,7 @@ function furnPanel(){
   const tl=t=>{const q=FURN[t]; return tile('furn',t,q.n,furnIcon(t),q.w+' × '+q.d);};
   const f=ui.selF&&data.furn.find(x=>x.id===ui.selF);
   let h='<div class="row fcats" role="group" aria-label="Catégories de meubles" style="margin-top:0">'+FCATS.map(c=>'<button type="button" class="ghost'+(c[0]===cat[0]?' on2':'')+'" data-act="fcat" data-arg="'+c[0]+'" aria-pressed="'+(c[0]===cat[0]?'true':'false')+'">'+c[1]+'</button>').join('')+'</div>';
-  h+='<div class="palette p3">'+cat[2].map(tl).join('')+tile('shutter','roller','Volet roulant',
-    '<svg class="ti" viewBox="0 0 36 36" aria-hidden="true"><g '+SW+' '+FF+'><rect x="4" y="4" width="28" height="6" rx="2"/><path d="M6 10h24v21H6z"/><path d="M9 10v21m18-21v21M9 14h18M9 18h18M9 22h18M9 26h18" fill="none"/></g><path d="M9 28h18" stroke="var(--accent)" stroke-width="2"/></svg>')+'</div>';
+  h+='<div class="palette p3">'+cat[2].map(tl).join('')+'</div>';
   if(f){
     const lk=!!ui.flock;
     const fa=(a2,k,l)=>'<button type="button" class="ghost sq ib" data-act="fadj" data-arg="'+a2+'" aria-label="'+l+'" title="'+l+'">'+ico(k)+'</button>';
@@ -4739,6 +4740,7 @@ view.addEventListener('pointerdown',function(e){
   }
   if(ui.screen!=='plan')return;
   const M=ui.mode;
+  if(shutterActive()&&t.closest('#planSvg')){startP(e,{k:'new',c:'shutter',t:ui.tool.t,tile:false});return;}
   if(M==='rooms'){
     el=t.closest('[data-pedge]'); if(el){e.preventDefault(); const q=el.dataset.pedge.split('|'); const nr=pocketWall({x:+q[0],y:+q[1],w:+q[2],h:+q[3],sd:q[4],lo:+q[5],hi:+q[6]}); ui.selRoom=nr.id; swallowUntil=Date.now()+150; save(); render(); return;}
     el=t.closest('[data-pocket]'); if(el){e.preventDefault(); const q=el.dataset.pocket.split('|').map(Number); let nm='Hall', k=2; while(data.rooms.some(r=>r.n===nm))nm='Hall '+(k++); const nr={id:nid('r'),n:nm,x:q[0],y:q[1],w:q[2],h:q[3]}; data.rooms.push(nr); ui.selRoom=nr.id; swallowUntil=Date.now()+150; save(); render(); return;}
@@ -4754,7 +4756,7 @@ view.addEventListener('pointerdown',function(e){
     el=t.closest('[data-opid]'); if(el){startP(e,{k:'moveO',id:el.dataset.opid});return;}
     el=t.closest('[data-fcorner]'); if(el&&ui.selF){const sf0=data.furn.find(x=>x.id===ui.selF); if(sf0&&isStair(sf0.t)){startP(e,{k:'fresize',c:el.dataset.fcorner,id:ui.selF});return;}}
     el=t.closest('[data-fid]'); if(el){const sf1=data.furn.find(x=>x.id===el.dataset.fid); if(sf1&&isStair(sf1.t)){startP(e,{k:'moveF',id:sf1.id});return;}}
-  }else if(M==='furn'&&!shutterActive()){
+  }else if(M==='furn'){
     el=t.closest('[data-fcorner]'); if(el&&ui.selF&&!ui.flock){startP(e,{k:'fresize',c:el.dataset.fcorner,id:ui.selF});return;}
     el=t.closest('[data-fid]'); if(el){startP(e,{k:'moveF',id:el.dataset.fid});return;}
   }else if(M==='syms'){
@@ -4762,9 +4764,9 @@ view.addEventListener('pointerdown',function(e){
   }else if(M==='cond'&&ui.stage==='idle'){
     el=t.closest('[data-via]'); if(el){startP(e,{k:'via',id:el.dataset.via,vi:+el.dataset.vi||0});return;}
   }
-  el=t.closest('[data-tool]'); if(el){const p=el.dataset.tool.split('|'); if(ui.v3&&M==='furn'&&(p[0]==='furn'||p[0]==='shutter')){e.preventDefault(); swallowUntil=Date.now()+150; toggleTool(p[0],p[1]); ui.selF=null; render(); return;} startP(e,{k:'new',c:p[0],t:p[1],tile:true}); return;}
+  el=t.closest('[data-tool]'); if(el){const p=el.dataset.tool.split('|'); if(ui.v3&&M==='furn'&&p[0]==='furn'){e.preventDefault(); swallowUntil=Date.now()+150; toggleTool(p[0],p[1]); ui.selF=null; render(); return;} startP(e,{k:'new',c:p[0],t:p[1],tile:true}); return;}
   if(ui.tool&&t.closest('#planSvg')){
-    const ok=(M==='rooms'&&(ui.tool.c==='op'||ui.tool.c==='furn'))||(M==='furn'&&(ui.tool.c==='furn'||shutterActive()))||(M==='syms'&&(ui.tool.c==='sym'||ui.tool.c==='pt'));
+    const ok=(M==='rooms'&&(ui.tool.c==='op'||ui.tool.c==='furn'))||(M==='furn'&&ui.tool.c==='furn')||(M==='syms'&&(ui.tool.c==='sym'||ui.tool.c==='pt'));
     if(ok)startP(e,{k:'new',c:ui.tool.c,t:ui.tool.t,tile:false});
   }
 });
@@ -5519,7 +5521,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.48';let busy=false,reg;
+(()=>{const VERSION='1.1.49';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
