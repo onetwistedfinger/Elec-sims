@@ -271,6 +271,7 @@ svg path,svg rect,svg line,svg circle{vector-effect:non-scaling-stroke}
 .dk{stroke-dasharray:none}
 .dt{font-family:var(--font-mono);font-weight:600;paint-order:stroke;stroke:var(--room);stroke-linejoin:round}
 .tv{fill:var(--ink)}.ta{fill:var(--accent)}.tb{fill:var(--ref2)}
+.planClip{overflow:hidden;overflow:clip;touch-action:none}
 #planSvg,#wallSvg{touch-action:none}
 .tile.on{background:var(--accent-soft);border:2px solid var(--accent);border-style:solid;padding:7px 3px}
 .ghost.on2{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
@@ -2618,7 +2619,7 @@ function conduitList(){
   return '<div class="card"><h3>Gaines ('+data.conduits.length+')</h3>'+data.conduits.map((c,i)=>
     '<div class="item'+(ui.selC===c.id?' cur':'')+'"><button type="button" class="lnk" data-act="selC" data-arg="'+c.id+'"><i class="dot" style="background:'+CCOL[(c.color||0)%CCOL.length]+'"></i><span><p class="t">'+esc(c.name||('G'+(i+1)))+' · '+esc(ptName(c.a))+' → '+esc(ptName(c.b))+'</p><p class="d">'+esc(c.desc)+' · ≈ '+fm(lens[c.id]||0)+'</p></span></button></div>').join('')+'</div>';
 }
-function redrawPlan(){if(ui.v3&&(ui.mode==='syms'||ui.mode==='cond'||ui.mode==='furn')&&!$('#planBox')){render();return;} const bx=$('#planBox'); if(bx)bx.innerHTML=planSVG(); liveInfo();}
+function redrawPlan(){if(ui.v3&&(ui.mode==='syms'||ui.mode==='cond'||ui.mode==='furn')&&!$('#planBox')){render();return;} const bx=$('#planBox'); if(bx)(bx.querySelector('.planClip')||bx).innerHTML=planSVG(); liveInfo();}
 
 function lvBar(M){
   const L=data.levels||[]; if(!L.length)return '';
@@ -2722,7 +2723,7 @@ function renderPlan(){
   }
   h+=tb;
   const planTools='<div class="v3ov2" style="bottom:10px;left:10px;flex-direction:row">'+iconBtn('furnOn',undefined,data.furnOn?'sofa':'nosofa',data.furnOn?'Masquer les meubles':'Afficher les meubles',{dis:M==='furn'})+iconBtn(fr?'unfocus':'focus',undefined,'focus',fr?'Afficher tout le plan':'Pièce seule',{on:!!fr})+'</div>';
-  h+='<div class="draw ptp'+(fr?' focus':M!=='rooms'?' big':'')+'" id="planBox">'+svg+planTools+'</div>'+below+CLST+((fr&&!ui.tool)||!hint?'':'<p class="hint">'+esc(hint)+'</p>');
+  h+='<div class="draw ptp'+(fr?' focus':M!=='rooms'?' big':'')+'" id="planBox"><div class="planClip">'+svg+'</div>'+planTools+'</div>'+below+CLST+((fr&&!ui.tool)||!hint?'':'<p class="hint">'+esc(hint)+'</p>');
   view.innerHTML=h;
 }
 
@@ -5197,8 +5198,13 @@ view.addEventListener('click',function(e){
 (function(){
   const P=new Map(); let pz=null, raf=0, pend=null, late=false, pan=null;
   const setView=(svg,b)=>svg.setAttribute('viewBox',[b.x,b.y,b.w,b.h].map(v=>v.toFixed(3)).join(' '));
+  function beginPan(svg,id,x0,y0){
+    const m=svg.getScreenCTM(), v=svg.viewBox.baseVal;
+    if(!m||!m.a||!m.d)return;
+    pan={svg,id,x0,y0,b:{x:v.x,y:v.y,w:v.width,h:v.height},base:planBase(),sx:1/m.a,sy:1/m.d,moved:false,cur:null};
+  }
   const finishPan=()=>{if(!pan)return; const d=pan; pan=null; if(raf){cancelAnimationFrame(raf);raf=0;}
-    if(d.moved&&d.cur){setView(d.svg,d.cur); ui.zv=Object.assign({k:(ui.focus||'')+'|'+ui.mode},d.cur); swallowUntil=Date.now()+300;}
+    if(d.moved&&d.cur){setView(d.svg,d.cur); d.svg.style.transform=""; d.svg.style.overflow=""; d.svg.style.willChange=""; ui.zv=Object.assign({k:(ui.focus||'')+'|'+ui.mode},d.cur); swallowUntil=Date.now()+300;}
   };
   const fin=function(){
     if(raf){cancelAnimationFrame(raf);raf=0;}
@@ -5218,7 +5224,7 @@ view.addEventListener('click',function(e){
     P.set(e.pointerId,{x:e.clientX,y:e.clientY,t:now});
     if(P.size===1&&!pz&&!ui.tool&&!ui.cut&&!pd){
       let n=e.target, ok=!!sv; while(ok&&n&&n.id!=='planSvg'){ if(n.dataset&&Object.keys(n.dataset).some(function(k){return k!=='room';})){ok=false;} n=n.parentNode; }
-      if(ok){const b=planBox(), sv1=document.getElementById('planSvg'), m=sv1&&sv1.getScreenCTM(); if(m&&m.a&&m.d)pan={id:e.pointerId,x0:e.clientX,y0:e.clientY,b:{x:b.x,y:b.y,w:b.w,h:b.h},base:planBase(),sx:1/m.a,sy:1/m.d,svg:sv1,moved:false,cur:null};}
+      if(ok)beginPan(sv,e.pointerId,e.clientX,e.clientY);
     }
     if(P.size===2&&!pz){finishPan();
       const sv2=document.getElementById('planSvg'); if(!sv2)return;
@@ -5233,18 +5239,26 @@ view.addEventListener('click',function(e){
     if(pan&&e.pointerId===pan.id&&!pz){
       const dx=e.clientX-pan.x0, dy=e.clientY-pan.y0;
       if(!pan.moved&&Math.hypot(dx,dy)<3)return;
-      pan.moved=true; if(e.cancelable)e.preventDefault();
+      if(!pan.moved){
+        pan.moved=true;
+        pan.svg.style.overflow="visible";
+        pan.svg.style.willChange="transform";
+        try{pan.svg.setPointerCapture(e.pointerId);}catch(_){}
+      }
+      if(e.cancelable)e.preventDefault();
       const b=pan.cur||pan.b, base=pan.base, mx=base.w*.15, my=base.h*.15;
       let x=b.x-dx*pan.sx, y=b.y-dy*pan.sy;
       x=Math.max(base.x-mx,Math.min(base.x+base.w+mx-b.w,x)); y=Math.max(base.y-my,Math.min(base.y+base.h+my-b.h,y));
       pan.cur={x:x,y:y,w:b.w,h:b.h}; pan.x0=e.clientX; pan.y0=e.clientY;
-      if(!raf)raf=requestAnimationFrame(function(){raf=0; if(pan&&pan.cur)setView(pan.svg,pan.cur);});
+      // Move the composited layer during a drag. Commit the SVG camera only on release.
+      pan.svg.style.transform='translate3d('+((pan.b.x-x)/pan.sx)+'px,'+((pan.b.y-y)/pan.sy)+'px,0)';
       return;
     }
     if(!pz||P.size<2)return; e.preventDefault();
     const m=mid(), s=Math.max(1,Math.min(6,(pz.base.w/pz.b.w)*(m.d/pz.m.d))), w=pz.base.w/s, hh=pz.base.h/s, r=pz.r;
-    const px=pz.b.x+(pz.m.x-r.left)/r.width*pz.b.w, py=pz.b.y+(pz.m.y-r.top)/r.height*pz.b.h;
-    let x=px-(m.x-r.left)/r.width*w, y=py-(m.y-r.top)/r.height*hh;
+    const scale=Math.min(r.width/pz.b.w,r.height/pz.b.h), cx=r.left+r.width/2, cy=r.top+r.height/2;
+    const px=pz.b.x+pz.b.w/2+(pz.m.x-cx)/scale, py=pz.b.y+pz.b.h/2+(pz.m.y-cy)/scale;
+    let x=px-w/2-(m.x-cx)*w/(scale*pz.b.w), y=py-hh/2-(m.y-cy)*hh/(scale*pz.b.h);
     const mx=pz.base.w*.15, my=pz.base.h*.15;
     x=Math.max(pz.base.x-mx,Math.min(pz.base.x+pz.base.w+mx-w,x)); y=Math.max(pz.base.y-my,Math.min(pz.base.y+pz.base.h+my-hh,y));
     pz.cur={x:x,y:y,w:w,h:hh}; pend=pz.cur;
@@ -5253,7 +5267,14 @@ view.addEventListener('click',function(e){
   const up=function(e){
     if(!P.has(e.pointerId))return; P.delete(e.pointerId);
     if(pan&&e.pointerId===pan.id)finishPan();
-    if(pz&&P.size<2)fin();
+    if(pz&&P.size<2){
+      const svg=pz.svg;
+      fin();
+      if(P.size===1&&svg.isConnected&&e.type==='pointerup'){
+        const [id,pt]=P.entries().next().value;
+        beginPan(svg,id,pt.x,pt.y);
+      }
+    }
     if(late&&P.size===0){late=false; render();}
   };
   window.addEventListener('pointerup',up); window.addEventListener('pointercancel',up);
@@ -5644,7 +5665,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.53';let busy=false,reg;
+(()=>{const VERSION='1.1.54';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
