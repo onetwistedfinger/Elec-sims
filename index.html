@@ -552,7 +552,7 @@ function motorFor(id){
   if(typeof id!=='string'||!id.startsWith('vr_'))return null;
   const o=opn(id.slice(3));
   if(!o?.shutter||!acceptsShutter(o))return null;
-  return {id,t:'motor',r:o.r,s:o.s,x:o.x+o.w,h:(o.sill||0)+o.h};
+  return {id,t:'motor',r:o.r,s:o.s,x:Math.min(o.x+o.w+5,room(o.r)?wallLen(room(o.r),o.s):Infinity),h:(o.sill||0)+o.h};
 }
 function motors(){return data.openings.filter(o=>o.shutter&&acceptsShutter(o)).map(o=>motorFor(motorId(o)));}
 const sym=id=>data.placed.find(p=>p.id===id)||motorFor(id);
@@ -678,11 +678,47 @@ function setVia(c,vi,x,y){
   if(!c.vs){const a=ptPos(c.a), b=ptPos(c.b), bs=condBase(c,a,b,40); c.vs=[{x:bs[12][0],y:bs[12][1]},{x:bs[28][0],y:bs[28][1]}];}
   c.vs[vi-1]={x:x,y:y};
 }
+// Liaison haute du moteur à la commande. Coordonnées en cm, dans l'ordre a → b.
+function shutterRoute(c){
+  const a=sym(c.a), b=sym(c.b), m=a?.t==='motor'?a:b, sw=m===a?b:a;
+  if(m?.t!=='motor'||sw?.t!=='interrupteur')return null;
+  const r=room(m.r), dest=room(sw.r); if(!r||!dest)return null;
+  const inset=5+(c.diam||20)/20*1.7+1.5;
+  const at=p=>w2p(room(p.r),p.s,p.x,inset);
+  const A=at(m), B=at(sw), run=[A];
+  let high=Math.max(m.h,sw.h);
+  if(r!==dest)high=Math.max(high,H-8);
+  else if(m.s!==sw.s){
+    // Suivre le côté le plus court du périmètre intérieur.
+    const W=r.w-2*inset,D=r.h-2*inset, per=2*(W+D);
+    const start=[0,W,W+D,2*W+D];
+    const along=p=>start[SIDES.indexOf(p.s)]+p.x-inset;
+    const u=along(m),v=along(sw), forward=(v-u+per)%per<=per/2;
+    const dist=x=>((forward?x-u:u-x)+per)%per;
+    start.map((x,i)=>({d:dist(x),i})).filter(q=>q.d>0&&q.d<dist(v)).sort((j,k)=>j.d-k.d)
+      .forEach(q=>run.push(w2p(r,SIDES[q.i],inset,inset)));
+    high=Math.max(high,H-8);
+  }else{
+    for(const o of data.openings)if(o.r===m.r&&o.s===m.s&&o.x<Math.max(m.x,sw.x)&&o.x+o.w>Math.min(m.x,sw.x))
+      high=Math.max(high,Math.min(H-5,(o.sill||0)+o.h+10));
+  }
+  run.push(B);
+  const pts=[{...A,h:m.h},...run.map(p=>({...p,h:high})),{...B,h:sw.h}];
+  const clean=pts.filter((p,i)=>!i||routeDist(p,pts[i-1])>.001);
+  return m===a?clean:clean.reverse();
+}
+function routeDist(p,q){return Math.hypot(p.x-q.x,p.y-q.y,p.h-q.h);}
+function routeLength(path){return path.reduce((l,p,i)=>i?l+routeDist(p,path[i-1]):0,0);}
 function conduitPaths(){
   const out=[], placed=[], N=40;
   const maxW=Math.max.apply(null,[3.6].concat(data.conduits.map(c=>WPX[c.diam]||3.6)));
   data.conduits.forEach(c=>{
     const a=ptPos(c.a), b=ptPos(c.b); if(!a||!b)return;
+    const route=shutterRoute(c);
+    if(route){
+      const pts=[[a.x,a.y],...route.map(p=>[p.x,p.y]),[b.x,b.y]].filter((p,i,l)=>!i||p[0]!==l[i-1][0]||p[1]!==l[i-1][1]);
+      out.push({c,pts,base:pts,a,b,route});return;
+    }
     let base=condBase(c,a,b,N); const w=(WPX[c.diam]||3.6)*U, nm=[];
     const pa=ptOf(c.a), pb=ptOf(c.b);
     const rr=pa&&pb&&pa.t==='dcl'&&pb.t==='dcl'?data.rooms.find(r=>[a,b].every(p=>p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h)):null;
@@ -2212,7 +2248,7 @@ function planSVG(){
     const c=o.c, sel=ui.selC===c.id, dim=(ui.selC&&!sel)||pick, w=WPX[c.diam]||3.6, col=CCOL[(c.color||0)%CCOL.length];
     const d='M'+o.pts.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' L');
     const runs=[]; let cr=null;
-    o.pts.forEach(p=>{const ins=inF(p[0],p[1]); if(!cr||cr.ins!==ins){const pv=cr; cr={ins:ins,pts:pv?[pv.pts[pv.pts.length-1]]:[]}; runs.push(cr);} cr.pts.push(p);});
+    o.pts.forEach(p=>{const ins=!o.route&&inF(p[0],p[1]); if(!cr||cr.ins!==ins){const pv=cr; cr={ins:ins,pts:pv?[pv.pts[pv.pts.length-1]]:[]}; runs.push(cr);} cr.pts.push(p);});
     s+='<g opacity="'+(dim?0.25:1)+'">';
     if(sel)s+='<path class="chalo" d="'+d+'" style="stroke-width:'+(w+6)+'"/>';
     runs.forEach(rn=>{
@@ -2222,7 +2258,7 @@ function planSVG(){
     });
     s+='<path class="chit" data-cid="'+c.id+'" d="'+d+'"/></g>';
     if(true){
-      const q=o.pts[Math.round(40*(0.3+0.2*(idx%4)))], nm=c.name||('G'+(idx+1)), tw=nm.length*6.4*U+10*U;
+      const k=Math.max(1,Math.floor(o.pts.length/2)),q=o.route?[(o.pts[k-1][0]+o.pts[k][0])/2,(o.pts[k-1][1]+o.pts[k][1])/2]:o.pts[Math.round(40*(0.3+0.2*(idx%4)))], nm=c.name||('G'+(idx+1)), tw=nm.length*6.4*U+10*U;
       s+='<g class="ctag" opacity="'+(dim?0.4:1)+'"><text x="'+q[0]+'" y="'+(q[1]+u(4))+'" style="'+fs(11)+'">'+esc(nm)+'</text></g>';
     }
   });
@@ -2249,7 +2285,7 @@ function planSVG(){
     s+='<g class="gst" transform="translate('+g.x+' '+g.y+')">'+(g.t==='bd'?'<rect x="'+u(-10)+'" y="'+u(-10)+'" width="'+u(20)+'" height="'+u(20)+'"/>':'<circle r="'+u(10)+'"/>')+'</g>';
   }
   const sc=ui.selC&&cps.find(o=>o.c.id===ui.selC);
-  if(sc&&cm&&ui.stage==='idle'){
+  if(sc&&!sc.route&&cm&&ui.stage==='idle'){
     (condLong(sc.c)?[1,2]:[0]).forEach(vi=>{const m=sc.pts[viaIdx(vi)];
       s+='<circle class="via" cx="'+m[0]+'" cy="'+m[1]+'" r="'+u(8)+'"/><circle class="hhit" data-via="'+sc.c.id+'" data-vi="'+vi+'" cx="'+m[0]+'" cy="'+m[1]+'" r="'+u(18)+'" style="cursor:grab"/>';});
   }
@@ -2715,7 +2751,7 @@ function cNameTaken(n,except){const k=cNameKey(n); return !!k&&data.conduits.som
 function cNameFree(){let i=data.conduits.length+1; while(cNameTaken('G'+i))i++; return 'G'+i;}
 function conduitList(){
   if(!data.conduits.length)return '<div class="card"><p class="sum" style="margin:0">Aucune gaine tirée pour l\'instant.</p></div>';
-  const lens={}; conduitPaths().forEach(o=>{lens[o.c.id]=polyLen(o.base);});
+  const lens={}; conduitPaths().forEach(o=>{lens[o.c.id]=o.route?routeLength(o.route):polyLen(o.base);});
   return '<div class="card"><h3>Gaines ('+data.conduits.length+')</h3>'+data.conduits.map((c,i)=>
     '<div class="item'+(ui.selC===c.id?' cur':'')+'"><button type="button" class="lnk" data-act="selC" data-arg="'+c.id+'"><i class="dot" style="background:'+CCOL[(c.color||0)%CCOL.length]+'"></i><span><p class="t">'+esc(c.name||('G'+(i+1)))+' · '+esc(ptName(c.a))+' → '+esc(ptName(c.b))+'</p><p class="d">'+esc(c.desc)+' · ≈ '+fm(lens[c.id]||0)+'</p></span></button></div>').join('')+'</div>';
 }
@@ -2739,7 +2775,7 @@ function statCalc(){
       const q=ptOf(id); if(!q)return null; const nw=nearestWall(q.x,q.y,1e9,true); let fx=q.x,fy=q.y; if(nw){const P=w2p(nw.r,nw.s,nw.x,0); fx=P.x; fy=P.y;} return {x:q.x,y:q.y,h:q.t==='dcl'?H-5:H-10,fx:fx,fy:fy};};
     data.conduits.forEach(c=>{
       out.cn++; const A=feet(c.a), B=feet(c.b); if(!A||!B)return;
-      const len=A.h+B.h+Math.hypot(A.x-A.fx,A.y-A.fy)+Math.hypot(A.fx-B.fx,A.fy-B.fy)+Math.hypot(B.x-B.fx,B.y-B.fy);
+      const route=shutterRoute(c), len=route?routeLength(route):A.h+B.h+Math.hypot(A.x-A.fx,A.y-A.fy)+Math.hypot(A.fx-B.fx,A.fy-B.fy)+Math.hypot(B.x-B.fx,B.y-B.fy);
       const dm=c.diam||20; out.len[dm]=(out.len[dm]||0)+len;
       condWires(c).forEach(w=>{out.fil[w.s]=(out.fil[w.s]||0)+len;});
     });
@@ -2757,7 +2793,7 @@ function statHtml(){
   const dk=Object.keys(S.len).sort((a,b)=>a-b), fk=SECTIONS.filter(k=>S.fil[k]);
   h+='<div class="card"><h3>Gaines</h3>'+row('Nombre',S.cn)+row('Longueur totale',m(sum(S.len)))+dk.map(d=>row('Ø'+d,m(S.len[d]))).join('')+'</div>';
   h+='<div class="card"><h3>Fils</h3>'+row('Longueur totale',m(sum(S.fil)))+fk.map(k=>row(k+' mm²',m(S.fil[k]))).join('')+'</div>';
-  h+='<p class="hint">Longueurs estimées : hauteur de chaque extrémité jusqu\'au sol, plus le trajet au sol en ligne droite. Le tracé réel (courbes, contournement des portes) est un peu plus long.</p>';
+  h+='<p class="hint">Les longueurs estimées suivent le trajet en hauteur entre volet et interrupteur. Les autres gaines sont estimées avec un passage au sol en ligne droite.</p>';
   return h;
 }
 function renderPlan(){
@@ -2852,7 +2888,13 @@ function cwallSVG(){
     const col=CCOL[(c.color||0)%CCOL.length], dim=ui.selC&&ui.selC!==c.id;
     const ends=[c.a,c.b].map(function(e){const q=pos[e]; if(!q)return null; if(motorFor(e))return q; nAt[e]=(nAt[e]||0)+1; return {x:q.x+(nAt[e]-1)*u(5)-u(2.5)*((nAt[e]>1)?1:0),y:q.y};});
     let d, mx, my;
-    if(ends[0]&&ends[1]){const a=ends[0], b=ends[1], ym=(a.y+b.y)/2; d='M'+a.x+' '+a.y+' C'+a.x+' '+ym+' '+b.x+' '+ym+' '+b.x+' '+b.y; mx=(a.x+b.x)/2; my=ym;}
+    const route=shutterRoute(c);
+    if(route&&ends[0]&&ends[1]){
+      const a=sym(c.a),b=sym(c.b),y=H-Math.max(...route.map(p=>p.h));
+      d='M'+a.x+' '+(H-a.h)+' V'+y+' H'+b.x+' V'+(H-b.h);
+      mx=(a.x+b.x)/2;my=Math.abs(a.x-b.x)<30?H-(a.h+b.h)/2:y;
+    }
+    else if(ends[0]&&ends[1]){const a=ends[0], b=ends[1], ym=(a.y+b.y)/2; d='M'+a.x+' '+a.y+' C'+a.x+' '+ym+' '+b.x+' '+ym+' '+b.x+' '+b.y; mx=(a.x+b.x)/2; my=ym;}
     else{const a=ends[0]||ends[1], up=a.y>H/2?-1:1; const ty=up<0?a.y-u(46):a.y+u(46); d='M'+a.x+' '+a.y+' L'+a.x+' '+ty; mx=a.x; my=(a.y+ty)/2;}
     s+='<g opacity="'+(dim?.35:1)+'"><path d="'+d+'" fill="none" stroke="#14405f" stroke-width="'+u(6.4)+'" stroke-linecap="round"/><path d="'+d+'" fill="none" stroke="'+col+'" stroke-width="'+u(4)+'" stroke-linecap="round"/><path d="'+d+'" fill="none" stroke="#000" stroke-opacity=".34" stroke-width="'+u(4)+'" stroke-dasharray="'+u(.9)+' '+u(2.2)+'" stroke-linecap="butt"/><path d="'+d+'" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="'+u(1.1)+'" stroke-linecap="round"/>';
     const nm=c.name||'G', tw=nm.length*6.2*U+8*U;
@@ -3713,8 +3755,25 @@ function init3d(){
         whs.push({id:id,x:P.x,z:P.y,y:(yc+fy)/2,ux:(P1.x-P.x)/ul,uz:(P1.y-P.y)/ul,wo:wo,lo:nw.x+off});
         return st.concat([new V(P.x,yc,P.y),new V(P.x,fy,P.y)]);
       };
-      const ea=end(cp.c.a,cp.c), eb=end(cp.c.b,cp.c); if(!ea||!eb)return;
-      const Fa=ea[ea.length-1], Fb=eb[eb.length-1];
+      const rnd=function(arr){
+        const out=[arr[0]];
+        for(let i=1;i<arr.length-1;i++){
+          const A=arr[i-1], B=arr[i], C=arr[i+1], u1=B.clone().sub(A), u2=C.clone().sub(B), la=u1.length(), lb=u2.length();
+          if(la<1e-3||lb<1e-3)continue;
+          u1.normalize(); u2.normalize();
+          if(Math.acos(Math.max(-1,Math.min(1,u1.dot(u2))))<0.17){out.push(B);continue;}
+          const r=Math.min(32,la/2.1,lb/2.1), p0=B.clone().addScaledVector(u1,-r), p1=B.clone().addScaledVector(u2,r), bz=new THREE.QuadraticBezierCurve3(p0,B,p1);
+          for(let k=0;k<=8;k++)out.push(bz.getPoint(k/8));
+        }
+        out.push(arr[arr.length-1]); return out;
+      };
+      let dn,ea,eb,Fa,Fb,direct=true,drOn=false;
+      if(cp.route){
+        if(cp.route.length<2)return;
+        dn=rnd(cp.route.map(p=>new V(p.x,p.h,p.y)));
+      }else{
+      ea=end(cp.c.a,cp.c), eb=end(cp.c.b,cp.c); if(!ea||!eb)return;
+      Fa=ea[ea.length-1], Fb=eb[eb.length-1];
       /* sol : une seule courbe de Bézier entre les deux pieds, qui passe exactement par la poignée rouge */
       const Mh=new V(cp.pts[20][0],fy,cp.pts[20][1]);
       let bez;
@@ -3755,18 +3814,6 @@ function init3d(){
           }
         });
       })(floorS);
-      const rnd=function(arr){
-        const out=[arr[0]];
-        for(let i=1;i<arr.length-1;i++){
-          const A=arr[i-1], B=arr[i], C=arr[i+1], u1=B.clone().sub(A), u2=C.clone().sub(B), la=u1.length(), lb=u2.length();
-          if(la<1e-3||lb<1e-3)continue;
-          u1.normalize(); u2.normalize();
-          if(Math.acos(Math.max(-1,Math.min(1,u1.dot(u2))))<0.17){out.push(B);continue;}
-          const r=Math.min(32,la/2.1,lb/2.1), p0=B.clone().addScaledVector(u1,-r), p1=B.clone().addScaledVector(u2,r), bz=new THREE.QuadraticBezierCurve3(p0,B,p1);
-          for(let k=0;k<=8;k++)out.push(bz.getPoint(k/8));
-        }
-        out.push(arr[arr.length-1]); return out;
-      };
       const topA=rnd(ea.slice(0,-1).concat([dpa.D])), topB=rnd(eb.slice(0,-1).concat([dpb.D])).reverse();
       let raw=[].concat(topA,dpa.cv.slice(1),floorS.slice(1),dpb.cv.slice().reverse().slice(1),topB.slice(1));
       if(Math.hypot(Fa.x-Fb.x,Fa.z-Fb.z)<44){
@@ -3774,10 +3821,10 @@ function init3d(){
         const uc=new THREE.CubicBezierCurve3(UA,new V(UA.x,yU-kU,UA.z),new V(UB.x,yU-kU,UB.z),UB), ucp=[]; for(let q=0;q<=16;q++)ucp.push(uc.getPoint(q/16));
         raw=[].concat(rnd(ea.slice(0,-1).concat([UA])),ucp.slice(1),rnd(eb.slice(0,-1).concat([UB])).reverse().slice(1));
       }
-      let dn=[raw[0].clone()];
+      dn=[raw[0].clone()];
       for(let i=1;i<raw.length;i++){const a=raw[i-1], b=raw[i], n=Math.max(1,Math.ceil(a.distanceTo(b)/6)); for(let j=1;j<=n;j++)dn.push(a.clone().lerp(b,j/n));}
       dn.forEach(function(v){if(v.y<fy)v.y=fy;});
-      const pa0=sym(cp.c.a), pb0=sym(cp.c.b), direct=!!(pa0&&pb0&&pa0.r===pb0.r&&pa0.s===pb0.s&&Math.abs(pa0.x-pb0.x)<=60), drOn=!!cp.c.dr&&!direct;
+      const pa0=sym(cp.c.a), pb0=sym(cp.c.b); direct=!!(pa0&&pb0&&pa0.r===pb0.r&&pa0.s===pb0.s&&Math.abs(pa0.x-pb0.x)<=60), drOn=!!cp.c.dr&&!direct;
       if(direct&&pa0.t!=='bd'&&pb0.t!=='bd'){
         /* deux appareils sur le même mur : gaine en L, qui s'arrête au bord de l'appareil sans le recouvrir */
         const r0=room(pa0.r), dep=TH/2+rad+1.5, gp=rad*1.4+1.2;
@@ -3803,6 +3850,7 @@ function init3d(){
         const raw2=rnd(P2d.map(Wp)); dn=[raw2[0].clone()];
         for(let i=1;i<raw2.length;i++){const a=raw2[i-1], b=raw2[i], n=Math.max(1,Math.ceil(a.distanceTo(b)/6)); for(let j=1;j<=n;j++)dn.push(a.clone().lerp(b,j/n));}
       }else if(direct||drOn){const A0=ea[0], B0=eb[0], nn=Math.max(2,Math.ceil(A0.distanceTo(B0)/6)); dn=[]; for(let i=0;i<=nn;i++)dn.push(A0.clone().lerp(B0,i/nn));}
+      }
       const sel=ui.selC===cp.c.id, dimmed=(ui.selC&&!sel)||pickPh, col=sel?0x4DABF7:0x1C7ED6;
       const runs=[]; let cr=null;
       dn.forEach(function(v){
@@ -5794,7 +5842,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.61';let busy=false,reg;
+(()=>{const VERSION='1.1.62';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
