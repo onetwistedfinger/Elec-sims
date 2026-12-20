@@ -5748,8 +5748,8 @@ view.addEventListener('keydown',function(e){
   function ghost(t,x,y){var g=document.createElement('div'); g.style.cssText='position:fixed;z-index:99;pointer-events:none;opacity:.9;transform:translate(-50%,-60%);background:var(--surface);border:2px solid var(--accent);border-radius:10px;padding:4px 8px;font:700 13px sans-serif'; g.textContent=t; g.style.left=x+'px'; g.style.top=y+'px'; document.body.appendChild(g); return g;}
   view.addEventListener('pointerdown',function(e){
     var t=e.target; if(!t.closest)return;
-    var bc=t.closest('[data-bxc]'); if(bc&&ui.wire){if(ui.bxMulti)return;dg={k:'bxc',id:bc.dataset.bxc,x:e.clientX,y:e.clientY,g:null,label:(cond(bc.dataset.bxc)||{}).name||'Gaine'}; return;}
-    var bwg=t.closest('[data-act=bxWago]'); if(bwg&&ui.wire&&wkind(ui.wire.sym)==='box'){if(ui.bxMulti)return;dg={k:'bxw',id:bwg.dataset.arg,x:e.clientX,y:e.clientY,g:null,label:'Wago'}; return;}
+    var bc=t.closest('[data-bxc]'); if(bc&&ui.wire){dg={k:'bxc',id:bc.dataset.bxc,x:e.clientX,y:e.clientY,g:null,label:(cond(bc.dataset.bxc)||{}).name||'Gaine'}; return;}
+    var bwg=t.closest('[data-act=bxWago]'); if(bwg&&ui.wire&&wkind(ui.wire.sym)==='box'){dg={k:'bxw',id:bwg.dataset.arg,x:e.clientX,y:e.clientY,g:null,label:'Wago'}; return;}
     if(!ui.wire||wkind(ui.wire.sym)!=='panel')return;
     var a=t.closest('[data-act]'); if(!a)return; var act0=a.dataset.act, r=pnl(ui.wire.sym).rows[ui.prow|0];
     if((act0==='pTog'||act0==='pSel')&&r.slots[+a.dataset.arg])dg={k:'brk',i:+a.dataset.arg,x:e.clientX,y:e.clientY,g:null,label:(r.slots[+a.dataset.arg].t==='tele'?'Télérupteur':r.slots[+a.dataset.arg].a+' A')};
@@ -5996,7 +5996,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.70';let busy=false,reg;
+(()=>{const VERSION='1.1.71';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
