@@ -1750,7 +1750,7 @@ function cableUI(sp){
     const opts=WCOL.map(k=>'<option value="'+k+'"'+(color===k?' selected':'')+'>'+esc(COLORS[k][0])+'</option>').join('');
     return '<label class="cableColor"><i aria-hidden="true" class="sw" style="background:'+COLORS[color][1]+'"></i>Fil '+(i+1)+'<select data-cwire="'+i+'" aria-label="Couleur du fil '+(i+1)+' du câble">'+opts+'</select></label>';
   }).join('');
-  return '<div class="cable"><select data-ck="n" aria-label="Nombre de conducteurs">'+n+'</select><select data-ck="s" aria-label="Section">'+s+'</select></div>'+rows;
+  return '<div class="cable"><select data-ck="n" aria-label="Nombre de conducteurs">'+n+'</select><select data-ck="s" aria-label="Section">'+s+'</select></div>'+rows+'<button type="button" class="ghost" data-act="addCableWire"'+(sp.cable.n>=5?' disabled':'')+'>+ Ajouter un fil</button>';
 }
 
 /* Géométrie complémentaire : mur le plus proche, portes liées entre deux pièces, poches entre pièces */
@@ -5418,6 +5418,7 @@ function act(name,arg){
     case 'cancel':ui.pre=null;ui.stage='idle';ui.a=null;ui.msg='';render();break;
     case 'diam':if(diamOk(tg(),+arg)){tg().diam=+arg;tg().base=+arg;}spChanged();save();render();break;
     case 'cmode':tg().mode=arg;spFit(tg());spChanged();save();render();break;
+    case 'addCableWire':{const sp=tg(),c=sp.cable;if(sp.mode==='cable'&&c.n<5){const colors=cableColors(c);c.n++;c.colors=colors.concat(['noir']);spFit(sp);spChanged();save();render();}break;}
     case 'addWire':{const f=tg().fils; if(f.length<8){f.push({c:'noir',s:f[f.length-1].s});spFit(tg());spChanged();save();render();} break;}
     case 'rmWire':if(tg().fils.length>1){tg().fils.splice(+arg,1);spFit(tg());spChanged();save();render();}break;
     case 'delConduit':data.conduits=data.conduits.filter(c=>c.id!==arg);if(ui.selC===arg)ui.selC=null;save();render();break;
@@ -5791,7 +5792,7 @@ view.addEventListener('change',function(e){
     if(!Array.isArray(sp.cable.colors))sp.cable.colors=[];
     sp.cable.colors[i]=t.value;spChanged();save();render();
   }
-  else if(d.ck){tg().cable[d.ck]=d.ck==='n'?+t.value:t.value;spFit(tg());spChanged();save();render();}
+  else if(d.ck){const sp=tg(),c=sp.cable;if(d.ck==='n'){const n=+t.value,colors=cableColors(c);c.n=n;c.colors=Array.from({length:n},(_,i)=>colors[i]||'noir');}else c[d.ck]=t.value;spFit(sp);spChanged();save();render();}
 });
 document.getElementById('plansBtn').addEventListener('click',function(){act('toStart');});
 document.getElementById('learnBtn').addEventListener('click',function(){act('mode','learn');});
