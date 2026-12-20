@@ -3850,7 +3850,7 @@ function init3d(){
           if(p.t==='bd'||p.t==='tableau')return [new V(P.x,y0,P.y),new V(P.x,fy,P.y)];
           /* la descente évite les portes et fenêtres : sinon on monte au-dessus, on longe le mur à l'horizontale puis on redescend à côté (forme de L) ; point orange = déplaçable */
           const len=wallLen(r,p.s), x0=p.x+off, wm=cc.wo&&cc.wo[id]; let xd=x0, yh=y0;
-          if(isVR(p)&&tc.n===1&&(!wm||Math.abs(wm)<=12)){
+          if(isVR(p)&&(tc.n>1 ? !cc.vrManual?.[id] : !wm||Math.abs(wm)<=12)){
             xd=x0;
           }else if(typeof wm==='number')xd=clamp(x0+wm,12,Math.max(12,len-12));
           else{
@@ -4203,7 +4203,7 @@ function init3d(){
     }
     if(mode==='place'){updPlace(e); drawNow(); return;}
     if(mode==='endmv'){const id=pickSym(e); setEndHov(id); drawNow(); return;}
-    if(mode==='wo'){aim(e,true); const c=data.conduits.find(function(x){return x.id===woC;}); if(c&&ray.ray.intersectPlane(woPl,woPt)){const h=woPt.x*woW.ux+woPt.z*woW.uz; if(!c.wo)c.wo={}; c.wo[woW.id]=Math.round(wo0+(h-woH0)); buildCond(); drawNow();} return;}
+    if(mode==='wo'){aim(e,true); const c=data.conduits.find(function(x){return x.id===woC;}); if(c&&ray.ray.intersectPlane(woPl,woPt)){const h=woPt.x*woW.ux+woPt.z*woW.uz; if(!c.wo)c.wo={}; c.wo[woW.id]=Math.round(wo0+(h-woH0)); if(isVR(sym(woW.id))){if(!c.vrManual)c.vrManual={}; c.vrManual[woW.id]=true;} buildCond(); drawNow();} return;}
     if(mode==='drsw')return;
     const scrY=function(p1,p2,hi){const bb=cv.getBoundingClientRect(), v=new THREE.Vector3(), ys=[p1,p2].map(function(p){v.copy(p).project(camera); return bb.top+(-v.y*.5+.5)*bb.height;}); return hi?Math.min(ys[0],ys[1]):(ys[0]+ys[1])/2;};
     if(mode==='drh'){const c=data.conduits.find(function(x){return x.id===viaId;}); if(c&&viaHd&&e.clientY-viaY0>=50&&e.clientY>=scrY(viaHd.Fa,viaHd.Fb)){c.dr=false; mode='drsw'; buildCond(); drawNow();} return;}
@@ -5996,7 +5996,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.71';let busy=false,reg;
+(()=>{const VERSION='1.1.72';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
