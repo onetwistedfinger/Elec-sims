@@ -1408,8 +1408,8 @@ function boxView(sid){
   const G=wireGeom(sid), st=wireStat(sid), INK='stroke:var(--ink)', V=BXV;
   const sel=ui.wsel=(ui.wsel||[]).filter(k=>G.ws.some(o=>o.key===k));
   const wg=bxWagos(sid,G), inW={}; wg.forEach(x=>x.ks.forEach(k=>{inW[k]=x.g.id;}));
-  if(ui.bxIsoSid!==sid){ui.bxIsoSid=sid;ui.bxPicked=[];ui.bxIso=[];}
-  const picked=ui.bxPicked=(ui.bxPicked||[]).filter(id=>wg.some(x=>x.g.id===id)), iso=ui.bxIso=(ui.bxIso||[]).filter(id=>wg.some(x=>x.g.id===id)), visible=id=>!iso.length||iso.includes(id), showWire=o=>!iso.length||visible(inW[o.key]), showTube=c=>!iso.length||G.ws.some(o=>o.c===c&&showWire(o));
+  if(ui.bxIsoSid!==sid){ui.bxIsoSid=sid;ui.bxPicked=[];ui.bxIso=[];ui.bxMulti=false;}
+  const picked=[], iso=ui.bxIso=(ui.bxIso||[]).filter(id=>G.cs.some(c=>c.id===id)), visible=id=>true, showWire=o=>true, showTube=c=>true, opacity=c=>!ui.bxMulti||iso.includes(c.id)?1:.3, wagoOpacity=x=>!ui.bxMulti||G.ws.some(o=>x.ks.includes(o.key)&&iso.includes(o.c.id))?1:.3;
   bxDim(wg.length); const dense=G.cs.some(c=>condWires(c).length>=4);
   const bx=V.C-V.R, by=V.C-V.R, bw=2*V.R, bh=2*V.R, WH=46;
   /* répartition des gaines par côté, comme sur le plan */
@@ -1465,11 +1465,11 @@ function boxView(sid){
     l.forEach((e,i)=>{const ps=e.ps, o=e.o, st=(sd==='L'||sd==='R')?Math.min(9,(ps.h-12)/Math.max(1,l.length)):Math.min(14,(ps.w-14)/Math.max(1,l.length)), off=(i-(l.length-1)/2)*st; let ex,ey,cx2,cy2;
       if(sd==='L'){ex=ps.x+3;ey=ps.y+ps.h/2+off;cx2=ps.x-46;cy2=ey;} else if(sd==='R'){ex=ps.x+ps.w-3;ey=ps.y+ps.h/2+off;cx2=ps.x+ps.w+46;cy2=ey;} else if(sd==='T'){ex=ps.x+ps.w/2+off;ey=ps.y+3;cx2=ex;cy2=ps.y-46;} else {ex=ps.x+ps.w/2+off;ey=ps.y+ps.h-3;cx2=ex;cy2=ps.y+ps.h+46;}
       const c1=bxT(o.side,o.u,V.TV-46);
-      s+=wireDraw('M'+o.px+' '+o.py+' C'+c1[0]+' '+c1[1]+' '+cx2+' '+cy2+' '+ex+' '+ey,o.w.c,3.8);});
+      s+='<g opacity="'+opacity(o.c)+'">'+wireDraw('M'+o.px+' '+o.py+' C'+c1[0]+' '+c1[1]+' '+cx2+' '+cy2+' '+ex+' '+ey,o.w.c,3.8)+'</g>';});
   });
   wg.forEach(x=>{
     if(!visible(x.g.id))return; const ps=pos[x.g.id], all=x.ks.every(k=>sel.indexOf(k)>=0);
-    s+='<use href="#wg'+ps.sz+'" x="'+ps.x+'" y="'+ps.y+'" width="'+ps.w+'" height="'+ps.h+'" pointer-events="none"/>';
+    s+='<use opacity="'+wagoOpacity(x)+'" href="#wg'+ps.sz+'" x="'+ps.x+'" y="'+ps.y+'" width="'+ps.w+'" height="'+ps.h+'" pointer-events="none"/>';
     s+='<rect data-act="bxWago" data-arg="'+x.g.id+'" x="'+ps.x+'" y="'+ps.y+'" width="'+ps.w+'" height="'+ps.h+'" rx="7" style="fill:transparent;stroke:'+((picked.includes(x.g.id)||ui.wgsel===x.g.id)?'var(--accent)':'none')+';stroke-width:2.6;cursor:grab;touch-action:none"/>';
   });
   /* gaines, côté par côté */
@@ -1478,10 +1478,10 @@ function boxView(sid){
     s+='<g transform="translate('+V.C+' '+V.C+') rotate('+BXA[side]+')">';
     lst.forEach((c,ci)=>{
       if(!showTube(c))return; const ws=G.ws.filter(z=>z.c===c), cu=-V.R+(ci+.5)*colw, tw=tubeW(c,colw), x0=cu-tw/2, tc=CCOL[c.color%CCOL.length], th=bxTh(lst,c,colw);
-      s+=tubeParts(x0,V.TV,tw,th-28,c.color).back;
+      s+='<g opacity="'+opacity(c)+'">'+tubeParts(x0,V.TV,tw,th-28,c.color).back;
       ws.forEach(o=>{if(!showWire(o))return; const sw=wsc(c,colw), k=WK(o.w.c), x=o.u-35.5*sw, top=170*sw, bl=Math.max(0,V.TV+12-TIPV-top);
         s+='<use href="#wt_'+k+'" x="'+x+'" y="'+TIPV+'" width="'+(71*sw)+'" height="'+top+'"/><use href="#wb_'+k+'" x="'+x+'" y="'+(TIPV+top-.5)+'" width="'+(71*sw)+'" height="'+(bl+.5)+'"/>';});
-      s+='<rect data-bxc="'+c.id+'" x="'+(x0-4)+'" y="'+(V.TV-4)+'" width="'+(tw+8)+'" height="'+(th+8)+'" style="fill:transparent;cursor:grab"/>';
+      s+='</g><rect data-act="bxTubeIso" data-arg="'+c.id+'" data-bxc="'+c.id+'" x="'+(x0-4)+'" y="'+(V.TV-4)+'" width="'+(tw+8)+'" height="'+(th+8)+'" style="fill:transparent;cursor:grab"/>';
     });
     s+='</g>';
 
@@ -1497,9 +1497,9 @@ function boxView(sid){
     const lst=sides[side]; if(!lst.length)return; const colw=bw/lst.length;
     s+='<g pointer-events="none" transform="translate('+V.C+' '+V.C+') rotate('+BXA[side]+')">';
     lst.forEach((c,ci)=>{if(!showTube(c))return; const cu=-V.R+(ci+.5)*colw, tw=tubeW(c,colw), x0=cu-tw/2;
-      s+=tubeParts(x0,V.TV,tw,20,c.color).front;});
+      s+='<g opacity="'+opacity(c)+'">'+tubeParts(x0,V.TV,tw,20,c.color).front+'</g>';});
     s+='</g><g pointer-events="none">';
-    lst.forEach((c,ci)=>{if(!showTube(c))return; const cu=-V.R+(ci+.5)*colw, th=bxTh(lst,c,colw); s+=lblSvg(side,c,cu,th,CCOL[c.color%CCOL.length]);});
+    lst.forEach((c,ci)=>{if(!showTube(c))return; const cu=-V.R+(ci+.5)*colw, th=bxTh(lst,c,colw); s+='<g opacity="'+opacity(c)+'">'+lblSvg(side,c,cu,th,CCOL[c.color%CCOL.length])+'</g>';});
     s+='</g>';
   });
   s+='</svg>';
@@ -1509,7 +1509,7 @@ function boxView(sid){
   let h='<div class="card" style="display:flex;flex-direction:column;gap:6px">'+wvHead(sid,sub,st);
   h+='<p class="hint" style="margin:0">'+esc(ui.wmsg||'Touche les fils à relier, puis « Connecter » : le Wago est choisi selon le nombre de fils. Touche un Wago pour y ajouter d\'autres fils.')+'</p>';
     h+='<div class="row" style="margin-top:0"><button type="button" class="ghost" data-act="wireBack">← Retour</button><button type="button" class="ghost" data-act="wireClear">Tout déconnecter</button></div>'
-    +'<div class="tbar2">'+iconBtn('bxz','-','zout','Zoom −',{dis:(ui.bxz||1)<=1})+iconBtn('bxz','+','zin','Zoom +',{dis:(ui.bxz||1)>=3})+'<button type="button" class="ghost" data-act="bxIsoPick"'+(ui.bxMulti?' style="font-weight:bold"':'')+'>'+(ui.bxMulti?'Sélection multiple ✓':'Sélection multiple')+'</button><button type="button" class="ghost" data-act="bxIsolate"'+(!iso.length&&!picked.length&&!ui.wgsel?' disabled':'')+'>'+(iso.length?'Tout afficher':'Isoler')+'</button></div>'
+    +'<div class="tbar2">'+iconBtn('bxz','-','zout','Zoom −',{dis:(ui.bxz||1)<=1})+iconBtn('bxz','+','zin','Zoom +',{dis:(ui.bxz||1)>=3})+'<button type="button" class="ghost" data-act="bxIsolate" aria-pressed="'+!!ui.bxMulti+'"'+(ui.bxMulti?' style="font-weight:bold;border-color:var(--accent)"':'')+'>'+(ui.bxMulti?'Isolation ✓':'Isolation')+'</button></div>'
     +'<div id="bxScroll" style="overflow:auto;-webkit-overflow-scrolling:touch;max-height:75vh;border-radius:8px">'+s+'</div>'+wvConds(sid,G,{},true,inW)+'</div>';
   ui.bxBtn=bxOutMode?iconBtn('bxOut',undefined,'wgOut','Sortir du Wago'):iconBtn('bxConn',undefined,'wgIn','Connecter les fils dans un Wago'+(sel.length>=(wgs?1:2)?' ('+n+' fils · Wago '+wagoSize(n)+')':''),{dis:sel.length<(wgs?1:2)});
   return h;
@@ -5287,10 +5287,11 @@ function act(name,arg){
     case 'testOff':if(ui.tsw){(ui.tp=ui.tp||{})[ui.tsw]='off';testSet(ui.tsw,false);}render();break;
     case 'wireOpen':if(motorFor(arg))break;ui.bxIsoSid=null;ui.bxMulti=false;ui.bxz=1;ui.wgsel=null;ui.wire={sym:arg,w:null};ui.wmsg='';ui.wsel=[];ui.pslot=null;ui.prow=0;render();window.scrollTo(0,0);break;
     case 'wireBack':ui.bxIsoSid=null;ui.bxMulti=false;ui.wire=null;ui.wmsg='';render();break;
-    case 'bxSel':{const a=ui.wsel||(ui.wsel=[]), j=a.indexOf(arg); if(j>=0)a.splice(j,1); else a.push(arg); ui.wmsg=''; render(); break;}
+    case 'bxSel':{if(ui.bxMulti&&ui.wire&&wkind(ui.wire.sym)==='box'){act('bxTubeIso',arg.split('|')[1]);break;}const a=ui.wsel||(ui.wsel=[]), j=a.indexOf(arg); if(j>=0)a.splice(j,1); else a.push(arg); ui.wmsg=''; render(); break;}
     case 'bxIsoPick':ui.bxMulti=!ui.bxMulti;ui.bxPicked=ui.bxMulti&&ui.wgsel?[ui.wgsel]:[];render();break;
-    case 'bxIsolate':{if((ui.bxIso||[]).length){ui.bxIso=[];}else{ui.bxIso=(ui.bxPicked||[]).length?ui.bxPicked.slice():ui.wgsel?[ui.wgsel]:[];}ui.bxMulti=false;ui.bxPicked=[];ui.wgsel=null;ui.wsel=[];render();break;}
-    case 'bxWago':{if(ui.bxMulti){const p=ui.bxPicked||(ui.bxPicked=[]),i=p.indexOf(arg);if(i<0)p.push(arg);else p.splice(i,1);ui.wgsel=null;render();break;}ui.bxPicked=[];ui.wgsel=ui.wgsel===arg?null:arg; ui.wmsg=ui.wgsel?'Wago choisi. Choisis des fils puis touche l’icône pour les ajouter.':''; render(); break;}
+    case 'bxIsolate':ui.bxMulti=!ui.bxMulti;ui.bxIso=[];ui.bxPicked=[];ui.wgsel=null;ui.wsel=[];ui.wmsg=ui.bxMulti?'Touche une gaine pour l’isoler ou la retirer de l’isolation.':'';render();break;
+    case 'bxTubeIso':if(ui.bxMulti){const a=ui.bxIso||(ui.bxIso=[]),i=a.indexOf(arg);if(i<0)a.push(arg);else a.splice(i,1);render();}break;
+    case 'bxWago':{if(ui.bxMulti&&ui.wire&&wkind(ui.wire.sym)==='box')break;if(ui.bxMulti){const p=ui.bxPicked||(ui.bxPicked=[]),i=p.indexOf(arg);if(i<0)p.push(arg);else p.splice(i,1);ui.wgsel=null;render();break;}ui.bxPicked=[];ui.wgsel=ui.wgsel===arg?null:arg; ui.wmsg=ui.wgsel?'Wago choisi. Choisis des fils puis touche l’icône pour les ajouter.':''; render(); break;}
     case 'bxConn':if(ui.wire){bxConn(ui.wire.sym); ui.wire.w=null;}render();break;
     case 'devWago':{if(!ui.wire)break; const sid=ui.wire.sym, key=ui.wire.w, W=data.wagos||(data.wagos=[]), inG=key?W.filter(g=>g.box===sid&&g.keys.indexOf(key)>=0)[0]:null;
       if(inG){inG.keys=inG.keys.filter(k=>k!==key); if(!inG.keys.length){data.wagos=W.filter(g=>g!==inG); if(ui.wgsel===inG.id)ui.wgsel=null;} ui.wmsg='Fil sorti du Wago.'; ui.wire.w=null;}
@@ -5747,8 +5748,8 @@ view.addEventListener('keydown',function(e){
   function ghost(t,x,y){var g=document.createElement('div'); g.style.cssText='position:fixed;z-index:99;pointer-events:none;opacity:.9;transform:translate(-50%,-60%);background:var(--surface);border:2px solid var(--accent);border-radius:10px;padding:4px 8px;font:700 13px sans-serif'; g.textContent=t; g.style.left=x+'px'; g.style.top=y+'px'; document.body.appendChild(g); return g;}
   view.addEventListener('pointerdown',function(e){
     var t=e.target; if(!t.closest)return;
-    var bc=t.closest('[data-bxc]'); if(bc&&ui.wire){dg={k:'bxc',id:bc.dataset.bxc,x:e.clientX,y:e.clientY,g:null,label:(cond(bc.dataset.bxc)||{}).name||'Gaine'}; return;}
-    var bwg=t.closest('[data-act=bxWago]'); if(bwg&&ui.wire&&wkind(ui.wire.sym)==='box'){dg={k:'bxw',id:bwg.dataset.arg,x:e.clientX,y:e.clientY,g:null,label:'Wago'}; return;}
+    var bc=t.closest('[data-bxc]'); if(bc&&ui.wire){if(ui.bxMulti)return;dg={k:'bxc',id:bc.dataset.bxc,x:e.clientX,y:e.clientY,g:null,label:(cond(bc.dataset.bxc)||{}).name||'Gaine'}; return;}
+    var bwg=t.closest('[data-act=bxWago]'); if(bwg&&ui.wire&&wkind(ui.wire.sym)==='box'){if(ui.bxMulti)return;dg={k:'bxw',id:bwg.dataset.arg,x:e.clientX,y:e.clientY,g:null,label:'Wago'}; return;}
     if(!ui.wire||wkind(ui.wire.sym)!=='panel')return;
     var a=t.closest('[data-act]'); if(!a)return; var act0=a.dataset.act, r=pnl(ui.wire.sym).rows[ui.prow|0];
     if((act0==='pTog'||act0==='pSel')&&r.slots[+a.dataset.arg])dg={k:'brk',i:+a.dataset.arg,x:e.clientX,y:e.clientY,g:null,label:(r.slots[+a.dataset.arg].t==='tele'?'Télérupteur':r.slots[+a.dataset.arg].a+' A')};
@@ -5995,7 +5996,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.69';let busy=false,reg;
+(()=>{const VERSION='1.1.70';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
