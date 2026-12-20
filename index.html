@@ -559,8 +559,34 @@ function motorFor(id){
   if(!o?.shutter||!acceptsShutter(o))return null;
   const r=room(o.r), end=o.x+o.w;
   const edge=end+(r?shutterOverlap(r,o.s,o.x,end):0);
-  const x=Math.min(edge+motorClearance+motorRadius,r?wallLen(r,o.s)-motorRadius:Infinity);
-  return {id,t:'motor',r:o.r,s:o.s,x,h:(o.sill||0)+o.h};
+  const goal=edge+motorClearance+motorRadius, len=r?wallLen(r,o.s):Infinity;
+  let wall=r,x=Math.min(goal,len-motorRadius);
+  // Une limite entre deux pièces ouvertes ne coupe pas le mur de façade.
+  if(goal+motorRadius>len){
+    const s=o.s,endPt=w2p(r,s,len,0),i=SIDES.indexOf(s);
+    const next=SIDES[(i+1)%4],prev=SIDES[(i+3)%4];
+    const q=data.rooms.find(v=>{
+      if(v===r)return false;
+      const start=w2p(v,s,0,0);
+      return Math.hypot(start.x-endPt.x,start.y-endPt.y)<.5&&
+        inOpen(r,next,8)&&inOpen(v,prev,wallLen(v,prev)-8);
+    });
+    if(q){
+      const offset=goal-len,hi=offset+motorRadius;
+      if(exposedIv(q,s).some(([a,b])=>a<.5&&b>=hi)&&
+        !data.openings.some(v=>v.r===q.id&&v.s===s&&v.x<hi)){
+        if(offset>=0){
+          wall=q;x=offset;
+          // Aligner la sortie sur une commande voisine sans déplacer l'interrupteur.
+          const links=data.conduits.filter(c=>c.a===id||c.b===id);
+          const sw=links.map(c=>data.placed.find(p=>p.id===(c.a===id?c.b:c.a)))
+            .find(p=>isVR(p)&&p.r===q.id&&p.s===s&&!p.o);
+          if(sw&&Math.abs(sw.x-offset)<=5&&len+sw.x-end>=motorClearance+motorRadius&&sw.x<=offset)x=sw.x;
+        }else x=goal;
+      }
+    }
+  }
+  return {id,t:'motor',r:wall?.id||o.r,sourceRoom:o.r,s:o.s,x,h:(o.sill||0)+o.h};
 }
 function motors(){return data.openings.filter(o=>o.shutter&&acceptsShutter(o)).map(o=>motorFor(motorId(o)));}
 const sym=id=>data.placed.find(p=>p.id===id)||motorFor(id);
@@ -725,7 +751,7 @@ function shutterRoute(c,scale=1,radius=0){
       const t=i/12, f=t*t*(3-2*t);
       pts.push({x:A.x+(B.x-A.x)*f,y:A.y+(B.y-A.y)*f,h:endH+Math.min(45,exit-endH)*(1-t)});
     }
-  }else{
+  }else if(same||m.s!==sw.s||Math.hypot(A.x-B.x,A.y-B.y)>25){
     pts.push(...run.map(p=>({...p,h:side?sw.h:Math.max(level,endH)})));
   }
   if(!side)pts.push({...B,h:endH});
@@ -1696,7 +1722,7 @@ function panelView(sid){
 function wireList(){
   const ids=data.placed.concat(motors()).filter(p=>tmOf(p.id)||p.t==='tableau'||p.t==='bd').map(p=>p.id).concat(data.points.filter(q=>q.t==='bd'||q.t==='dcl').map(q=>q.id));
   if(!ids.length)return '<p class="hint">Place des prises, interrupteurs ou un tableau, relie-les par des gaines, puis câble-les ici.</p>';
-  return '<span class="sec">Appareils, boîtes de dérivation et tableau à câbler</span><div class="row" style="margin-top:0">'+ids.map(id=>{const st=wireStat(id), p=sym(id), r=p?room(p.r):null, nm=symLabel(id)||TYPES[(p||ptOf(id)).t]; return '<button type="button" class="ghost'+(st.ok?' ok2':'')+'" data-act="wireOpen" data-arg="'+id+'">'+(st.ok?'✓ ':'')+esc(nm+(r?' · '+r.n:''))+(st.tot&&!st.ok?' ('+st.done+'/'+st.tot+')':'')+'</button>';}).join('')+'</div>';
+  return '<span class="sec">Appareils, boîtes de dérivation et tableau à câbler</span><div class="row" style="margin-top:0">'+ids.map(id=>{const st=wireStat(id), p=sym(id), r=p?room(p.sourceRoom||p.r):null, nm=symLabel(id)||TYPES[(p||ptOf(id)).t]; return '<button type="button" class="ghost'+(st.ok?' ok2':'')+'" data-act="wireOpen" data-arg="'+id+'">'+(st.ok?'✓ ':'')+esc(nm+(r?' · '+r.n:''))+(st.tot&&!st.ok?' ('+st.done+'/'+st.tot+')':'')+'</button>';}).join('')+'</div>';
 }
 function panelNearEnt(sid,e){
   const svg=document.getElementById('wireSvg'); if(!svg)return null; const p=svgPt('#wireSvg',e,0); if(!p)return null;
@@ -3802,7 +3828,12 @@ function init3d(){
     });
     cpaths().forEach(function(cp){
       const rad=(cp.c.diam||20)/20*1.7, fy=rad+.4;
-      const touching=function(id){const l=tlist(id); return {i:l.indexOf(cp.c),n:l.length};};
+      // Seules les gaines qui arrivent par le bas se partagent cette entrée.
+      const touching=function(id){
+        const list=tlist(id);
+        const l=isVR(sym(id))?list.filter(c=>!motorFor(c.a===id?c.b:c.a)):list;
+        return {i:l.indexOf(cp.c),n:l.length};
+      };
       const whs=[];
       const end=function(id,cc){
         const tc=touching(id), p=sym(id); let off=(tc.i-(tc.n-1)/2)*(rad*2+1.4); const bq=ptOf(id), bs0=bq&&bq.t==='bd'&&bdSides[bq.id+'|'+cc.id]; if(bs0&&bs0.k==='N')off=bs0.off;
@@ -3812,11 +3843,13 @@ function init3d(){
           if(wb&&wb.k==='B'){const Pb=w2p(r,p.s,p.x+(wb.i-(wb.n-1)/2)*(rad*2+1.4),TH/2+rad+1.5); return [new V(Pb.x,p.h-hb,Pb.y),new V(Pb.x,fy,Pb.y)];}
           if(wb&&wb.k==='S'){const sp=rad*2+1.6, xr=p.x+wb.s*(hb+3+rad*1.4+wb.j*sp*1.15), hh=p.h+(wb.j-(wb.m-1)/2)*sp, Pa=w2p(r,p.s,p.x+wb.s*hb,TH/2+rad+1.5), Pr=w2p(r,p.s,xr,TH/2+rad+1.5); return [new V(Pa.x,hh,Pa.y),new V(Pr.x,hh,Pr.y),new V(Pr.x,fy,Pr.y)];}
           if(p.t==='motor')off=0;
-          const P=w2p(r,p.s,p.x+off,TH/2+rad+1.5), y0=p.t==='motor'?p.h-motorRadius:p.h-symEx(p)[1]+((p.t==='bd'||p.t==='tableau')?4:0);
+          const P=w2p(r,p.s,p.x+off,TH/2+rad+1.5), y0=p.t==='motor'?p.h-motorRadius:p.h-(isVR(p)?4*SKT(p.t):symEx(p)[1])+((p.t==='bd'||p.t==='tableau')?4:0);
           if(p.t==='bd'||p.t==='tableau')return [new V(P.x,y0,P.y),new V(P.x,fy,P.y)];
           /* la descente évite les portes et fenêtres : sinon on monte au-dessus, on longe le mur à l'horizontale puis on redescend à côté (forme de L) ; point orange = déplaçable */
           const len=wallLen(r,p.s), x0=p.x+off, wm=cc.wo&&cc.wo[id]; let xd=x0, yh=y0;
-          if(typeof wm==='number')xd=clamp(x0+wm,12,Math.max(12,len-12));
+          if(isVR(p)&&tc.n===1&&(!wm||Math.abs(wm)<=12)){
+            xd=x0;
+          }else if(typeof wm==='number')xd=clamp(x0+wm,12,Math.max(12,len-12));
           else{
             const ops=data.openings.filter(function(o){return o.r===r.id&&o.s===p.s;});
             for(let g=0;g<6;g++){
@@ -5956,7 +5989,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.67';let busy=false,reg;
+(()=>{const VERSION='1.1.68';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
