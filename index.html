@@ -547,12 +547,13 @@ function buildPlan(key){
 let U=1;
 const room=id=>data.rooms.find(r=>r.id===id);
 
+const motorRadius=5;
 const motorId=o=>'vr_'+o.id;
 function motorFor(id){
   if(typeof id!=='string'||!id.startsWith('vr_'))return null;
   const o=opn(id.slice(3));
   if(!o?.shutter||!acceptsShutter(o))return null;
-  return {id,t:'motor',r:o.r,s:o.s,x:Math.min(o.x+o.w+5,room(o.r)?wallLen(room(o.r),o.s):Infinity),h:(o.sill||0)+o.h};
+  return {id,t:'motor',r:o.r,s:o.s,x:Math.min(o.x+o.w+10,room(o.r)?wallLen(room(o.r),o.s):Infinity),h:(o.sill||0)+o.h};
 }
 function motors(){return data.openings.filter(o=>o.shutter&&acceptsShutter(o)).map(o=>motorFor(motorId(o)));}
 const sym=id=>data.placed.find(p=>p.id===id)||motorFor(id);
@@ -686,7 +687,9 @@ function shutterRoute(c){
   const inset=5+(c.diam||20)/20*1.7+1.5;
   const at=p=>w2p(room(p.r),p.s,p.x,inset);
   const A=at(m), B=at(sw), run=[A];
-  let high=Math.max(m.h,sw.h);
+  // Départ à six heures sur le disque, puis une partie droite avant le coude.
+  const exit=m.h-motorRadius, drop=Math.max(1,exit-20);
+  let high=drop;
   if(r!==dest)high=Math.max(high,H-8);
   else if(m.s!==sw.s){
     // Suivre le côté le plus court du périmètre intérieur.
@@ -703,7 +706,15 @@ function shutterRoute(c){
       high=Math.max(high,Math.min(H-5,(o.sill||0)+o.h+10));
   }
   run.push(B);
-  const pts=[{...A,h:m.h},...run.map(p=>({...p,h:high})),{...B,h:sw.h}];
+  const pts=[{...A,h:exit},{...A,h:drop}];
+  if(high>drop){
+    // Décaler la remontée pour contourner le coffre sans repasser sur le contact.
+    const extra=Math.min(16,wallLen(r,m.s)-m.x-inset);
+    const side=w2p(r,m.s,m.x+(extra>=9?extra:-6),inset);
+    pts.push({...side,h:drop},{...side,h:high});
+  }
+  pts.push(...run.slice(1).map(p=>({...p,h:high})),{...B,h:sw.h});
+  if(high===drop&&m.r===sw.r&&m.s===sw.s&&m.x===sw.x&&sw.h<exit)pts.splice(1,pts.length-2);
   const clean=pts.filter((p,i)=>!i||routeDist(p,pts[i-1])>.001);
   return m===a?clean:clean.reverse();
 }
@@ -2890,12 +2901,16 @@ function cwallSVG(){
     let d, mx, my;
     const route=shutterRoute(c);
     if(route&&ends[0]&&ends[1]){
-      const a=sym(c.a),b=sym(c.b),y=H-Math.max(...route.map(p=>p.h));
-      d='M'+a.x+' '+(H-a.h)+' V'+y+' H'+b.x+' V'+(H-b.h);
-      mx=(a.x+b.x)/2;my=Math.abs(a.x-b.x)<30?H-(a.h+b.h)/2:y;
+      const pts=route.map(p=>[p2w(r,id,p.x,p.y).x,H-p.h]);
+      d='M'+pts.map(p=>p.join(' ')).join(' L');
+      let longest=-1;
+      for(let j=1;j<pts.length;j++){
+        const [x,y]=pts[j-1],[xx,yy]=pts[j],len=Math.hypot(xx-x,yy-y);
+        if(len>longest){longest=len;mx=(x+xx)/2;my=(y+yy)/2;}
+      }
     }
     else if(ends[0]&&ends[1]){const a=ends[0], b=ends[1], ym=(a.y+b.y)/2; d='M'+a.x+' '+a.y+' C'+a.x+' '+ym+' '+b.x+' '+ym+' '+b.x+' '+b.y; mx=(a.x+b.x)/2; my=ym;}
-    else{const a=ends[0]||ends[1], up=a.y>H/2?-1:1; const ty=up<0?a.y-u(46):a.y+u(46); d='M'+a.x+' '+a.y+' L'+a.x+' '+ty; mx=a.x; my=(a.y+ty)/2;}
+    else{const a=ends[0]||ends[1], up=motorFor(ends[0]?c.a:c.b)?1:a.y>H/2?-1:1; const ty=up<0?a.y-u(46):a.y+u(46); d='M'+a.x+' '+a.y+' L'+a.x+' '+ty; mx=a.x; my=(a.y+ty)/2;}
     s+='<g opacity="'+(dim?.35:1)+'"><path d="'+d+'" fill="none" stroke="#14405f" stroke-width="'+u(6.4)+'" stroke-linecap="round"/><path d="'+d+'" fill="none" stroke="'+col+'" stroke-width="'+u(4)+'" stroke-linecap="round"/><path d="'+d+'" fill="none" stroke="#000" stroke-opacity=".34" stroke-width="'+u(4)+'" stroke-dasharray="'+u(.9)+' '+u(2.2)+'" stroke-linecap="butt"/><path d="'+d+'" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="'+u(1.1)+'" stroke-linecap="round"/>';
     const nm=c.name||'G', tw=nm.length*6.2*U+8*U;
     s+='<text x="'+mx+'" y="'+(my+u(3.6))+'" text-anchor="middle" style="fill:#111;stroke:#fff;stroke-width:'+u(3)+'px;paint-order:stroke;stroke-linejoin:round;font-weight:700;'+fs(10)+'">'+esc(nm)+'</text></g>';
@@ -3639,7 +3654,7 @@ function init3d(){
   if(ui.mode==='cond'||ui.mode==='3d')for(const p of motors()){
     const r=room(p.r);if(!r)continue;
     const g=new THREE.Group();g.userData.id=p.id;
-    const cap=new THREE.Mesh(new THREE.CylinderGeometry(5,5,4,24),M(0x176c71,.5));
+    const cap=new THREE.Mesh(new THREE.CylinderGeometry(motorRadius,motorRadius,4,24),M(0x176c71,.5));
     cap.rotation.x=Math.PI/2;cap.position.z=2;g.add(cap);hitSph(g,13);
     placeSym(g,r,p.s,p.x,p.h,false);scene.add(g);symG[p.id]=g;
     const ok=wireStat(p.id).ok;
@@ -3723,7 +3738,7 @@ function init3d(){
           if(wb&&wb.k==='B'){const Pb=w2p(r,p.s,p.x+(wb.i-(wb.n-1)/2)*(rad*2+1.4),TH/2+rad+1.5); return [new V(Pb.x,p.h-hb,Pb.y),new V(Pb.x,fy,Pb.y)];}
           if(wb&&wb.k==='S'){const sp=rad*2+1.6, xr=p.x+wb.s*(hb+3+rad*1.4+wb.j*sp*1.15), hh=p.h+(wb.j-(wb.m-1)/2)*sp, Pa=w2p(r,p.s,p.x+wb.s*hb,TH/2+rad+1.5), Pr=w2p(r,p.s,xr,TH/2+rad+1.5); return [new V(Pa.x,hh,Pa.y),new V(Pr.x,hh,Pr.y),new V(Pr.x,fy,Pr.y)];}
           if(p.t==='motor')off=0;
-          const P=w2p(r,p.s,p.x+off,TH/2+rad+1.5), y0=p.t==='motor'?p.h:p.h-symEx(p)[1]+((p.t==='bd'||p.t==='tableau')?4:0);
+          const P=w2p(r,p.s,p.x+off,TH/2+rad+1.5), y0=p.t==='motor'?p.h-motorRadius:p.h-symEx(p)[1]+((p.t==='bd'||p.t==='tableau')?4:0);
           if(p.t==='bd'||p.t==='tableau')return [new V(P.x,y0,P.y),new V(P.x,fy,P.y)];
           /* la descente évite les portes et fenêtres : sinon on monte au-dessus, on longe le mur à l'horizontale puis on redescend à côté (forme de L) ; point orange = déplaçable */
           const len=wallLen(r,p.s), x0=p.x+off, wm=cc.wo&&cc.wo[id]; let xd=x0, yh=y0;
@@ -3829,7 +3844,7 @@ function init3d(){
         /* deux appareils sur le même mur : gaine en L, qui s'arrête au bord de l'appareil sans le recouvrir */
         const r0=room(pa0.r), dep=TH/2+rad+1.5, gp=rad*1.4+1.2;
         const Wp=function(q){const P=w2p(r0,pa0.s,q[0],dep); return new V(P.x,q[1],P.y);};
-        const ex=symEx;
+        const ex=p=>p.t==='motor'?[motorRadius,motorRadius]:symEx(p);
         const offOf=function(id){const t=touching(id); return (t.i-(t.n-1)/2)*(rad*2+1.4);};
         let H1=pa0, H2=pb0, o1=offOf(cp.c.a);
         if(pb0.h>pa0.h){H1=pb0; H2=pa0; o1=offOf(cp.c.b);}
@@ -5842,7 +5857,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.62';let busy=false,reg;
+(()=>{const VERSION='1.1.63';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
