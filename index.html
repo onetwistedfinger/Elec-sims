@@ -967,10 +967,11 @@ function condWires(c){
 }
 const symConds=sid=>{const cs=data.conduits.filter(c=>c.a===sid||c.b===sid), o=data.cord&&data.cord[sid]; if(!o||cs.length<2)return cs; const ix=c=>{const i=o.indexOf(c.id); return i<0?999:i;}; return cs.map((c,n)=>[c,n]).sort((p,q)=>(ix(p[0])-ix(q[0]))||(p[1]-q[1])).map(p=>p[0]);};
 const condMv=(sid,c,G)=>{if(!G||G.cs.length<2)return ''; const i=G.cs.indexOf(c); return '<button type="button" class="ghost sq ib" data-act="cmv" data-arg="'+sid+'|'+c.id+'|-1"'+(i<=0?' disabled':'')+' aria-label="Gaine vers la gauche" title="Gaine vers la gauche">'+ico('lf')+'</button><button type="button" class="ghost sq ib" data-act="cmv" data-arg="'+sid+'|'+c.id+'|1"'+(i>=G.cs.length-1?' disabled':'')+' aria-label="Gaine vers la droite" title="Gaine vers la droite">'+ico('rt')+'</button>';};
+function motorTerminal(w){return ({marron:'R1',noir:'V1',bleu:'N1',vertjaune:'T1'})[w.c]||null;}
 function wireStat(sid){
   let tot=0,done=0; const cn=conns(), bx=wkind(sid)==='box', inW={};
   if(bx)(data.wagos||[]).forEach(g=>{if(g.box===sid&&g.keys.length>=2)g.keys.forEach(k=>{inW[k]=1;});});
-  symConds(sid).forEach(c=>condWires(c).forEach(w=>{tot++; const k=cKey(sid,c.id,w.i); if(bx?inW[k]:cn[k])done++;}));
+  symConds(sid).forEach(c=>condWires(c).forEach(w=>{tot++; const k=cKey(sid,c.id,w.i); if(motorFor(sid)?motorTerminal(w):(bx?inW[k]:cn[k]||((data.wagos||[]).some(g=>g.box===sid&&g.keys.length>=2&&g.keys.includes(k)))))done++;}));
   return {tot:tot,done:done,ok:tot>0&&done===tot};
 }
 const CHECK_PATH='M-3.6 0.2 L-1 2.8 L3.8 -2.6';
@@ -1205,7 +1206,7 @@ function solve(){
   const cn=conns(), tn=function(dev,id){id=String(id); if(wkind(dev)==='panel')return dev+'#'+id; const q=sym(dev); let ch=id.charAt(0); if(q&&q.t==='interrupteur'&&q.k==='da'&&+id.slice(1)>=3){if(ch==='E')ch='F'; else if(ch==='W')ch='X';} return dev+'#'+ch;};
   data.conduits.forEach(function(c){condWires(c).forEach(function(w){
     const wn='W|'+c.id+'|'+w.i; f(wn);
-    [c.a,c.b].forEach(function(e){const t=cn[cKey(e,c.id,w.i)]; if(t)un(wn,tn(e,t));});
+    [c.a,c.b].forEach(function(e){const t=motorFor(e)?motorTerminal(w):cn[cKey(e,c.id,w.i)]; if(t)un(wn,tn(e,t));});
   });});
   (data.wagos||[]).forEach(function(g){let first=null; (g.keys||[]).forEach(function(k){const p=k.split('|'), wn='W|'+p[1]+'|'+p[2]; if(first===null)first=wn; else un(first,wn);});});
   const eth={}; Object.keys(cn).forEach(function(k){const d=k.split('|')[0]; if(wkind(d)==='panel'&&String(cn[k]).charAt(0)==='T'){const nd=d+'#'+cn[k]; if(eth[d]===undefined)eth[d]=nd; else un(eth[d],nd);}});
@@ -1722,7 +1723,7 @@ function panelView(sid){
   return h;
 }
 function wireList(){
-  const ids=data.placed.concat(motors()).filter(p=>tmOf(p.id)||p.t==='tableau'||p.t==='bd').map(p=>p.id).concat(data.points.filter(q=>q.t==='bd'||q.t==='dcl').map(q=>q.id));
+  const ids=data.placed.filter(p=>tmOf(p.id)||p.t==='tableau'||p.t==='bd').map(p=>p.id).concat(data.points.filter(q=>q.t==='bd'||q.t==='dcl').map(q=>q.id));
   if(!ids.length)return '<p class="hint">Place des prises, interrupteurs ou un tableau, relie-les par des gaines, puis câble-les ici.</p>';
   return '<span class="sec">Appareils, boîtes de dérivation et tableau à câbler</span><div class="row" style="margin-top:0">'+ids.map(id=>{const st=wireStat(id), p=sym(id), r=p?room(p.sourceRoom||p.r):null, nm=symLabel(id)||TYPES[(p||ptOf(id)).t]; return '<button type="button" class="ghost'+(st.ok?' ok2':'')+'" data-act="wireOpen" data-arg="'+id+'">'+(st.ok?'✓ ':'')+esc(nm+(r?' · '+r.n:''))+(st.tot&&!st.ok?' ('+st.done+'/'+st.tot+')':'')+'</button>';}).join('')+'</div>';
 }
@@ -5284,7 +5285,7 @@ function act(name,arg){
     case 'testDa2':if(ui.tsw)testDa(ui.tsw,2);render();break;
     case 'testOn':if(ui.tsw){(ui.tp=ui.tp||{})[ui.tsw]='on';testSet(ui.tsw,true);}render();break;
     case 'testOff':if(ui.tsw){(ui.tp=ui.tp||{})[ui.tsw]='off';testSet(ui.tsw,false);}render();break;
-    case 'wireOpen':ui.bxIsoSid=null;ui.bxMulti=false;ui.bxz=1;ui.wgsel=null;ui.wire={sym:arg,w:null};ui.wmsg='';ui.wsel=[];ui.pslot=null;ui.prow=0;render();window.scrollTo(0,0);break;
+    case 'wireOpen':if(motorFor(arg))break;ui.bxIsoSid=null;ui.bxMulti=false;ui.bxz=1;ui.wgsel=null;ui.wire={sym:arg,w:null};ui.wmsg='';ui.wsel=[];ui.pslot=null;ui.prow=0;render();window.scrollTo(0,0);break;
     case 'wireBack':ui.bxIsoSid=null;ui.bxMulti=false;ui.wire=null;ui.wmsg='';render();break;
     case 'bxSel':{const a=ui.wsel||(ui.wsel=[]), j=a.indexOf(arg); if(j>=0)a.splice(j,1); else a.push(arg); ui.wmsg=''; render(); break;}
     case 'bxIsoPick':ui.bxMulti=!ui.bxMulti;ui.bxPicked=ui.bxMulti&&ui.wgsel?[ui.wgsel]:[];render();break;
@@ -5994,7 +5995,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.68';let busy=false,reg;
+(()=>{const VERSION='1.1.69';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
