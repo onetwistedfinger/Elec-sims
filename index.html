@@ -713,6 +713,31 @@ function setVia(c,vi,x,y){
   c.vs[vi-1]={x:x,y:y};
 }
 // Liaison haute du moteur à la commande. Coordonnées en cm, dans l'ordre a → b.
+function switchHalf(p,scale){
+ const k=switchScale(p,p.id,scale);
+ return [4*k,(p.k==='voy'?4*342/320:p.k==='vr'?4:6)*k];
+}
+function ceilingPair(c){
+ const p=sym(c.a)||sym(c.b);
+ if(p?.t!=='interrupteur')return null;
+ const q=ptOf(p.id===c.a?c.b:c.a);
+ return q&&(q.t==='dcl'||q.t==='bd')?{p,q}:null;
+}
+function upperRoute(c,scale=1){
+ const pair=c.dr&&ceilingPair(c);if(!pair)return null;
+ const {p,q}=pair,r=room(p.r);if(!r)return null;
+ const rad=(c.diam||20)*.085;
+ const P=w2p(r,p.s,p.x,(p.o?-1:1)*(5+rad+1.5));
+ const y=p.h+switchHalf(p,scale)[1]-.45,top=H-5;
+ const path=[{...P,h:y},{...P,h:top},{x:q.x,y:q.y,h:top}];
+ const clean=path.filter((v,i)=>!i||routeDist(v,path[i-1])>.01);
+ return c.a===p.id?clean:clean.reverse();
+}
+function verticalRouteGesture(c,dx,dy){
+ if(!c||!ceilingPair(c)||Math.abs(dy)<36||Math.abs(dy)<Math.abs(dx)*1.2)return false;
+ if((dy<0)===!!c.dr)return false;
+ c.dr=dy<0;return true;
+}
 function shutterRoute(c,scale=1,radius=0){
   const a=sym(c.a), b=sym(c.b), m=a?.t==='motor'?a:b, sw=m===a?b:a;
   if(m?.t!=='motor'||sw?.t!=='interrupteur')return null;
@@ -741,7 +766,7 @@ function shutterRoute(c,scale=1,radius=0){
   const level=across?Math.max(sw.h,exit-5):same?sw.h:Math.max(sw.h,exit-20);
   const pts=[{...A,h:exit}];
   // La commande de volet mesure 8 × 8 cm. En vue murale, respecter le rayon du symbole.
-  const halfW=radius||4*scale, halfH=radius||(sw.k==='vr'?4:6)*scale;
+  const halfW=radius||switchHalf(sw,scale)[0], halfH=radius||switchHalf(sw,scale)[1];
   const side=same&&!across&&dx>=Math.max(12,halfW+4);
   const endH=side?sw.h:sw.h+(exit>=sw.h?halfH:-halfH);
   if(side)run[run.length-1]=w2p(dest,sw.s,sw.x+Math.sign(m.x-sw.x)*halfW,inset);
@@ -765,6 +790,8 @@ function conduitPaths(scale=1){
   const maxW=Math.max.apply(null,[3.6].concat(data.conduits.map(c=>WPX[c.diam]||3.6)));
   data.conduits.forEach(c=>{
     const a=ptPos(c.a), b=ptPos(c.b); if(!a||!b)return;
+    const upper=upperRoute(c,scale);
+    if(upper){const pts=[[a.x,a.y],[b.x,b.y]];out.push({c,pts,base:pts,a,b,route:upper,upper:true});return;}
     const route=shutterRoute(c,scale);
     if(route){
       const from=sym(c.a),to=sym(c.b);
@@ -2905,6 +2932,7 @@ function condPanel(){
   const sc=ui.selC&&data.conduits.find(c=>c.id===ui.selC);
   if(sc){
     const i=data.conduits.indexOf(sc); if(!sc.spec)sc.spec=JSON.parse(JSON.stringify(data.spec)); ui.eid=sc.id; const sp=sc.spec;
+    if(ui.v3&&ceilingPair(sc))bl+='<p class="hint">'+(sc.dr?'Glisse le point orange vers le bas pour passer par le sol.':'Glisse le point orange vers le haut pour entrer par le dessus de l’interrupteur.')+'</p>';
     bl+='<div class="card"><h3>Repérage de la gaine '+(i+1)+'</h3><span class="f">Nom</span><input type="text" id="cname" maxlength="14" value="'+esc(sc.name||('G'+(i+1)))+'" aria-label="Nom de la gaine"><p class="bad" id="cwarn" role="alert" style="margin:4px 0 0"></p>'
       +'<span class="f">Couleur de repérage</span><div class="swatches">'+CCOL.map((c,k)=>'<button type="button" class="'+(k===(sc.color||0)?'on':'')+'" style="background:'+c+'" data-act="ccol" data-arg="'+k+'" aria-label="Couleur '+CNAME[k]+'"></button>').join('')+'</div>'
       +'<span class="f">Contenu</span><div class="seg sm"><button type="button" data-act="cmode" data-arg="fils" class="'+(sp.mode==='fils'?'on':'')+'">Fils</button><button type="button" data-act="cmode" data-arg="cable" class="'+(sp.mode==='cable'?'on':'')+'">Câble</button></div><div style="margin-top:10px">'+(sp.mode==='fils'?wiresUI(sp):cableUI(sp))+'</div>'
@@ -2944,7 +2972,7 @@ function statCalc(){
       const q=ptOf(id); if(!q)return null; const nw=nearestWall(q.x,q.y,1e9,true); let fx=q.x,fy=q.y; if(nw){const P=w2p(nw.r,nw.s,nw.x,0); fx=P.x; fy=P.y;} return {x:q.x,y:q.y,h:q.t==='dcl'?H-5:H-10,fx:fx,fy:fy};};
     data.conduits.forEach(c=>{
       out.cn++; const A=feet(c.a), B=feet(c.b); if(!A||!B)return;
-      const route=shutterRoute(c), len=route?routeLength(route):A.h+B.h+Math.hypot(A.x-A.fx,A.y-A.fy)+Math.hypot(A.fx-B.fx,A.fy-B.fy)+Math.hypot(B.x-B.fx,B.y-B.fy);
+      const route=upperRoute(c)||shutterRoute(c), len=route?routeLength(route):A.h+B.h+Math.hypot(A.x-A.fx,A.y-A.fy)+Math.hypot(A.fx-B.fx,A.fy-B.fy)+Math.hypot(B.x-B.fx,B.y-B.fy);
       const dm=c.diam||20; out.len[dm]=(out.len[dm]||0)+len;
       condWires(c).forEach(w=>{out.fil[w.s]=(out.fil[w.s]||0)+len;});
     });
@@ -3068,7 +3096,7 @@ function cwallSVG(){
       }
     }
     else if(ends[0]&&ends[1]){const a=ends[0], b=ends[1], ym=(a.y+b.y)/2; d='M'+a.x+' '+a.y+' C'+a.x+' '+ym+' '+b.x+' '+ym+' '+b.x+' '+b.y; mx=(a.x+b.x)/2; my=ym;}
-    else{const a=ends[0]||ends[1], up=motorFor(ends[0]?c.a:c.b)?1:a.y>H/2?-1:1; const ty=up<0?a.y-u(46):a.y+u(46); d='M'+a.x+' '+a.y+' L'+a.x+' '+ty; mx=a.x; my=(a.y+ty)/2;}
+    else{const a=ends[0]||ends[1], up=ceilingPair(c)?(c.dr?-1:1):motorFor(ends[0]?c.a:c.b)?1:a.y>H/2?-1:1; const ty=up<0?a.y-u(46):a.y+u(46); d='M'+a.x+' '+a.y+' L'+a.x+' '+ty; mx=a.x; my=(a.y+ty)/2;}
     s+='<g opacity="'+(dim?.35:1)+'"><path d="'+d+'" fill="none" stroke="#14405f" stroke-width="'+u(6.4)+'" stroke-linecap="'+(route?'butt':'round')+'" stroke-linejoin="round"/><path d="'+d+'" fill="none" stroke="'+col+'" stroke-width="'+u(4)+'" stroke-linecap="'+(route?'butt':'round')+'" stroke-linejoin="round"/><path d="'+d+'" fill="none" stroke="#000" stroke-opacity=".34" stroke-width="'+u(4)+'" stroke-dasharray="'+u(.9)+' '+u(2.2)+'" stroke-linecap="butt"/><path d="'+d+'" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="'+u(1.1)+'" stroke-linecap="'+(route?'butt':'round')+'" stroke-linejoin="round"/>';
     const nm=c.name||'G', tw=nm.length*6.2*U+8*U;
     s+='<text x="'+mx+'" y="'+(my+u(3.6))+'" text-anchor="middle" style="fill:#111;stroke:#fff;stroke-width:'+u(3)+'px;paint-order:stroke;stroke-linejoin:round;font-weight:700;'+fs(10)+'">'+esc(nm)+'</text></g>';
@@ -3812,7 +3840,7 @@ function init3d(){
     return g;
   };
   const SK=[1,2.6,4][ui.big3|0]||1, BDS=2.25, SKT=function(t){return(t==='bd'||t==='tableau')?1:SK;}, BDY=H-7*BDS/4-1;
-  const symEx=function(p){const k=SKT(p.t)*(p.t==='bd'?BDS:1), e=({prise:[4,4],interrupteur:[4,6],tableau:[21,30],bd:[7,7],tele:[9,16],applique:[7,7]})[p.t]||[6,6]; return [e[0]*k,e[1]*k];};
+  const symEx=function(p){if(p.t==='interrupteur')return switchHalf(p,SK);const k=SKT(p.t)*(p.t==='bd'?BDS:1), e=({prise:[4,4],interrupteur:[4,6],tableau:[21,30],bd:[7,7],tele:[9,16],applique:[7,7]})[p.t]||[6,6]; return [e[0]*k,e[1]*k];};
   const SROT={top:0,bottom:Math.PI,left:Math.PI/2,right:-Math.PI/2};
   const placeSym=function(g,r,s,x,h,o){const P=w2p(r,s,x,o?-TH/2:TH/2); g.position.set(P.x,h,P.y); g.rotation.set(0,SROT[s]+(o?Math.PI:0),0);};
   const symG={}, tags=[];
@@ -3913,7 +3941,7 @@ function init3d(){
       // Seules les gaines qui arrivent par le bas se partagent cette entrée.
       const touching=function(id){
         const list=tlist(id);
-        const l=isVR(sym(id))?list.filter(c=>!motorFor(c.a===id?c.b:c.a)):list;
+        const l=sym(id)?.t==='interrupteur'?list.filter(c=>!motorFor(c.a===id?c.b:c.a)&&!(c.dr&&ceilingPair(c))):list;
         return {i:l.indexOf(cp.c),n:l.length};
       };
       const whs=[];
@@ -3925,7 +3953,7 @@ function init3d(){
           if(wb&&wb.k==='B'){const Pb=w2p(r,p.s,p.x+(wb.i-(wb.n-1)/2)*(rad*2+1.4),TH/2+rad+1.5); return [new V(Pb.x,p.h-hb,Pb.y),new V(Pb.x,fy,Pb.y)];}
           if(wb&&wb.k==='S'){const sp=rad*2+1.6, xr=p.x+wb.s*(hb+3+rad*1.4+wb.j*sp*1.15), hh=p.h+(wb.j-(wb.m-1)/2)*sp, Pa=w2p(r,p.s,p.x+wb.s*hb,TH/2+rad+1.5), Pr=w2p(r,p.s,xr,TH/2+rad+1.5); return [new V(Pa.x,hh,Pa.y),new V(Pr.x,hh,Pr.y),new V(Pr.x,fy,Pr.y)];}
           if(p.t==='motor')off=0;
-          const P=w2p(r,p.s,p.x+off,TH/2+rad+1.5), y0=p.t==='motor'?p.h-motorRadius:p.h-(isVR(p)?4*SKT(p.t):symEx(p)[1])+((p.t==='bd'||p.t==='tableau')?4:0);
+          const P=w2p(r,p.s,p.x+off,(p.o?-1:1)*(TH/2+rad+1.5)), y0=p.t==='motor'?p.h-motorRadius:p.h-(symEx(p)[1]-(p.t==='interrupteur' ? 0.45 : 0))+((p.t==='bd'||p.t==='tableau')?4:0);
           if(p.t==='bd'||p.t==='tableau')return [new V(P.x,y0,P.y),new V(P.x,fy,P.y)];
           /* la descente évite les portes et fenêtres : sinon on monte au-dessus, on longe le mur à l'horizontale puis on redescend à côté (forme de L) ; point orange = déplaçable */
           const len=wallLen(r,p.s), x0=p.x+off, wm=cc.wo&&cc.wo[id]; let xd=x0, yh=y0;
@@ -3941,10 +3969,10 @@ function init3d(){
               const top=(o.sill||0)+(o.h||204)+rad+6; if(y0<top&&Math.abs(xd-x0)>1)yh=Math.max(yh,top);
             }
           }
-          const Pd=w2p(r,p.s,xd,TH/2+rad+1.5), P1=w2p(r,p.s,xd+1,TH/2+rad+1.5), ul=Math.hypot(P1.x-Pd.x,P1.y-Pd.y)||1;
+          const Pd=w2p(r,p.s,xd,(p.o?-1:1)*(TH/2+rad+1.5)), P1=w2p(r,p.s,xd+1,(p.o?-1:1)*(TH/2+rad+1.5)), ul=Math.hypot(P1.x-Pd.x,P1.y-Pd.y)||1;
           whs.push({id:id,x:Pd.x,z:Pd.y,y:(yh+fy)/2,ux:(P1.x-Pd.x)/ul,uz:(P1.y-Pd.y)/ul,wo:xd-x0,lo:x0});
           if(Math.abs(xd-x0)<1.5)return [new V(P.x,y0,P.y),new V(P.x,fy,P.y)];
-          const C0=w2p(r,p.s,x0,0); return [new V(C0.x,y0,C0.y),new V(P.x,y0,P.y),new V(Pd.x,yh,Pd.y),new V(Pd.x,fy,Pd.y)];}
+          const C0=w2p(r,p.s,x0,0); return [...(p.t==='interrupteur'?[]:[new V(C0.x,y0,C0.y)]),new V(P.x,y0,P.y),new V(Pd.x,yh,Pd.y),new V(Pd.x,fy,Pd.y)];}
         const q=ptOf(id); if(!q)return null;
         const yc=q.t==='bd'?BDY:((q.t==='dcl'?H-5:H-9)-tc.i*(rad*2+1.2)), nw=pickFoot(cc,id)||nearestWall(q.x,q.y,1e9,true);
         let st=[new V(q.x,yc,q.y)];
@@ -3979,6 +4007,10 @@ function init3d(){
         for(let i=1;i<bends.length;i++){
           const a=bends[i-1],b=bends[i],n=Math.max(1,Math.ceil(a.distanceTo(b)/5));
           for(let j=1;j<=n;j++)dn.push(a.clone().lerp(b,j/n));
+        }
+        if(cp.upper){
+          direct=false;drOn=true;ea=[dn[0]];eb=[dn[dn.length-1]];
+          Fa=new V(ea[0].x,fy,ea[0].z);Fb=new V(eb[0].x,fy,eb[0].z);
         }
       }else{
       ea=end(cp.c.a,cp.c), eb=end(cp.c.b,cp.c); if(!ea||!eb)return;
@@ -4060,6 +4092,19 @@ function init3d(){
         for(let i=1;i<raw2.length;i++){const a=raw2[i-1], b=raw2[i], n=Math.max(1,Math.ceil(a.distanceTo(b)/6)); for(let j=1;j<=n;j++)dn.push(a.clone().lerp(b,j/n));}
       }else if(direct||drOn){const A0=ea[0], B0=eb[0], nn=Math.max(2,Math.ceil(A0.distanceTo(B0)/6)); dn=[]; for(let i=0;i<=nn;i++)dn.push(A0.clone().lerp(B0,i/nn));}
       }
+      // Rentrer le bout de la gaine dans la plaque sans décaler la descente.
+      const pair=ceilingPair(cp.c);
+      if(pair&&dn.length>1){
+        const p=pair.p,first=p.id===cp.c.a,tip=dn[first?0:dn.length-1];
+        const r=room(p.r),axis=w2p(r,p.s,p.x,0),n=w2p(r,p.s,p.x,p.o?-1:1);
+        const nx=n.x-axis.x,nz=n.y-axis.y;
+        const shift=TH/2+1-((tip.x-axis.x)*nx+(tip.z-axis.y)*nz);
+        const orig=tip.clone();
+        for(let i=0;i<dn.length-1;i++){
+          const v=dn[first?i:dn.length-1-i],t=v.distanceTo(orig)/16;if(t>=1)break;
+          const d=shift*(1-t*t*(3-2*t));v.x+=nx*d;v.z+=nz*d;
+        }
+      }
       const sel=ui.selC===cp.c.id, dimmed=(ui.selC&&!sel)||pickPh, col=sel?0x4DABF7:0x1C7ED6;
       const runs=[]; let cr=null;
       dn.forEach(function(v){
@@ -4080,15 +4125,15 @@ function init3d(){
       const ph=new THREE.Mesh(new THREE.TubeGeometry(all,dn.length,Math.max(rad*3.4,7),6,false),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));
       ph.userData.cid=cp.c.id; ph.userData.crv=all; condG.add(ph); condPick.push(ph);
       if(sel&&inter3&&drOn){
-        const mp=dn[Math.floor(dn.length/2)], hv=new THREE.Mesh(new THREE.SphereGeometry(6.5,28,20),new THREE.MeshBasicMaterial({color:0xE8590C,depthTest:false}));
+        const mp=cp.upper?(()=>{const pair=ceilingPair(cp.c),start=pair.p.id===cp.c.a?dn[0]:dn[dn.length-1],y=(start.y+H-5)/2;return dn.reduce((best,v)=>Math.abs(v.y-y)<Math.abs(best.y-y)?v:best,start);})():dn[Math.floor(dn.length/2)], hv=new THREE.Mesh(new THREE.SphereGeometry(6.5,28,20),new THREE.MeshBasicMaterial({color:0xE8590C,depthTest:false}));
         hv.renderOrder=30; hv.position.copy(mp); condG.add(hv);
         const hh=new THREE.Mesh(new THREE.SphereGeometry(15,8,6),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));
         hh.position.copy(hv.position); condG.add(hh); condHandles.push({cid:cp.c.id,vi:-1,hit:hh,ea0:ea[0].clone(),eb0:eb[0].clone(),Fa:Fa.clone(),Fb:Fb.clone()});
       }
       if(sel&&inter3&&!direct&&!drOn){
-        (condLong(cp.c)?[1,2]:[0]).forEach(function(vi){
+        (pair&&Math.hypot(Fa.x-Fb.x,Fa.z-Fb.z)<44?[0]:condLong(cp.c)?[1,2]:[0]).forEach(function(vi){
           const m=cp.pts[viaIdx(vi)], hv=new THREE.Mesh(new THREE.SphereGeometry(6.5,28,20),new THREE.MeshBasicMaterial({color:0xE8590C,depthTest:false}));
-          hv.renderOrder=30; hv.position.set(m[0],fy+4,m[1]); condG.add(hv);
+          hv.renderOrder=30; if(pair&&Math.hypot(Fa.x-Fb.x,Fa.z-Fb.z)<44)hv.position.copy(dn.reduce((best,v)=>v.y<best.y?v:best));else hv.position.set(m[0],fy+4,m[1]); condG.add(hv);
           const hh=new THREE.Mesh(new THREE.SphereGeometry(15,8,6),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));
           hh.position.copy(hv.position); condG.add(hh); condHandles.push({cid:cp.c.id,vi:vi,hit:hh,ea0:ea[0].clone(),eb0:eb[0].clone(),Fa:Fa.clone(),Fb:Fb.clone()});
         });
@@ -4291,11 +4336,11 @@ function init3d(){
     }
     if(mode==='place'){updPlace(e); drawNow(); return;}
     if(mode==='endmv'){const id=pickSym(e); setEndHov(id); drawNow(); return;}
-    if(mode==='wo'){aim(e,true); const c=data.conduits.find(function(x){return x.id===woC;}); if(c&&ray.ray.intersectPlane(woPl,woPt)){const h=woPt.x*woW.ux+woPt.z*woW.uz; if(!c.wo)c.wo={}; c.wo[woW.id]=Math.round(wo0+(h-woH0)); if(isVR(sym(woW.id))){if(!c.vrManual)c.vrManual={}; c.vrManual[woW.id]=true;} buildCond(); drawNow();} return;}
+    if(mode==='wo'){aim(e,true); const c=data.conduits.find(function(x){return x.id===woC;}); if(verticalRouteGesture(c,e.clientX-sx0,e.clientY-sy0)){mode='drsw';buildCond();drawNow();return;}if(c&&ceilingPair(c)&&(Math.abs(e.clientX-sx0)<6||Math.abs(e.clientY-sy0)>Math.abs(e.clientX-sx0)*1.2))return;if(c&&ray.ray.intersectPlane(woPl,woPt)){const h=woPt.x*woW.ux+woPt.z*woW.uz; if(!c.wo)c.wo={}; c.wo[woW.id]=Math.round(wo0+(h-woH0)); if(isVR(sym(woW.id))){if(!c.vrManual)c.vrManual={}; c.vrManual[woW.id]=true;} buildCond(); drawNow();} return;}
     if(mode==='drsw')return;
     const scrY=function(p1,p2,hi){const bb=cv.getBoundingClientRect(), v=new THREE.Vector3(), ys=[p1,p2].map(function(p){v.copy(p).project(camera); return bb.top+(-v.y*.5+.5)*bb.height;}); return hi?Math.min(ys[0],ys[1]):(ys[0]+ys[1])/2;};
-    if(mode==='drh'){const c=data.conduits.find(function(x){return x.id===viaId;}); if(c&&viaHd&&e.clientY-viaY0>=50&&e.clientY>=scrY(viaHd.Fa,viaHd.Fb)){c.dr=false; mode='drsw'; buildCond(); drawNow();} return;}
-    if(mode==='via'){const c0=data.conduits.find(function(x){return x.id===viaId;}); if(c0&&viaHd&&viaY0-e.clientY>=50&&e.clientY<=scrY(viaHd.ea0,viaHd.eb0,true)){c0.dr=true; mode='drsw'; buildCond(); drawNow(); return;}}
+    if(mode==='drh'){const c=data.conduits.find(function(x){return x.id===viaId;}); if(verticalRouteGesture(c,e.clientX-sx0,e.clientY-viaY0)){mode='drsw';buildCond();drawNow();return;}if(c&&viaHd&&e.clientY-viaY0>=50&&e.clientY>=scrY(viaHd.Fa,viaHd.Fb)){c.dr=false; mode='drsw'; buildCond(); drawNow();} return;}
+    if(mode==='via'){const c0=data.conduits.find(function(x){return x.id===viaId;}); if(verticalRouteGesture(c0,e.clientX-sx0,e.clientY-viaY0)){mode='drsw';buildCond();drawNow();return;}if(c0&&ceilingPair(c0)&&viaY0>e.clientY&&viaY0-e.clientY>Math.abs(e.clientX-sx0)*1.2)return;if(c0&&viaHd&&viaY0-e.clientY>=50&&e.clientY<=scrY(viaHd.ea0,viaHd.eb0,true)){c0.dr=true; mode='drsw'; buildCond(); drawNow(); return;}}
     if(mode==='via'){const q=floorHit(e), c=data.conduits.find(function(x){return x.id===viaId;}); if(q&&c){setVia(c,viaVi,q.x-viaOff[0],q.y-viaOff[1]); buildCond(); drawNow();} return;}
     if(mode==='cam'&&Math.hypot(e.clientX-sx0,e.clientY-sy0)>8)moved=true;
     if(mode==='move'){
@@ -5325,7 +5370,7 @@ function onPoint(id){
       if(id===(end==='a'?c.b:c.a)){ui.msg='Choisis un autre point que l\'autre bout de la gaine.'; render(); return;}
       const old=c[end], cn=conns(); Object.keys(cn).forEach(k=>{if(k.indexOf(old+'|'+c.id+'|')===0)delete cn[k];});
       (data.wagos||[]).forEach(g=>{g.keys=g.keys.filter(k=>k.indexOf('|'+c.id+'|')<0||k.indexOf(old+'|')!==0);});
-      c[end]=id; c.via=null; c.vs=null; c.wo=null; save(); ui.selC=c.id; ui.msg='Point '+end.toUpperCase()+' de la gaine modifié.';
+      c[end]=id; c.dr=false; c.via=null; c.vs=null; c.wo=null; save(); ui.selC=c.id; ui.msg='Point '+end.toUpperCase()+' de la gaine modifié.';
     }
     ui.redo=null; ui.stage='idle'; ui.a=null; render(); return;
   }
@@ -6112,7 +6157,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.82';let busy=false,reg;
+(()=>{const VERSION='1.1.83';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
