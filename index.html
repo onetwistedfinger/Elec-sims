@@ -781,7 +781,7 @@ function upperRoute(c,scale=1){
  const {p,q}=pair,r=room(p.r);if(!r)return null;
  const rad=(c.diam||20)*.085;
  const P=w2p(r,p.s,p.x,(p.o&&!pair.wall?-1:1)*(5+rad+1.5));
- const y=p.h+switchHalf(p,scale)[1]-.45,top=H-5;
+ const y=p.h+switchHalf(p,scale)[1],top=H-5;
  let path;
  if(pair.wall){
    const dest=room(q.r);if(!dest)return null;
@@ -3931,7 +3931,7 @@ function init3d(){
       const cm=function(c,ex){const mt=M(c,.5,ex); if(ghost){mt.transparent=true;mt.opacity=.8;} return mt;};
       const plate=new THREE.Mesh(new THREE.CylinderGeometry(7,7,2,48),cm(0xE4E7EA)); plate.rotation.x=Math.PI/2; plate.position.z=1; g.add(plate);
       const sock=new THREE.Mesh(new THREE.CylinderGeometry(2.6,2.6,neck+2,32),cm(0x8E959C)); sock.rotation.x=Math.PI/2; sock.position.z=2+(neck)/2; g.add(sock);
-      const gl=new THREE.Mesh(new THREE.SphereGeometry(rad,40,28),off?cm(0xD5D8DB):cm(0xFFF3C4,{emissive:0xFFC85A,emissiveIntensity:.9})); gl.position.z=2+neck+rad*.7; g.add(gl);
+      const gl=new THREE.Mesh(new THREE.SphereGeometry(rad,40,28),(off||!TST)?cm(0xD5D8DB):cm(0xFFF3C4,{emissive:0xFFC85A,emissiveIntensity:.9})); gl.position.z=2+neck+rad*.7; g.add(gl);
       const cap=new THREE.Mesh(new THREE.CylinderGeometry(2.2,2.2,3,24),cm(0xB9BFC5)); cap.rotation.x=Math.PI/2; cap.position.z=2+neck+.5; g.add(cap);
     };
     if(t==='prise'&&sk==='dbl'){add(15,8,2,0xFAFAFA); [-3.6,3.6].forEach(function(o){add(.9,1.4,1,0x2A2A2A,o-1.4,0,2); add(.9,1.4,1,0x2A2A2A,o+1.4,0,2);});}
@@ -3970,11 +3970,11 @@ function init3d(){
   };
   data.placed.forEach(function(p){
     const r=room(p.r); if(!r)return;
-    const g=symObj(p.t,false,TST&&!LIT[p.id],p.k,p); g.userData.id=p.id; hitSph(g,p.t==='tableau'?34:15); placeSym(g,r,p.s,p.x,p.h,p.o); g.scale.setScalar(p.t==='interrupteur'?switchScale(p,p.id,SK):SKT(p.t)*(p.t==='bd'?BDS:1)); if(p.t==='bd')g.scale.z*=.5; scene.add(g); symG[p.id]=g;
+    const g=symObj(p.t,false,!TST||!LIT[p.id],p.k,p); g.userData.id=p.id; hitSph(g,p.t==='tableau'?34:15); placeSym(g,r,p.s,p.x,p.h,p.o); g.scale.setScalar(p.t==='interrupteur'?switchScale(p,p.id,SK):SKT(p.t)*(p.t==='bd'?BDS:1)); if(p.t==='bd')g.scale.z*=.5; scene.add(g); symG[p.id]=g;
     const lb=symLabel(p.id), wsx=wirable(p.id)?wireStat(p.id):null; if(lb)tags.push({id:p.id,t:lb+(wsx&&wsx.ok?' ✓':''),y:0,ok:!!(wsx&&wsx.ok)});
   });
   data.points.forEach(function(q){
-    const g=symObj(q.t==='dcl'?'dcl':'bd',false,TST&&!LIT[q.id]); g.userData.id=q.id; hitSph(g,q.t==='bd'?16:18); g.rotation.x=Math.PI/2; g.position.set(q.x,q.t==='bd'?BDY:H-4,q.y);
+    const g=symObj(q.t==='dcl'?'dcl':'bd',false,!TST||!LIT[q.id]); g.userData.id=q.id; hitSph(g,q.t==='bd'?16:18); g.rotation.x=Math.PI/2; g.position.set(q.x,q.t==='bd'?BDY:H-4,q.y);
     if(q.t==='bd')g.scale.set(1,1,1);
     g.scale.setScalar(SKT(q.t)*(q.t==='bd'?BDS:1)); if(q.t==='bd')g.scale.z*=.5; scene.add(g); symG[q.id]=g;
     const lb=symLabel(q.id), wq=wirable(q.id)?wireStat(q.id):null, okq=!!(wq&&wq.ok); if(lb||okq)tags.push({id:q.id,t:(lb||'')+(okq?(lb?' ✓':'✓'):''),y:0,ok:okq});
@@ -4249,7 +4249,7 @@ function init3d(){
       }
       // Rentrer le bout de la gaine dans la plaque sans décaler la descente.
       const pair=switchLightPair(cp.c);
-      if(pair&&dn.length>1){
+      if(pair&&!cp.upper&&dn.length>1){
         const p=pair.p,first=p.id===cp.c.a,tip=dn[first?0:dn.length-1];
         const r=room(p.r),axis=w2p(r,p.s,p.x,0),n=w2p(r,p.s,p.x,p.o?-1:1);
         const nx=n.x-axis.x,nz=n.y-axis.y;
@@ -6387,7 +6387,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.99';let busy=false,reg;
+(()=>{const VERSION='1.1.100';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
