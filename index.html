@@ -727,6 +727,25 @@ function switchLightPair(c){
  const q=ptOf(p.id===c.a?c.b:c.a);
  return q&&(q.t==='dcl'||q.t==='bd')?{p,q}:null;
 }
+// L'applique reste sur sa face de pose. Le cheminement se fait dans la pièce.
+function lampElbow(q,rad,scale){
+ const r=room(q.r);
+ const at=d=>({...w2p(r,q.s,q.x,d),h:q.h});
+ return [at(5+rad+1.5),at(-(5+scale))];
+}
+function outsideLampDrop(p,c,rad,scale,fy){
+ const r=room(p.r),len=wallLen(r,p.s),depth=5+rad+1.5;
+ const opening=data.openings.filter(o=>o.r===p.r&&o.s===p.s&&(o.sill||0)<p.h);
+ const target=clamp(p.x+(c.wo?.[p.id]||0),5,len-5);
+ const margin=rad+10;
+ const choices=[target,...opening.flatMap(o=>[o.x-margin,o.x+o.w+margin])];
+ const clear=x=>x>=5&&x<=len-5&&opening.every(o=>x<=o.x-margin||x>=o.x+o.w+margin);
+ const xd=choices.filter(clear).sort((a,b)=>Math.abs(a-target)-Math.abs(b-target))[0]??target;
+ const [back,tip]=lampElbow(p,rad,scale);
+ const corner={...w2p(r,p.s,xd,depth),h:p.h};
+ const foot={...corner,h:fy};
+ return {xd,foot,points:[tip,back,...(Math.abs(xd-p.x)>.01?[corner]:[]),foot]};
+}
 function upperRoute(c,scale=1){
  const pair=c.dr&&switchLightPair(c);if(!pair)return null;
  const {p,q}=pair,r=room(p.r);if(!r)return null;
@@ -736,14 +755,22 @@ function upperRoute(c,scale=1){
  let path;
  if(pair.wall){
    const dest=room(q.r);if(!dest)return null;
-   const same=p.r===q.r&&p.s===q.s;
-   const lamp=w2p(dest,q.s,q.x,(q.o?-1:1)*(5+scale));
-   const high=same&&q.h>y+18?q.h:top;
+   const axis=w2p(dest,q.s,q.x,0),projected=p2w(r,p.s,axis.x,axis.y);
+   const same=p.s===q.s&&p.r===q.r;
+   const opposite=!q.o&&Math.abs(projected.d)<.01&&p.s!==q.s&&projected.x>=0&&projected.x<=wallLen(r,p.s)&&((p.s==='top'||p.s==='bottom')===(q.s==='top'||q.s==='bottom'));
+   const lamp=w2p(dest,q.s,q.x,5+scale);
+   const high=(same||opposite)&&q.h>y+18?q.h:top;
    const turn={...P,h:high};
    path=[{...P,h:y},turn];
-   if(!same||high!==q.h)path.push({...lamp,h:high});
-   else if(q.o)path.push({...w2p(dest,q.s,q.x,5+rad+1.5),h:high});
-   path.push({...lamp,h:q.h});
+   if(q.o){
+     const [back,tip]=lampElbow(q,rad,scale);
+     if(Math.abs(high-q.h)>.01)path.push({...back,h:high});
+     path.push(back,tip);
+   }else{
+     if(opposite)path.push({...w2p(r,p.s,projected.x,5+rad+1.5),h:high});
+     else if(!same||high!==q.h)path.push({...lamp,h:high});
+     path.push({...lamp,h:q.h});
+   }
  }else path=[{...P,h:y},{...P,h:top},{x:q.x,y:q.y,h:top}];
  const clean=path.filter((v,i)=>!i||routeDist(v,path[i-1])>.01);
  return c.a===p.id?clean:clean.reverse();
@@ -3976,9 +4003,17 @@ function init3d(){
         return {i:l.indexOf(cp.c),n:l.length};
       };
       const whs=[];
+      const exteriorLamps=[cp.c.a,cp.c.b].map(id=>sym(id)).filter(p=>p?.o&&p.t==='applique');
+      const lampBacks=exteriorLamps.map(p=>lampElbow(p,rad,SK)[0]);
       const end=function(id,cc){
         const tc=touching(id), p=sym(id); let off=(tc.i-(tc.n-1)/2)*(rad*2+1.4); const bq=ptOf(id), bs0=bq&&bq.t==='bd'&&bdSides[bq.id+'|'+cc.id]; if(bs0&&bs0.k==='N')off=bs0.off;
         if(p){const r=room(p.r); if(!r)return null;
+          if(p.o&&p.t==='applique'){
+            const {xd,foot,points}=outsideLampDrop(p,cc,rad,SK,fy);
+            const next=w2p(r,p.s,xd+1,TH/2+rad+1.5);
+            whs.push({id,x:foot.x,z:foot.y,y:(p.h+fy)/2,ux:next.x-foot.x,uz:next.y-foot.y,wo:xd-p.x,lo:p.x});
+            return points.map(v=>new V(v.x,v.h,v.y));
+          }
           const wb=p.t==='bd'&&wbd[p.id+'|'+cc.id], hb=7*BDS;
           if(wb&&wb.k==='T'){const Pt=w2p(r,p.s,p.x+(wb.i-(wb.n-1)/2)*(rad*2+1.4),TH/2+rad+1.5); return [new V(Pt.x,p.h+hb,Pt.y),new V(Pt.x,fy,Pt.y)];}
           if(wb&&wb.k==='B'){const Pb=w2p(r,p.s,p.x+(wb.i-(wb.n-1)/2)*(rad*2+1.4),TH/2+rad+1.5); return [new V(Pb.x,p.h-hb,Pb.y),new V(Pb.x,fy,Pb.y)];}
@@ -4028,7 +4063,8 @@ function init3d(){
           if(la<1e-3||lb<1e-3)continue;
           u1.normalize(); u2.normalize();
           if(Math.acos(Math.max(-1,Math.min(1,u1.dot(u2))))<0.17){out.push(B);continue;}
-          const r=Math.min(32,la/2.1,lb/2.1), p0=B.clone().addScaledVector(u1,-r), p1=B.clone().addScaledVector(u2,r), bz=new THREE.QuadraticBezierCurve3(p0,B,p1);
+          const atLamp=lampBacks.some(back=>Math.hypot(B.x-back.x,B.z-back.y,B.y-back.h)<.01);
+          const r=Math.min(atLamp?Math.max(3,rad*1.6):32,la/2.1,lb/2.1), p0=B.clone().addScaledVector(u1,-r), p1=B.clone().addScaledVector(u2,r), bz=new THREE.QuadraticBezierCurve3(p0,B,p1);
           for(let k=0;k<=8;k++)out.push(bz.getPoint(k/8));
         }
         out.push(arr[arr.length-1]); return out;
@@ -4052,9 +4088,18 @@ function init3d(){
       /* sol : une seule courbe de Bézier entre les deux pieds, qui passe exactement par la poignée rouge */
       const Mh=new V(cp.pts[20][0],fy,cp.pts[20][1]);
       const endsPair=switchLightPair(cp.c);
-      if(endsPair&&(endsPair.p.o||endsPair.q.o)&&!cp.c.via&&!cp.c.vs){
+      if(((endsPair&&(endsPair.p.o||endsPair.q.o))||exteriorLamps.length)&&!cp.c.via&&!cp.c.vs){
         Mh.set((Fa.x+Fb.x)/2,fy,(Fa.z+Fb.z)/2);
       }
+      const outside=exteriorLamps;
+      const guardFloor=v=>{
+        for(const p of outside){
+          const r=room(p.r),w=p2w(r,p.s,v.x,v.z);
+          if(data.rooms.some(other=>other!==r&&v.x>=other.x&&v.x<=other.x+other.w&&v.z>=other.y&&v.z<=other.y+other.h))continue;
+          if(w.x<0||w.x>wallLen(r,p.s)||w.d>=TH/2+rad+1.5)continue;
+          const safe=w2p(r,p.s,w.x,TH/2+rad+1.5);v.x=safe.x;v.z=safe.y;
+        }
+      };
       let bez;
       if(cp.c.vs&&cp.c.vs.length===2){
         const kk=cubicCtrl({x:Fa.x,y:Fa.z},{x:cp.pts[12][0],y:cp.pts[12][1]},{x:cp.pts[28][0],y:cp.pts[28][1]},{x:Fb.x,y:Fb.z});
@@ -4093,6 +4138,7 @@ function init3d(){
           }
         });
       })(floorS);
+      if(outside.length)dn.forEach(guardFloor);
       const topA=rnd(ea.slice(0,-1).concat([dpa.D])), topB=rnd(eb.slice(0,-1).concat([dpb.D])).reverse();
       let raw=[].concat(topA,dpa.cv.slice(1),floorS.slice(1),dpb.cv.slice().reverse().slice(1),topB.slice(1));
       if(!cp.c.via&&!cp.c.vs&&Math.hypot(Fa.x-Fb.x,Fa.z-Fb.z)<44){
@@ -4103,7 +4149,8 @@ function init3d(){
       dn=[raw[0].clone()];
       for(let i=1;i<raw.length;i++){const a=raw[i-1], b=raw[i], n=Math.max(1,Math.ceil(a.distanceTo(b)/6)); for(let j=1;j<=n;j++)dn.push(a.clone().lerp(b,j/n));}
       dn.forEach(function(v){if(v.y<fy)v.y=fy;});
-      const pa0=sym(cp.c.a), pb0=sym(cp.c.b); direct=!!(!switchLightPair(cp.c)&&pa0&&pb0&&pa0.r===pb0.r&&pa0.s===pb0.s&&Math.abs(pa0.x-pb0.x)<=60), drOn=!!cp.c.dr&&!direct;
+      const pa0=sym(cp.c.a), pb0=sym(cp.c.b); const extLamp=[pa0,pb0].find(p=>p?.o&&p.t==='applique');
+      direct=!!(!extLamp&&!switchLightPair(cp.c)&&pa0&&pb0&&pa0.r===pb0.r&&pa0.s===pb0.s&&Math.abs(pa0.x-pb0.x)<=60), drOn=!extLamp&&!!cp.c.dr&&!direct;
       if(direct&&pa0.t!=='bd'&&pb0.t!=='bd'){
         /* deux appareils sur le même mur : gaine en L, qui s'arrête au bord de l'appareil sans le recouvrir */
         const r0=room(pa0.r), dep=TH/2+rad+1.5, gp=rad*1.4+1.2;
@@ -4171,7 +4218,7 @@ function init3d(){
       if(sel&&inter3&&!direct&&!drOn){
         (pair&&!cp.c.via&&!cp.c.vs&&Math.hypot(Fa.x-Fb.x,Fa.z-Fb.z)<44?[0]:condLong(cp.c)?[1,2]:[0]).forEach(function(vi){
           const m=cp.pts[viaIdx(vi)], hv=new THREE.Mesh(new THREE.SphereGeometry(6.5,28,20),new THREE.MeshBasicMaterial({color:0xE8590C,depthTest:false}));
-          hv.renderOrder=30; if(pair){const score=v=>Math.hypot(v.x-m[0],v.z-m[1],v.y-fy);hv.position.copy(dn.reduce((best,v)=>score(v)<score(best)?v:best));}else hv.position.set(m[0],fy+4,m[1]); condG.add(hv);
+          hv.renderOrder=30; if(pair||exteriorLamps.length){const score=v=>Math.hypot(v.x-m[0],v.z-m[1],v.y-fy);hv.position.copy(dn.reduce((best,v)=>score(v)<score(best)?v:best));}else hv.position.set(m[0],fy+4,m[1]); condG.add(hv);
           const hh=new THREE.Mesh(new THREE.SphereGeometry(15,8,6),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));
           hh.position.copy(hv.position); condG.add(hh); condHandles.push({cid:cp.c.id,vi:vi,hit:hh,ea0:ea[0].clone(),eb0:eb[0].clone(),Fa:Fa.clone(),Fb:Fb.clone()});
         });
@@ -6204,7 +6251,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.88';let busy=false,reg;
+(()=>{const VERSION='1.1.89';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
