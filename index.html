@@ -3132,7 +3132,7 @@ function renderPlan(){
   if(M==='test'){
     const sws=data.placed.filter(function(p){return p.t==='interrupteur';}).map(function(p){return p.id;});
     const W={coupe:'Murs : coupe',full:'Murs : complets',low:'Murs : bas',trans:'Murs : transparents'}[wallView3()];
-    const testControls=sws.map(id=>{
+    const testControls=sws.filter(id=>id===ui.tsw).map(id=>{
       const p=sym(id), on=!!ui.on?.[id], label=esc(symLabel(id));
       const btn=(act,arg,aria,style='')=>'<button type="button" data-act="'+act+'" data-arg="'+arg+'" aria-label="'+aria+'" style="'+style+'"></button>';
       if(isVR(p))return '<div class="test-face"><img src="'+vrFace(vrKeys.get(p))+'" alt="">'+btn('testFaceVR',id+'|up',label+' monter','top:0;height:50%')+btn('testFaceVR',id+'|down',label+' descendre','top:50%;height:50%')+'</div>';
@@ -6401,7 +6401,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.104';let busy=false,reg;
+(()=>{const VERSION='1.1.105';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
