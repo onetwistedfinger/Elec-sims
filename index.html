@@ -1427,18 +1427,23 @@ function boxView(sid){
     o.side=side; o.u=-V.R+(ci+.5)*colw+(j-(ws.length-1)/2)*sp*BK*((side==='haut'||side==='droite')?-1:1); o.cu=-V.R+(ci+.5)*colw;
     const p1=bxT(side,o.u,TIPV), bb=bxT(side,o.u,V.TV); o.px=p1[0]; o.py=p1[1]; o.lx=p1[0]; o.ly=p1[1]; o.bx=bb[0]; o.by=bb[1];
   });
-  const lblSvg=(side,c,cu,th,tc)=>{const nm=String(c.name||'G'), nat=nm.length*13*.6, hz=side==='bas'||side==='haut', q=bxT(side,cu,V.TV+(hz?4+nat/2:11)); return '<text class="cap" transform="rotate(-90 '+q[0]+' '+(q[1]+4.5)+')" x="'+q[0]+'" y="'+(q[1]+4.5)+'" style="font-size:13px;fill:#fff">'+esc(nm)+'</text>';};
-  const capSvg=(side,c,cu,tw,th,many)=>{
-    const nm=String(c.name||'G'), horiz=side==='bas'||side==='haut', rot=true, fs=13, cw=fs*.6;
-    const avail=horiz?th-8:tw-6, c0=bxT(side,cu,V.TV+(rot?th/2:Math.min(29,th/2)));
-    let out='';
-    if(rot){const L=Math.min(nm.length*cw,avail); out+='<text class="cap" transform="rotate(-90 '+c0[0]+' '+c0[1]+')" x="'+c0[0]+'" y="'+(c0[1]+3)+'" style="font-size:'+fs+'px"'+(nm.length*cw>avail?' textLength="'+avail+'" lengthAdjust="spacingAndGlyphs"':'')+'>'+esc(nm)+'</text>'; return out;}
-    const cpl=Math.max(3,Math.floor(avail/cw)); let lines=[nm];
-    if(nm.length>cpl){const h=Math.ceil(nm.length/2); lines=[nm.slice(0,h),nm.slice(h)];}
-    lines.forEach((ln,k)=>{const y=c0[1]+3+(lines.length===1?1:(k?5.5:-6)); out+='<text class="cap" x="'+c0[0]+'" y="'+y+'" style="font-size:'+fs+'px"'+(ln.length*cw>avail?' textLength="'+avail+'" lengthAdjust="spacingAndGlyphs"':'')+'>'+esc(ln)+'</text>';});
-    if(lines.length===1&&!many&&horiz){const t2=bxT(side,cu,V.TV+52); out+='<text class="wt2" x="'+t2[0]+'" y="'+(t2[1]+3)+'" text-anchor="middle" style="font-size:9px;fill:#fff">Ø'+c.diam+'</text>';}
-    return out;
+  const lblSvg=(side,c,cu,th)=>{
+    const nm=String(c.name||'G'), vertical=side==='haut'||side==='bas';
+    const len=Math.min(V.C-V.TV,th-28), q=bxT(side,cu,V.TV+len/2), avail=len-4;
+    const fit=Array.from(nm).length*11.75>avail?' textLength="'+avail+'" lengthAdjust="spacingAndGlyphs"':'';
+    return '<text class="cap" transform="translate('+q.join(' ')+') rotate('+(vertical?-90:0)+')" dy=".35em" style="font-size:19.5px;fill:#fff"'+fit+'>'+esc(nm)+'</text>';
   };
+
+
+
+
+
+
+
+
+
+
+
   const vx0=sides.gauche.length?0:bx-14, vx1=sides.droite.length?V.S:bx+bw+14, vy0=sides.haut.length?0:by-14, vy1=sides.bas.length?V.S:by+bh+14;
   let s='<svg class="wsvg" id="wireSvg" viewBox="'+vx0+' '+vy0+' '+(vx1-vx0)+' '+(vy1-vy0)+'" role="img" aria-label="Boîte de dérivation" style="touch-action:'+(( (ui.bxz||1)>1)?'pan-x pan-y':'none')+';width:'+Math.round(100*(ui.bxz||1))+'%;max-width:none">';
   s+='<use href="#bxImg" x="'+(bx-6)+'" y="'+(by-6)+'" width="'+(bw+12)+'" height="'+(bh+12)+'"/>';
@@ -1500,7 +1505,7 @@ function boxView(sid){
     lst.forEach((c,ci)=>{if(!showTube(c))return; const cu=-V.R+(ci+.5)*colw, tw=tubeW(c,colw), x0=cu-tw/2;
       s+='<g opacity="'+opacity(c)+'">'+tubeParts(x0,V.TV,tw,20,c.color).front+'</g>';});
     s+='</g><g pointer-events="none">';
-    lst.forEach((c,ci)=>{if(!showTube(c))return; const cu=-V.R+(ci+.5)*colw, th=bxTh(lst,c,colw); s+='<g opacity="'+opacity(c)+'">'+lblSvg(side,c,cu,th,CCOL[c.color%CCOL.length])+'</g>';});
+    lst.forEach((c,ci)=>{if(!showTube(c))return; const cu=-V.R+(ci+.5)*colw, th=bxTh(lst,c,colw); s+='<g opacity="'+opacity(c)+'">'+lblSvg(side,c,cu,th)+'</g>';});
     s+='</g>';
   });
   s+='</svg>';
@@ -1579,7 +1584,7 @@ function mFrame(w,sel){return '<rect x="0" y="0" width="'+w+'" height="160" rx="
 function modBody(o){
   const on=!!o.on, tele=o.kind==='tele', W=160*547/1388;
   const T=function(x,y,fs,wt,t,tl){return '<text x="'+x+'" y="'+y+'" text-anchor="middle"'+(tl?' textLength="'+tl+'" lengthAdjust="spacingAndGlyphs"':'')+' style="font:'+wt+' '+fs+'px var(--font-body);fill:#1b1f23" pointer-events="none">'+t+'</text>';};
-  if(!tele)return '<use href="#mc'+(on?'On':'Off')+'" width="62" height="160"/>'+T(39,50,5,700,'Disjoncteur',26)+T(39,63,10,800,'C'+o.a)+T(39,70,5,600,'230 V~',17);
+  if(!tele)return '<use href="#mc'+(on?'On':'Off')+'" width="62" height="160"/>'+T(39,50,5,700,'Disjoncteur',26)+T(39,63,10,800,breakerCurve(o.curve)+o.a)+T(39,70,5,600,'230 V~',17);
   let g='<use href="#brk'+(on?'On':'Off')+'" x="0" y="0" width="'+W+'" height="160"/>';
   g+=T(39,51,5,700,'Télérupteur',29)+T(39,62,8,800,'16 A')+T(39,69,4.8,600,'230 V~',17);
   g+=T(23.3,32,5.2,800,'A2')+T(44.3,32,5.2,800,'A1')+T(23.3,156.4,5.6,800,'2')+T(44.3,156.4,5.6,800,'1');
@@ -1599,9 +1604,13 @@ function brkIcon(t,x,y){
   else {g=[[-3.5,-3.5],[3.5,-3.5],[-3.5,3.5],[3.5,3.5]].map(c=>'<circle cx="'+c[0]+'" cy="'+c[1]+'" r="2.6" '+k+'/>').join('');}
   return '<g transform="translate('+x+' '+y+')" pointer-events="none">'+g+'</g>';
 }
-function brkTile(a){
+function breakerCurve(v){return v==='B'||v==='D'?v:'C';}
+function panelPick(key,label,values,current){
+  return '<label style="min-width:0;flex:1;font-size:13px">'+label+'<select style="display:block;width:100%;min-width:0;font-size:16px" data-panel-pick="'+key+'">'+values.map(v=>'<option value="'+v+'"'+(String(v)===String(current)?' selected':'')+'>'+v+(typeof v==='number'?' A':'')+'</option>').join('')+'</select></label>';
+}
+function brkTile(a,curve){
   const b=BRK[a];
-  return '<button type="button" class="brkT" data-act="pAdd" data-arg="'+a+'" aria-label="Poser un disjoncteur '+a+' A, '+b.n+'" title="'+a+' A · '+b.n+'"><svg width="30" height="74" viewBox="0 0 62 160" aria-hidden="true">'+modBody({kind:'brk',on:true,a:a})+'</svg></button>';
+  return '<button type="button" class="brkT" data-act="pAdd" data-arg="'+a+'" aria-label="Poser un disjoncteur '+a+' A, courbe '+curve+'" title="'+a+' A · Courbe '+curve+'"><svg width="30" height="74" viewBox="0 0 62 160" aria-hidden="true">'+modBody({kind:'brk',on:true,a:a,curve:curve})+'</svg></button>';
 }
 function diffInset(x,ry,w){
   return '<path d="M'+(x-w/2)+' '+(ry+diffLip-.45)+'h'+w+'" stroke="#151515" stroke-opacity=".46" stroke-width=".9" pointer-events="none"/>';
@@ -1652,7 +1661,7 @@ function panelView(sid){
       s+='<rect data-act="pSel" data-arg="'+i+'" x="'+x+'" y="'+ry+'" width="'+sw+'" height="'+mh+'" style="fill:transparent;cursor:pointer"/>';
       return;
     }
-    s+='<g transform="translate('+(x-PNL.overlap)+' '+ry+')" pointer-events="none">'+modBody(m.t==='tele'?{kind:'tele',on:!!(ui.tele&&ui.tele[m.id])}:{kind:'brk',on:m.on,a:m.a})+'</g>';
+    s+='<g transform="translate('+(x-PNL.overlap)+' '+ry+')" pointer-events="none">'+modBody(m.t==='tele'?{kind:'tele',on:!!(ui.tele&&ui.tele[m.id])}:{kind:'brk',on:m.on,a:m.a,curve:m.curve})+'</g>';
     s+='<rect data-act="pSel" data-arg="'+i+'" x="'+x+'" y="'+ry+'" width="'+sw+'" height="'+mh+'" rx="3" style="fill:transparent;cursor:pointer"/>';
     s+='<rect data-act="pTog" data-arg="'+i+'" x="'+(x+4)+'" y="'+(ry+75)+'" width="37" height="48" style="fill:transparent;cursor:pointer"/>';
   });
@@ -1711,11 +1720,13 @@ function panelView(sid){
   h+='<div class="row" style="margin-top:0"><button type="button" class="primary" data-act="wireBack">← Retour à la maquette</button><button type="button" class="ghost" data-act="wireClear">Tout débrancher</button></div>';
   h+='<div class="row" style="margin-top:0">'+P.rows.map((_,i)=>'<button type="button" class="ghost'+(i===ri?' on2':'')+'" data-act="pRow" data-arg="'+i+'">Rangée '+(i+1)+'</button>').join('')+(P.rows.length<6?'<button type="button" class="ghost" data-act="pAddRow">+ Rangée</button>':'')+(P.rows.length>1?'<button type="button" class="ghost" data-act="pDelRow">− Rangée</button>':'')+'</div>';
   h+='<span class="sec">Peigne (glisse-le sur le haut d\'une place)</span><div class="row" style="margin-top:0;gap:4px"><button type="button" class="brkT" data-act="pCombAll" aria-label="Peigne" title="Peigne"><svg width="40" height="62" viewBox="0 0 46 72" aria-hidden="true"><use href="#combImg" x="1" y="24" width="44" height="14"/>'+''+'<text x="23" y="65" text-anchor="middle" style="font:700 8px var(--font-body);fill:var(--ink)">peigne</text></svg></button></div>';
-  h+='<span class="sec">Différentiels à poser</span><div class="row" style="margin-top:0;gap:4px">'+['40/AC','63/AC','40/A','63/A'].map(q=>{const v=q.split('/'); return '<button type="button" class="brkT" data-act="pDp" data-arg="'+q+'" aria-label="Différentiel '+v[0]+' A type '+v[1]+'"><svg width="52" height="84" viewBox="0 0 93.1111 160" aria-hidden="true">'+diffBody({on:true,amp:v[0],type:v[1]})+'</svg></button>';}).join('')+'</div>';
-  h+='<span class="sec">Disjoncteurs à poser'+(ui.pslot!=null&&!r.slots[ui.pslot]?' (place '+(ui.pslot+1)+')':'')+'</span><div class="row" style="margin-top:0;gap:4px">'+Object.keys(BRK).map(brkTile).join('')+'<button type="button" class="brkT" data-act="pAdd" data-arg="tele" aria-label="Poser un télérupteur" title="Télérupteur"><svg width="30" height="74" viewBox="0 0 63.289 160" aria-hidden="true">'+modBody({kind:'tele',on:true})+'</svg></button></div>';
+  h+='<p class="hint" style="margin:0">Choisis les réglages, puis touche ou glisse l’appareil pour le poser.</p>';
+  const picks=ui.wire.panelPicks||{}, type=picks.type||r.type||'AC', amp=picks.amp||r.amp||63, curve=breakerCurve(picks.curve), rating=picks.rating||16;
+  h+='<span class="sec">Interrupteur différentiel · 30 mA</span><div class="row" style="margin:0;align-items:center">'+panelPick('type','Type',['AC','A'],type)+panelPick('amp','Calibre',[40,63],amp)+'<button type="button" class="brkT" data-act="pDp" data-arg="'+amp+'/'+type+'" aria-label="Différentiel '+amp+' A type '+type+'"><svg width="52" height="84" viewBox="0 0 93.1111 160" aria-hidden="true">'+diffBody({on:true,amp:amp,type:type})+'</svg></button></div>';
+  h+='<span class="sec">Disjoncteur à poser</span><div class="row" style="margin:0;align-items:center">'+panelPick('curve','Courbe',['B','C','D'],curve)+panelPick('rating','Calibre',Object.keys(BRK).map(Number),rating)+brkTile(rating,curve)+'<button type="button" class="brkT" data-act="pAdd" data-arg="tele" aria-label="Poser un télérupteur" title="Télérupteur"><svg width="30" height="74" viewBox="0 0 63.289 160" aria-hidden="true">'+modBody({kind:'tele',on:true})+'</svg></button></div>';
   h+='<div class="row"><button type="button" class="primary" data-act="pLinkJoin"'+(((ui.wire.linkPicks||[]).length===2||(ui.wire.w&&cn[ui.wire.w]))?'':' disabled')+'>'+((ui.wire.linkPicks||[]).length!==2&&ui.wire.w&&cn[ui.wire.w]?'Débrancher le fil':(((ui.wire.linkPicks||[]).length===2&&(P.links||[]).some(l=>{const q=ui.wire.linkPicks;return (l.a===q[0]&&l.b===q[1])||(l.a===q[1]&&l.b===q[0]);}))?'Déconnecter les bornes':'Connecter les bornes'))+'</button></div>';
   h+='<div id="pzwrap"><div id="pzoom" style="overflow-x:auto">'+s+'</div></div>';
-    const labelEnt=id=>{const m=P.rows.flatMap(r=>r.slots).find(m=>m&&'B'+m.id===id.slice(0,-1));return (m?(m.t==='tele'?'TL':'C'+m.a)+' #'+m.id:'')+' '+({A:'A1',B:'A2',P:'1',Q:'2'}[id.slice(-1)]||id.slice(-1));};
+    const labelEnt=id=>{const m=P.rows.flatMap(r=>r.slots).find(m=>m&&'B'+m.id===id.slice(0,-1));return (m?(m.t==='tele'?'TL':breakerCurve(m.curve)+m.a)+' #'+m.id:'')+' '+({A:'A1',B:'A2',P:'1',Q:'2'}[id.slice(-1)]||id.slice(-1));};
   h+=(P.links||[]).map((l,i)=>'<div class="row"><span style="flex:1">'+esc(labelEnt(l.a)+' → '+labelEnt(l.b))+'</span><button type="button" class="ghost" data-act="pLinkDel" data-arg="'+i+'">Supprimer</button></div>').join('');
   h+='<div class="row" style="margin-top:0"><button type="button" class="ghost" data-act="pDpDel"'+(r.dp?'':' disabled')+'>Retirer le différentiel</button><button type="button" class="ghost" data-act="pDel"'+(ui.pslot!=null&&r.slots[ui.pslot]?'':' disabled')+'>Retirer le disjoncteur</button></div>';
   h+='<div class="row" style="margin-top:0"><button type="button" class="ghost" data-act="pCombAll">Peigne jusqu\'au dernier disjoncteur</button><button type="button" class="ghost" data-act="pCombOff">Retirer les peignes</button></div>';
@@ -5320,7 +5331,7 @@ function act(name,arg){
     case 'pAdd':{const r=pnl(ui.wire.sym).rows[ui.prow|0]; const TL=arg==='tele'; let i=-1; for(let j=0;j<r.slots.length;j++){if(r.slots[j])continue; i=j; break;}
       if(i<0){ui.wmsg='Rangée pleine : ajoute une rangée.';}
       else if(arg==='tele'){r.slots[i]={id:String(data.nextId++),a:0,t:'tele',on:true}; ui.pslot=null; ui.wmsg='Télérupteur posé en place '+(i+1)+' : bornes 1 et 2 = contact, A1 et A2 = bobine.'; save();}
-      else{r.slots[i]={id:String(data.nextId++),a:+arg,on:false}; ui.pslot=null; ui.wmsg=arg+' A posé en place '+(i+1)+' (coupé). Pense au peigne.'; save();}
+      else{r.slots[i]={id:String(data.nextId++),a:+arg,curve:breakerCurve(ui.wire.panelPicks?.curve),on:false}; ui.pslot=null; ui.wmsg=arg+' A posé en place '+(i+1)+' (coupé). Pense au peigne.'; save();}
       render(); break;}
     case 'pDel':{const sid=ui.wire.sym, r=pnl(sid).rows[ui.prow|0], m=ui.pslot!=null&&r.slots[ui.pslot]; if(m){pnlClear(sid,m); r.slots[ui.pslot]=null; ui.pslot=null; ui.wmsg='Disjoncteur retiré.'; save();} render(); break;}
     case 'pComb':{const r=pnl(ui.wire.sym).rows[ui.prow|0], i=+arg; r.comb[i]=!r.comb[i]; save(); render(); break;}
@@ -5789,6 +5800,7 @@ view.addEventListener('input',function(e){
 });
 view.addEventListener('change',function(e){
   const t=e.target, d=t.dataset;
+  if(d.panelPick&&ui.wire){const picks=ui.wire.panelPicks||(ui.wire.panelPicks={}); picks[d.panelPick]=t.value; render(); return;}
   if(t.id==='cname'){const c=cond(ui.selC); if(c){if(cNameTaken(t.value,c.id)){const w=$('#cwarn'); t.value=c.name||''; if(w)w.textContent='Ce nom existe déjà : l\'ancien nom est conservé.'; return;} c.name=t.value; save(); if(ui.v3)render(); else redrawPlan();} return;}
   if(d.sel){act(d.sel,t.value);return;}
   if(d.wk!==undefined){tg().fils[+d.wi][d.wk]=t.value;spFit(tg());spChanged();save();render();}
@@ -5996,7 +6008,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.74';let busy=false,reg;
+(()=>{const VERSION='1.1.75';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
