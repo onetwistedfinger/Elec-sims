@@ -3989,9 +3989,18 @@ function init3d(){
     const ok=wireStat(p.id).ok;
     tags.push({id:p.id,t:symLabel(p.id)+(ok?' ✓':''),y:0,ok});
   }
+  // Full-height shadow-only walls preserve light occlusion in cutaway views.
+  if(Object.keys(LIT).length){
+    const blockerMat=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false});
+    walls.forEach(function(w){w.g.traverse(function(o){if(!o.userData.wp||!o.isMesh)return; const b=new THREE.Mesh(o.geometry.clone(),blockerMat); b.position.copy(o.position); b.quaternion.copy(o.quaternion); b.scale.copy(o.scale); b.castShadow=true; scene.add(b);});});
+  }
   Object.keys(LIT).forEach(function(id){
     const g=symG[id]; if(!g)return; const pl=new THREE.PointLight(0xFFE0A6,1.15,520,1);
     const p=sym(id); if(p){const n=inwardN(p.s), kk=p.o?-1:1; pl.position.set(g.position.x+n.x*22*kk,g.position.y,g.position.z+n.y*22*kk);} else pl.position.set(g.position.x,H-28,g.position.z);
+    pl.castShadow=true;
+    pl.shadow.mapSize.set(HQ?512:256,HQ?512:256);
+    pl.shadow.camera.near=2; pl.shadow.camera.far=520;
+    pl.shadow.bias=-0.00015; pl.shadow.normalBias=.35;
     scene.add(pl);
   });
   /* plans invisibles pour viser (face intérieure des murs, plafond) */
@@ -6378,7 +6387,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.97';let busy=false,reg;
+(()=>{const VERSION='1.1.98';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
