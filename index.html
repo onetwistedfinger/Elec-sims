@@ -1419,19 +1419,32 @@ function boxView(sid){
   Object.keys(sides).forEach(k=>{const l=sides[k], n=l.length; l.forEach((c,i)=>{c._k=(c.bxo&&c.bxo[sid]!=null)?c.bxo[sid]:((i+.5)/n*2*V.R-V.R);}); l.sort((a,b)=>a._k-b._k);});
   const BK=.65, tubeW=(c,colw)=>{const n=G.ws.filter(z=>z.c===c).length;return Math.min(BK*(n>=4?Math.min(150,74+(n-3)*26):74),Math.max(1,colw-6));};
   const wireSpacing=(c,colw,n)=>n>=4?Math.min(24*BK,(tubeW(c,colw)-9*BK)/Math.max(1,n)):Math.min(24,(Math.min(colw-3,74)-14)/Math.max(1,n))*BK;
-  const bxTh=(lst,c,colw)=>{const tw=tubeW(c,colw), th=28+((lst.length>3?48:V.TH)-28); return tubeParts(0,0,tw,th-28,c.color).len+28;};
+  const tubeLayout=new Map(), extra={};
+  const measure=document.createElement('canvas').getContext('2d');
+  measure.font='700 19.5px '+(getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim()||'monospace');
+  for(const [side,list] of Object.entries(sides)){
+    extra[side]=0;
+    for(const c of list){
+      const name=String(c.name||'G'), tw=tubeW(c,bw/list.length);
+      const base=tubeParts(0,0,tw,20,c.color).len;
+      const len=Math.max(base,Math.ceil(Math.max(measure.measureText(name).width,Array.from(name).length*11.75))+12);
+      const start=V.TV-Math.min(18,len-base);
+      tubeLayout.set(c,{start,len});
+      extra[side]=Math.max(extra[side],Math.ceil(start+len+4-V.C));
+    }
+  }
   const wsc=(c,colw)=>{const n=G.ws.filter(z=>z.c===c).length, sp=wireSpacing(c,colw,n); return Math.min(tubeW(c,colw)/355,(sp-1)/71);};
   const WRK=(a,b)=>({bleu:0,rouge:1,noir:1.2,marron:1.3,vertjaune:2}[a.w.c]??1.5)-({bleu:0,rouge:1,noir:1.2,marron:1.3,vertjaune:2}[b.w.c]??1.5), TIPV=V.R-8, WK=k=>(WCOL.indexOf(k)>=0?k:'gris');
   G.ws.forEach(o=>{
     const side=bxSide(sid,o.c), lst=sides[side], ci=lst.indexOf(o.c), colw=bw/lst.length, ws=G.ws.filter(z=>z.c===o.c).sort(WRK), j=ws.indexOf(o), sp=wireSpacing(o.c,colw,ws.length)/BK;
     o.side=side; o.u=-V.R+(ci+.5)*colw+(j-(ws.length-1)/2)*sp*BK*((side==='haut'||side==='droite')?-1:1); o.cu=-V.R+(ci+.5)*colw;
-    const p1=bxT(side,o.u,TIPV), bb=bxT(side,o.u,V.TV); o.px=p1[0]; o.py=p1[1]; o.lx=p1[0]; o.ly=p1[1]; o.bx=bb[0]; o.by=bb[1];
+    const p1=bxT(side,o.u,TIPV), bb=bxT(side,o.u,tubeLayout.get(o.c).start); o.px=p1[0]; o.py=p1[1]; o.lx=p1[0]; o.ly=p1[1]; o.bx=bb[0]; o.by=bb[1];
   });
-  const lblSvg=(side,c,cu,th)=>{
+  const lblSvg=(side,c,cu)=>{
     const nm=String(c.name||'G'), vertical=side==='haut'||side==='bas';
-    const len=Math.min(V.C-V.TV,th-28), q=bxT(side,cu,V.TV+len/2), avail=len-4;
-    const fit=Array.from(nm).length*11.75>avail?' textLength="'+avail+'" lengthAdjust="spacingAndGlyphs"':'';
-    return '<text class="cap" transform="translate('+q.join(' ')+') rotate('+(vertical?-90:0)+')" dy=".35em" style="font-size:19.5px;fill:#fff"'+fit+'>'+esc(nm)+'</text>';
+    const {start,len}=tubeLayout.get(c), q=bxT(side,cu,start+len/2);
+
+    return '<text class="cap" transform="translate('+q.join(' ')+') rotate('+(vertical?-90:0)+')" dy=".35em" style="font-size:19.5px;fill:#fff">'+esc(nm)+'</text>';
   };
 
 
@@ -1444,7 +1457,7 @@ function boxView(sid){
 
 
 
-  const vx0=sides.gauche.length?0:bx-14, vx1=sides.droite.length?V.S:bx+bw+14, vy0=sides.haut.length?0:by-14, vy1=sides.bas.length?V.S:by+bh+14;
+  const vx0=sides.gauche.length?-extra.gauche:bx-14, vx1=sides.droite.length?V.S+extra.droite:bx+bw+14, vy0=sides.haut.length?-extra.haut:by-14, vy1=sides.bas.length?V.S+extra.bas:by+bh+14;
   let s='<svg class="wsvg" id="wireSvg" viewBox="'+vx0+' '+vy0+' '+(vx1-vx0)+' '+(vy1-vy0)+'" role="img" aria-label="Boîte de dérivation" style="touch-action:'+(( (ui.bxz||1)>1)?'pan-x pan-y':'none')+';width:'+Math.round(100*(ui.bxz||1))+'%;max-width:none">';
   s+='<use href="#bxImg" x="'+(bx-6)+'" y="'+(by-6)+'" width="'+(bw+12)+'" height="'+(bh+12)+'"/>';
   const pos={}, placedW=[], lim={x0:bx+16,x1:bx+bw-16,y0:by+22,y1:by+bh-WH-26};
@@ -1483,11 +1496,11 @@ function boxView(sid){
     const lst=sides[side]; if(!lst.length)return; const colw=bw/lst.length;
     s+='<g transform="translate('+V.C+' '+V.C+') rotate('+BXA[side]+')">';
     lst.forEach((c,ci)=>{
-      if(!showTube(c))return; const ws=G.ws.filter(z=>z.c===c), cu=-V.R+(ci+.5)*colw, tw=tubeW(c,colw), x0=cu-tw/2, tc=CCOL[c.color%CCOL.length], th=bxTh(lst,c,colw);
-      s+='<g opacity="'+opacity(c)+'">'+tubeParts(x0,V.TV,tw,th-28,c.color).back;
-      ws.forEach(o=>{if(!showWire(o))return; const sw=wsc(c,colw), k=WK(o.w.c), x=o.u-35.5*sw, top=170*sw, bl=Math.max(0,V.TV+12-TIPV-top);
+      if(!showTube(c))return; const ws=G.ws.filter(z=>z.c===c), cu=-V.R+(ci+.5)*colw, tw=tubeW(c,colw), x0=cu-tw/2, {start,len}=tubeLayout.get(c);
+      s+='<g opacity="'+opacity(c)+'">';
+      ws.forEach(o=>{if(!showWire(o))return; const sw=wsc(c,colw), k=WK(o.w.c), x=o.u-35.5*sw, top=170*sw, bl=Math.max(0,start+12-TIPV-top);
         s+='<use href="#wt_'+k+'" x="'+x+'" y="'+TIPV+'" width="'+(71*sw)+'" height="'+top+'"/><use href="#wb_'+k+'" x="'+x+'" y="'+(TIPV+top-.5)+'" width="'+(71*sw)+'" height="'+(bl+.5)+'"/>';});
-      s+='</g><rect data-act="bxTubeIso" data-arg="'+c.id+'" data-bxc="'+c.id+'" x="'+(x0-4)+'" y="'+(V.TV-4)+'" width="'+(tw+8)+'" height="'+(th+8)+'" style="fill:transparent;cursor:grab"/>';
+      s+='</g><rect data-act="bxTubeIso" data-arg="'+c.id+'" data-bxc="'+c.id+'" x="'+(x0-4)+'" y="'+(start-4)+'" width="'+(tw+8)+'" height="'+(len+8)+'" style="fill:transparent;cursor:grab"/>';
     });
     s+='</g>';
 
@@ -1503,9 +1516,9 @@ function boxView(sid){
     const lst=sides[side]; if(!lst.length)return; const colw=bw/lst.length;
     s+='<g pointer-events="none" transform="translate('+V.C+' '+V.C+') rotate('+BXA[side]+')">';
     lst.forEach((c,ci)=>{if(!showTube(c))return; const cu=-V.R+(ci+.5)*colw, tw=tubeW(c,colw), x0=cu-tw/2;
-      s+='<g opacity="'+opacity(c)+'">'+tubeParts(x0,V.TV,tw,20,c.color).front+'</g>';});
+      s+='<g opacity="'+opacity(c)+'">'+tubeParts(x0,tubeLayout.get(c).start,tw,tubeLayout.get(c).len,c.color).front+'</g>';});
     s+='</g><g pointer-events="none">';
-    lst.forEach((c,ci)=>{if(!showTube(c))return; const cu=-V.R+(ci+.5)*colw, th=bxTh(lst,c,colw); s+='<g opacity="'+opacity(c)+'">'+lblSvg(side,c,cu,th)+'</g>';});
+    lst.forEach((c,ci)=>{if(!showTube(c))return; const cu=-V.R+(ci+.5)*colw; s+='<g opacity="'+opacity(c)+'">'+lblSvg(side,c,cu)+'</g>';});
     s+='</g>';
   });
   s+='</svg>';
@@ -6008,7 +6021,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.75';let busy=false,reg;
+(()=>{const VERSION='1.1.76';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
