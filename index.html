@@ -3022,6 +3022,7 @@ function condPanel(){
     const i=data.conduits.indexOf(sc); if(!sc.spec)sc.spec=JSON.parse(JSON.stringify(data.spec)); ui.eid=sc.id; const sp=sc.spec;
     for(const id of [sc.a,sc.b])if(sym(id)?.t==='applique'){
       bl+='<div class="row" style="margin:4px 0 8px"><button type="button" class="primary" data-act="bringInside" data-arg="'+esc(id)+'">Rentrer la gaine · '+esc(symLabel(id))+'</button></div>';
+      if(ui.v3&&(sym(id).o||feedFace({insideLamp:id},sym(id)).r!==sym(id).r))bl+='<p class="hint">Glisse le tube bleu vers la pièce voulue pour changer de côté du mur.</p>';
       if(sc.insideLamp===id)bl+='<p class="hint">Passage côté '+esc(room(feedFace(sc,sym(id)).r)?.n||'pièce')+' · sortie derrière l’applique</p>';
     }
     if(switchLightPair(sc))bl+='<div class="row" style="margin:4px 0 8px"><button type="button" data-act="routeEntry" data-arg="upper" class="'+(sc.dr?'primary':'ghost')+'">↑ Par le haut</button><button type="button" data-act="routeEntry" data-arg="floor" class="'+(!sc.dr?'primary':'ghost')+'">↓ Par le sol</button><button type="button" class="ghost" data-act="routeEntry" data-arg="reset">Recentrer</button></div>';
@@ -4362,7 +4363,69 @@ function init3d(){
     const g=id&&symG[id]; if(!g)return;
     const rg=new THREE.Mesh(new THREE.RingGeometry(11,15,28),new THREE.MeshBasicMaterial({color:0x2F9E44,side:THREE.DoubleSide,depthTest:false,transparent:true,opacity:.95})); rg.renderOrder=16; rg.position.z=.6; g.add(rg); endHov={id:id,g:g,rg:rg};
   };
-  let ghost=null, gi=null, mode='cam', moveId=null, moved=false, tapC=null, tapS=null, viaId=null, viaVi=0, viaOff=[0,0], viaHd=null, viaY0=0, woC=null, woW=null, wo0=0, woH0=0, woPl=new THREE.Plane(), woPt=new THREE.Vector3(), sx0=0, sy0=0;
+  let ghost=null, gi=null, mode='cam', moveId=null, moved=false, tapC=null, tapS=null, viaId=null, viaVi=0, viaOff=[0,0], viaHd=null, viaY0=0, woC=null, woW=null, wo0=0, woH0=0, woPl=new THREE.Plane(), woPt=new THREE.Vector3(), sx0=0, sy0=0; 
+  let tubeDrag=null;
+  function startTubeDrag(e){
+    const b=cv.getBoundingClientRect(),screen=v=>{
+      const t=v.clone().project(camera);
+      return {x:b.left+(1+t.x)*b.width/2,y:b.top+(1-t.y)*b.height/2};
+    };
+    let best=14,hit=null;
+    for(const mesh of condPick){
+      const c=cond(mesh.userData.cid);
+      if(!c)continue;
+      for(const id of [c.a,c.b]){
+        const lamp=sym(id);
+        if(lamp?.t!=='applique')continue;
+        const dest=feedFace({insideLamp:id},lamp);
+        if(!lamp.o&&dest.r===lamp.r)continue;
+        const r=room(dest.r),axis=w2p(r,dest.s,dest.x,0),inside=w2p(r,dest.s,dest.x,1);
+        const pts=mesh.userData.crv.points;
+        for(let i=1;i<pts.length;i++){
+          const v=pts[i-1].clone().lerp(pts[i],.5);
+          if(v.y<15||Math.abs(p2w(r,dest.s,v.x,v.z).d)>22)continue;
+          const at=screen(v),dist=Math.hypot(at.x-e.clientX,at.y-e.clientY)+(c.id===ui.selC?0:2);
+          if(dist>=best)continue;
+          const to=screen(v.clone().add(new THREE.Vector3(inside.x-axis.x,0,inside.y-axis.y).multiplyScalar(30)));
+          const dx=to.x-at.x,dy=to.y-at.y,len=Math.hypot(dx,dy);
+          best=dist;
+          hit={c,id,lamp,dest,ux:len>3?dx/len:0,uy:len>3?dy/len:-1,initial:c.insideLamp===id,changed:false};
+        }
+      }
+    }
+    if(!hit)return;
+    hit.before={};
+    for(const k of ['insideLamp','wo','via','vs','dr'])if(Object.hasOwn(hit.c,k))hit.before[k]=hit.c[k];
+    tubeDrag=hit;tapC=hit.c.id;mode='tubeSide';
+  }
+  function restoreTube(d){
+    for(const k of ['insideLamp','wo','via','vs','dr'])delete d.c[k];
+    Object.assign(d.c,d.before);
+  }
+  function dragTube(e){
+    const d=tubeDrag,x=e.clientX-sx0,y=e.clientY-sy0;
+    if(Math.hypot(x,y)<7&&!moved)return;
+    moved=true;
+    const along=x*d.ux+y*d.uy;
+    const inward=along>=18?true:along<=-18&&!d.lamp.o?false:Math.abs(along)<7?d.initial:d.initial!==d.changed;
+    if((inward!==d.initial)===d.changed)return;
+    restoreTube(d);
+    d.changed=inward!==d.initial;
+    if(d.changed){
+      if(d.c.wo)d.c.wo={...d.c.wo};
+      if(inward)bringInside(d.c,d.id);
+      else{delete d.c.insideLamp;if(d.c.wo)delete d.c.wo[d.id];}
+    }
+    buildCond();drawNow();
+    hud.hidden=false;hud.textContent='Passage côté '+room(inward?d.dest.r:d.lamp.r).n;
+  }
+  function finishTube(cancel){
+    const d=tubeDrag;tubeDrag=null;mode='cam';tapC=null;clearHud();
+    if(cancel){restoreTube(d);buildCond();drawNow();return;}
+    ui.selC=d.c.id;ui.selS=null;
+    if(d.changed)save();
+    ui.keepSc=true;render();
+  }
   const fplane=new THREE.Plane(new THREE.Vector3(0,1,0),0), fpt=new THREE.Vector3();
   const floorHit=function(e){aim(e,true); return ray.ray.intersectPlane(fplane,fpt)?{x:fpt.x,y:fpt.z}:null;};
   const ringFor=function(id,col){const g=symG[id]; if(!g)return; const rg=new THREE.Mesh(new THREE.RingGeometry(11,14,28),new THREE.MeshBasicMaterial({color:col,side:THREE.DoubleSide,depthTest:false,transparent:true,opacity:.95})); rg.renderOrder=15; rg.position.z=.4; g.add(rg);};
@@ -4421,7 +4484,7 @@ function init3d(){
   cv.addEventListener('pointerdown',function(e){
     cv.setPointerCapture&&cv.setPointerCapture(e.pointerId); ptrs[e.pointerId]={x:e.clientX,y:e.clientY}; moved=false;
     const n=Object.keys(ptrs).length;
-    if(n>1){moved=true;if(mode==='place'){dropGhost();} mode='cam'; return;}
+    if(n>1){if(tubeDrag)finishTube(true);moved=true;if(mode==='place'){dropGhost();} mode='cam'; return;}
     mode='cam'; tapC=null; tapS=null; sx0=e.clientX; sy0=e.clientY;
     if(shutterActive())return;
     if(furnMode&&ui.tool&&ui.tool.c==='furn'){mode='place'; updPlace(e); drawNow(); return;}
@@ -4445,6 +4508,7 @@ function init3d(){
       aim(e,true); const th=ray.intersectObjects(condPick,false); tapC=th.length?th[0].object.userData.cid:null;
       if(!tapC&&condPick.length){const bb=cv.getBoundingClientRect(); let best=26, bv=new THREE.Vector3();
         condPick.forEach(function(ph){const cr=ph.userData.crv; if(!cr)return; cr.getPoints(60).forEach(function(p){bv.copy(p).project(camera); const px=bb.left+(bv.x*.5+.5)*bb.width, py=bb.top+(-bv.y*.5+.5)*bb.height, d=Math.hypot(px-e.clientX,py-e.clientY); if(d<best){best=d; tapC=ph.userData.cid;}});});}
+      if(!ui.clock)startTubeDrag(e);
     }
     if(ui.stage==='pickA'||ui.stage==='pickB'){const id=pickSym(e); if(id){onPoint(id);} return;}
     if(ui.tool&&(ui.tool.c==='sym'||ui.tool.c==='pt')){mode='place'; updPlace(e); drawNow(); return;}
@@ -4453,6 +4517,7 @@ function init3d(){
   });
   cv.addEventListener('pointermove',function(e){
     const p=ptrs[e.pointerId]; if(!p)return;
+    if(mode==='tubeSide'){dragTube(e);return;}
     if(mode==='person'){const q=floorHit(e); if(q&&personG){const rr=data.rooms.find(function(r){return q.x>=r.x+15&&q.x<=r.x+r.w-15&&q.y>=r.y+15&&q.y<=r.y+r.h-15;}); if(rr){ui.pp={x:Math.round(q.x),y:Math.round(q.y)}; personG.position.set(q.x,0,q.y);}} drawNow(); return;}
     if(mode==='fmove'&&ui.flock){camMove(e,p); ptrs[e.pointerId]={x:e.clientX,y:e.clientY}; drawNow(); return;}
     if(mode==='fmove'){
@@ -4481,6 +4546,7 @@ function init3d(){
   });
   const up=function(e){
     const had=ptrs[e.pointerId]; delete ptrs[e.pointerId]; if(!had)return;
+    if(mode==='tubeSide'){if(e.type==='pointerup')dragTube(e);finishTube(e.type!=='pointerup');return;}
     if(shutterActive()&&!moved&&!Object.keys(ptrs).length&&e.type==='pointerup'){
       aim(e,true);
       for(const hit of ray.intersectObjects(walls.map(w=>w.g),true)){
@@ -6286,7 +6352,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.92';let busy=false,reg;
+(()=>{const VERSION='1.1.93';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
