@@ -1871,7 +1871,7 @@ function nearestWall(px,py,maxd,free){
     SIDES.forEach(s=>{
       const q=p2w(r,s,px,py), len=wallLen(r,s), al=clamp(q.x,0,len), dist=Math.hypot(q.x-al,q.d);
       if(inOpen(r,s,al))return;
-      if(!best||dist<best.dist)best={r:r,s:s,x:al,dist:dist,o:(!useIn&&q.d<0&&!neighborWall(r,s)&&!data.rooms.some(r2=>px>=r2.x&&px<=r2.x+r2.w&&py>=r2.y&&py<=r2.y+r2.h))};
+      if(!best||dist<best.dist)best={r:r,s:s,x:al,dist:dist,o:(!useIn&&q.d<0&&!sharedAt(r,s,al)&&!data.rooms.some(r2=>px>=r2.x&&px<=r2.x+r2.w&&py>=r2.y&&py<=r2.y+r2.h))};
     });
   });
   if(!best)return null;
@@ -1892,6 +1892,14 @@ function neighborWalls(r,s){
   return out;
 }
 function neighborWall(r,s){return neighborWalls(r,s)[0]||null;}
+// Une pièce voisine peut ne couvrir qu'une fraction du côté.
+function sharedAt(r,s,x){
+  const p=w2p(r,s,x,0);
+  return neighborWalls(r,s).some(nb=>{
+    const u=p2w(nb.r,nb.s,p.x,p.y).x;
+    return u>=0&&u<=wallLen(nb.r,nb.s);
+  });
+}
 function opSpan(o){
   const r=room(o.r); let a;
   if(o.s==='top')a=r.x+o.x; else if(o.s==='bottom')a=r.x+r.w-o.x-o.w; else if(o.s==='right')a=r.y+o.x; else a=r.y+r.h-o.x-o.w;
@@ -3672,7 +3680,7 @@ function init3d(){
           const A=w2p(r,s,iv[0],TH/2), B=w2p(r,s,iv[1],TH/2), pl=new THREE.Mesh(new THREE.PlaneGeometry(Math.hypot(B.x-A.x,B.y-A.y),H),new THREE.MeshBasicMaterial({transparent:true,opacity:0,side:THREE.FrontSide,depthWrite:false}));
           pl.position.set((A.x+B.x)/2,H/2,(A.y+B.y)/2); pl.rotation.y={top:0,bottom:Math.PI,left:Math.PI/2,right:-Math.PI/2}[s];
           pl.userData={r:r.id,s:s}; grp.add(pl); planes.push(pl); grp.userData.pi=pl;
-          if(!neighborWall(r,s)){
+          {
             const A2=w2p(r,s,iv[0],-TH/2), B2=w2p(r,s,iv[1],-TH/2), po=new THREE.Mesh(new THREE.PlaneGeometry(Math.hypot(B2.x-A2.x,B2.y-A2.y),H),new THREE.MeshBasicMaterial({transparent:true,opacity:0,side:THREE.FrontSide,depthWrite:false}));
             po.position.set((A2.x+B2.x)/2,H/2,(A2.y+B2.y)/2); po.rotation.y=pl.rotation.y+Math.PI;
             po.userData={r:r.id,s:s,out:true}; grp.add(po); planes.push(po); grp.userData.po=po;
@@ -4221,7 +4229,15 @@ function init3d(){
   const ray=new THREE.Raycaster(), ndc=new THREE.Vector2();
   const aim=function(e,nolift){const b=cv.getBoundingClientRect(), lift=0; ndc.set(((e.clientX-b.left)/b.width)*2-1,-(((e.clientY-lift)-b.top)/b.height)*2+1); ray.setFromCamera(ndc,camera);};
   const wallHit=function(e){
-    aim(e); const hs=ray.intersectObjects(planes,false).filter(function(q){return !(q.object.userData.out&&q.object.userData.hid);}); if(!hs.length)return null;
+    aim(e);
+    const hs=ray.intersectObjects(planes,false).filter(hit=>{
+      const u=hit.object.userData;
+      if(!u.out)return true;
+      if(u.hid)return false;
+      const r=room(u.r);
+      return r&&!sharedAt(r,u.s,p2w(r,u.s,hit.point.x,hit.point.z).x);
+    });
+    if(!hs.length)return null;
     const h=hs[0], u=h.object.userData, r=room(u.r); if(!r)return null;
     const wx=p2w(r,u.s,h.point.x,h.point.z).x, c=snapXH(wx,h.point.y,wallLen(r,u.s));
     return {r:r.id,s:u.s,x:c.x,h:c.h,o:!!u.out};
@@ -6157,7 +6173,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.83';let busy=false,reg;
+(()=>{const VERSION='1.1.84';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
