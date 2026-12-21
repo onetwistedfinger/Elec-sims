@@ -301,7 +301,7 @@ textarea{font:12px/1.35 var(--font-mono);color:var(--ink);background:var(--surfa
 .hbtns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 #undoBtn:disabled{opacity:.4}
 .v3wrap{position:relative}
-.test-overlay{position:absolute;top:8px;right:0;z-index:8;max-width:min(180px,48%);max-height:65%;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;background:#fffffff0;border:1px solid var(--line);border-radius:10px;padding:5px;box-shadow:0 2px 8px #0002}.test-overlay{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;background:transparent;border:0;box-shadow:none;padding:2px}.test-overlay:empty{display:none}.test-face{position:relative;width:96px;flex:0 0 96px}.test-face img{display:block;width:100%;height:auto;pointer-events:none}.test-face button{position:absolute;inset:0;width:100%;height:100%;min-height:0;border:0;background:transparent;box-shadow:none;padding:0;touch-action:manipulation}.test-overlay .row{gap:4px;flex-wrap:wrap;justify-content:flex-end}.test-overlay .ghost{min-height:30px;padding:4px 7px;font-size:12px}.test-overlay .card{padding:5px;margin:4px 0 0;gap:4px}.test-overlay .sum{font-size:11px}.test-overlay .swimg img,.test-overlay .swdbl img{height:68px;width:auto}.test-overlay .tgl{gap:2px}
+.test-overlay{position:absolute;top:8px;right:0;z-index:8;max-width:min(180px,48%);max-height:65%;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;background:#fffffff0;border:1px solid var(--line);border-radius:10px;padding:5px;box-shadow:0 2px 8px #0002}.test-overlay{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;background:transparent;border:0;box-shadow:none;padding:2px}.test-overlay{flex-flow:column nowrap;align-items:center;justify-content:flex-start}.test-name{background:#fffffff0;color:#252525;padding:2px 8px;border-radius:7px;font:600 14px system-ui;max-width:120px;overflow-wrap:anywhere}.test-overlay:empty{display:none}.test-face{position:relative;width:120px;flex:0 0 120px}.test-face img{display:block;width:100%;height:auto;pointer-events:none}.test-face button{position:absolute;inset:0;width:100%;height:100%;min-height:0;border:0;background:transparent;box-shadow:none;padding:0;touch-action:manipulation}.test-overlay .row{gap:4px;flex-wrap:wrap;justify-content:flex-end}.test-overlay .ghost{min-height:30px;padding:4px 7px;font-size:12px}.test-overlay .card{padding:5px;margin:4px 0 0;gap:4px}.test-overlay .sum{font-size:11px}.test-overlay .swimg img,.test-overlay .swdbl img{height:68px;width:auto}.test-overlay .tgl{gap:2px}
 .v3wrap .shot3{position:absolute;bottom:62px;left:0;z-index:6;border:1px solid #ffffff80;border-radius:22px;background:#fff;color:#35312e;font:600 13px system-ui;padding:9px 16px;box-shadow:0 2px 8px #35241522}
 .v3wrap .v3ov2{flex-direction:row;left:0;right:0;gap:4px;justify-content:center}
 .v3wrap .v3ov2 .ghost.sq{min-width:0;flex:1;max-width:48px;height:44px;padding:2px;box-shadow:0 2px 6px #30221412}
@@ -1164,6 +1164,26 @@ function wireGeom(sid){
   if(tm===TERMS.sw_voy)for(let i=0;i<2;i++)out.push({lead:true,x:WV.bx+WV.bw/2+(i?85:-85),y:WV.by+tm.img.vh*tm.img.k/2,key:voyKey(sid,i),w:{c:'noir',i}});
   return {p:p,tm:tm,cs:cs,ws:out,ents:ents};
 }
+function jumpers(p){return p?.t==='interrupteur'&&Array.isArray(p.jumpers)?p.jumpers:[];}
+function jumperAt(p,id){return jumpers(p).find(j=>j.a===id||j.b===id);}
+function pickJumper(p,id){
+  const w=ui.wire, a=w.startPin, sid=p.id;
+  if(jumperAt(p,id)||Object.keys(conns()).some(k=>k.startsWith(sid+'|')&&conns()[k]===id)){
+    ui.wmsg='Entrée occupée. Choisis une entrée libre.';
+  }else if(!a||a===id){
+    w.startPin=a?null:id; ui.wmsg=w.startPin?'Choisis la deuxième entrée du pont.':'Choisis la première entrée du pont.';
+  }else if(pinGroup(p,a)===pinGroup(p,id)){
+    ui.wmsg='Ces deux entrées sont déjà reliées dans la même borne.';
+  }else{
+    p.jumpers=jumpers(p).concat({a,b:id}); w.jumping=false; w.startPin=null; ui.wmsg='Pont ajouté. Touche le pont pour le retirer.';save();
+  }
+  render();
+}
+function pinGroup(p,id){
+  const ch=id[0];
+  if(p?.t==='interrupteur'&&p.k==='da'&&+id.slice(1)>=3)return ch==='E'?'F':ch==='W'?'X':ch;
+  return ch;
+}
 function wireView(){
   const sid=ui.wire.sym, kd=wkind(sid);
   if(kd==='box')return boxView(sid);
@@ -1225,8 +1245,17 @@ function wireView(){
       s+='<use href="#wg'+ps.sz+'" x="'+ps.x+'" y="'+ps.y+'" width="'+ps.w+'" height="'+ps.h+'" pointer-events="none"/>';
       s+='<rect data-act="bxWago" data-arg="'+x.g.id+'" x="'+ps.x+'" y="'+ps.y+'" width="'+ps.w+'" height="'+ps.h+'" rx="7" style="fill:transparent;stroke:'+(ui.wgsel===x.g.id?'var(--accent)':'none')+';stroke-width:2.6;cursor:pointer"/>';});
   }
+  jumpers(p).forEach(({a,b},i)=>{
+    const u=G.ents[a],v=G.ents[b]; if(!u||!v)return;
+    const dx=Math.abs(u.x-v.x),dy=Math.abs(u.y-v.y);
+    const x=dy>dx?(u.x<180?-42:42):0,y=dy>dx?0:(u.y<155?-42:42);
+    const d='M'+u.x+' '+u.y+' C'+(u.x+x)+' '+(u.y+y)+' '+(v.x+x)+' '+(v.y+y)+' '+v.x+' '+v.y;
+    s+=wireDraw(d,'rouge',5)+'<path d="'+d+'" data-act="jumpRemove" data-arg="'+i+'" fill="none" stroke="transparent" stroke-width="16" pointer-events="stroke" cursor="pointer"/>';
+    byEnt[a]=byEnt[b]={w:{c:'rouge'}};
+  });
   Object.keys(G.ents).forEach(id=>{
     const e=G.ents[id], ob=byEnt[id];
+    if(ui.wire.jumping&&!ob)s+='<circle cx="'+e.x+'" cy="'+e.y+'" r="7" fill="'+(ui.wire.startPin===id?'#ff8c16':'#25ad58')+'" stroke="white" pointer-events="none"/>';
     if(!G.tm.img)s+='<circle cx="'+e.x+'" cy="'+e.y+'" r="11.5" style="fill:var(--surface);'+INK+';stroke-width:1.4"/><circle cx="'+e.x+'" cy="'+e.y+'" r="6.5" style="fill:#2b2f33"/>';
     if(ob){s+='<circle class="entok" cx="'+e.x+'" cy="'+e.y+'" r="'+(G.tm.img?(G.tm.img.src==='DA'?4.6:(G.tm.img.src==='PR2'?4.4:5.8)):5)+'" style="fill:'+(ob.w.c==='vertjaune'?'#2FA84F':COLORS[ob.w.c][1])+';stroke:'+(G.tm.img?'#1b1b1b':'#fff')+';stroke-width:1.2"/>';}
     s+='<circle class="hot" data-ent="'+id+'" cx="'+e.x+'" cy="'+e.y+'" r="'+(G.tm.img?11:15)+'"/>';
@@ -1265,7 +1294,7 @@ function wireView(){
   const un0={}; wsl.forEach(k=>{un0[k]=1;}); wgD.forEach(x=>{if(x.ks.some(k=>un0[k]))x.ks.forEach(k=>{un0[k]=1;});});
   const nW=Object.keys(un0).length, outMode=(wsl.length>0&&wsl.every(k=>inW[k]&&inW[k]===inW[wsl[0]]))||(!wsl.length&&!!wSelG);
   const wBtn=outMode?iconBtn('bxOut',undefined,'wgOut','Sortir du Wago'):iconBtn('bxConn',undefined,'wgIn','Connecter les fils dans un Wago'+(wsl.length>=(wSelG?1:2)?' ('+nW+' fils · Wago '+wagoSize(nW)+')':''),{dis:wsl.length<(wSelG?1:2)});
-  h+='<div class="row" style="margin-top:0;align-items:center"><button type="button" class="primary" data-act="wireBack">← Retour à la maquette</button><button type="button" class="ghost" data-act="wireClear">Tout débrancher</button>'+wBtn+'</div>'+s+lst+'</div>';
+  h+='<div class="row" style="margin-top:0;align-items:center"><button type="button" class="primary" data-act="wireBack">← Retour à la maquette</button><button type="button" class="ghost" data-act="wireClear">Tout débrancher</button>'+wBtn+(p.t==='interrupteur'?'<button type="button" class="'+(ui.wire.jumping?'primary':'ghost')+'" data-act="jumpToggle">'+(ui.wire.jumping?'Annuler le pont':'+ Pont')+'</button>':'')+'</div>'+s+lst+'</div>';
   return h;
 }
 function swLights(sid){
@@ -1371,7 +1400,8 @@ function lampIds(){
 }
 function solve(){
   const par={}, f=function(x){if(par[x]===undefined)par[x]=x; while(par[x]!==x){par[x]=par[par[x]]; x=par[x];} return x;}, un=function(a,b){par[f(a)]=f(b);};
-  const cn=conns(), tn=function(dev,id){id=String(id); if(wkind(dev)==='panel')return dev+'#'+id; const q=sym(dev); let ch=id.charAt(0); if(q&&q.t==='interrupteur'&&q.k==='da'&&+id.slice(1)>=3){if(ch==='E')ch='F'; else if(ch==='W')ch='X';} return dev+'#'+ch;};
+  const cn=conns(), tn=function(dev,id){id=String(id); if(wkind(dev)==='panel')return dev+'#'+id; return dev+'#'+pinGroup(sym(dev),id);};
+  data.placed.forEach(p=>jumpers(p).forEach(j=>un(tn(p.id,j.a),tn(p.id,j.b))));
   data.conduits.forEach(function(c){condWires(c).forEach(function(w){
     const wn='W|'+c.id+'|'+w.i; f(wn);
     [c.a,c.b].forEach(function(e){const t=motorFor(e)?motorTerminal(w):cn[cKey(e,c.id,w.i)]; if(t)un(wn,tn(e,t));});
@@ -1392,7 +1422,7 @@ function solve(){
     if(isVR(p)){const dir=vrKeys.get(p);if(dir)un(p.id+'#E',p.id+(dir==='up'?'#R':'#V'));}
     else if(p.k==='bp'){if(ui.pr&&ui.pr[p.id])un(p.id+'#E',p.id+'#R');}
     else if(p.k==='da'){
-      const hasN=function(nd){return Object.keys(cn).some(function(k){return k.split('|')[0]===p.id&&tn(p.id,cn[k]).split('#')[1]===nd;});};
+      const hasN=function(nd){return jumpers(p).some(j=>[j.a,j.b].some(id=>pinGroup(p,id)===nd))||Object.keys(cn).some(function(k){return k.split('|')[0]===p.id&&tn(p.id,cn[k]).split('#')[1]===nd;});};
       /* module gauche : L = E1/E2, 1 = R, 2 = W1/W2 ; module droit : L = E3/E4, 1 = V, 2 = W3/W4 */
       if(on)un(p.id+'#E',p.id+'#R'); else if(hasN('W'))un(p.id+'#E',p.id+'#W');
       if(ui.on2&&ui.on2[p.id])un(p.id+'#F',p.id+'#V'); else if(hasN('X'))un(p.id+'#F',p.id+'#X');
@@ -1462,7 +1492,7 @@ function testLit(){
   if(ui.mode!=='test')return {};
   const S=solve(), lit={}; S.lamps.forEach(function(l){if(S.lit[l])lit[l]=1;}); return lit;
 }
-function testPick(id){if(sym(id)&&sym(id).t==='interrupteur'){ui.tsw=id; ui.tmsg='';} else if(ui.mm&&sym(id)&&sym(id).t==='prise'){ui.mmS=id;}}
+function testPick(id){if(sym(id)&&sym(id).t==='interrupteur'){ui.tsw=ui.tsw===id?null:id; ui.tmsg='';} else if(ui.mm&&sym(id)&&sym(id).t==='prise'){ui.mmS=id;}}
 function mmRead(id){
   const trip=tripCheck(), S=solve(), L=!!S.live[S.f(id+'#L')], N=!!S.nr[S.f(id+'#N')];
   return {v:(L&&(S.legacy||N))?230:0, trip:trip};
@@ -1939,6 +1969,7 @@ function panelNearEnt(sid,e){
 }
 function wireConnect(sid,key,ent){
   const cn=conns(); if(ent===null){delete cn[key]; return true;}
+  if(jumperAt(sym(sid),ent)){ui.wmsg='Cette entrée est occupée par un pont.';return false;}
   if((data.wagos||[]).some(g=>g.box===sid&&g.keys.indexOf(key)>=0)){ui.wmsg='Ce fil est dans un Wago : sors-le du Wago avant de le brancher sur une borne.'; return false;}
   Object.keys(cn).forEach(k=>{if(k.indexOf(sid+'|')===0&&cn[k]===ent)delete cn[k];});
   cn[key]=ent; return true;
@@ -3143,7 +3174,7 @@ function renderPlan(){
     view.innerHTML=tabs+''
       +(data.placed.some(function(p){return p.t==='tele';})?'<p class="hint">'+data.placed.filter(function(p){return p.t==='tele';}).map(function(p){return esc(symLabel(p.id))+' : contact '+(ui.tele&&ui.tele[p.id]?'fermé':'ouvert');}).join(' · ')+'</p>':'')
       +(ui.mm?mmCard():'')
-      +'<div class="v3wrap"><div class="v3d" id="v3d" role="img" aria-label="Maquette 3D du test"></div>'+v3tools()+'<div class="test-overlay">'+testControls+'</div></div>';
+      +'<div class="v3wrap"><div class="v3d" id="v3d" role="img" aria-label="Maquette 3D du test"></div>'+v3tools()+'<div class="test-overlay">'+(testControls?'<span class="test-name">'+esc(symLabel(ui.tsw))+'</span>':'')+testControls+'</div></div>';
     init3d(); return;
   }
   if(M==='3d'){
@@ -5672,7 +5703,7 @@ function act(name,arg){
     case 'swk':ui.swk=arg;render();break;
     case 'prk':ui.prk=arg;render();break;
     case 'prkSel':{const p=sym(ui.screen==='wall'?ui.sel:ui.selS); if(p&&p.t==='prise'){if(arg==='dbl')p.k='dbl'; else delete p.k; Object.keys(conns()).forEach(k=>{if(k.split('|')[0]===p.id)delete conns()[k];}); save(); render();} break;}
-    case 'swkSel':{const p=sym(ui.screen==='wall'?ui.sel:ui.selS); if(p&&p.t==='interrupteur'){if(p.k===arg)break;vrKeys.delete(p);delete p.vrTarget;p.k=arg; Object.keys(conns()).forEach(k=>{if(k.split('|')[0]===p.id)delete conns()[k];}); save(); render();} break;}
+    case 'swkSel':{const p=sym(ui.screen==='wall'?ui.sel:ui.selS); if(p&&p.t==='interrupteur'){if(p.k===arg)break;vrKeys.delete(p);delete p.vrTarget;delete p.jumpers;p.k=arg; Object.keys(conns()).forEach(k=>{if(k.split('|')[0]===p.id)delete conns()[k];}); save(); render();} break;}
     case 'cw':ui.cw=arg==='1';render();centerOn(ui.cw?'#cwBox':'#planBox');break;
     case 'cwR':ui.cwr=arg;ui.cws=null;{const p=data.placed.find(q=>q.r===arg); ui.cws=p?p.s:'top';}render();break;
     case 'cwS':ui.cws=arg;render();break;
@@ -5731,7 +5762,15 @@ function act(name,arg){
     case 'pComb':{const r=pnl(ui.wire.sym).rows[ui.prow|0], i=+arg; r.comb[i]=!r.comb[i]; save(); render(); break;}
     case 'pCombAll':{const r=pnl(ui.wire.sym).rows[ui.prow|0]; let last=-1; r.slots.forEach((m,i)=>{if(m)last=i;}); r.comb=r.comb.map((_,i)=>i<=last); ui.wmsg=last<0?'Pose d\'abord des disjoncteurs.':'Peigne posé jusqu\'au disjoncteur '+(last+1)+'.'; save(); render(); break;}
     case 'pCombOff':{const r=pnl(ui.wire.sym).rows[ui.prow|0]; r.comb=r.comb.map(()=>false); ui.wmsg='Peignes retirés.'; save(); render(); break;}
-    case 'wireClear':{if(ui.wire&&wkind(ui.wire.sym)==='box'){data.wagos=(data.wagos||[]).filter(g=>g.box!==ui.wire.sym); ui.wsel=[]; ui.wmsg=''; save(); render(); break;} if(ui.wire){const cn=conns(); Object.keys(cn).forEach(k=>{if(k.indexOf(ui.wire.sym+'|')===0)delete cn[k];}); data.wagos=(data.wagos||[]).filter(g=>g.box!==ui.wire.sym); ui.wire.w=null; ui.wmsg=''; save(); render();} break;}
+    case 'jumpToggle':{
+      const w=ui.wire; w.jumping=!w.jumping; w.w=w.startPin=null; ui.wsel=[];ui.wgsel=null;
+      ui.wmsg=w.jumping?'Touche deux entrées libres pour les relier par un pont.':'';render();break;
+    }
+    case 'jumpRemove':{
+      const w=ui.wire,p=sym(w.sym); if(w.jumping||w.w)break;
+      jumpers(p).splice(+arg,1);ui.wmsg='Pont retiré.';save();render();break;
+    }
+    case 'wireClear':{if(ui.wire){const p=sym(ui.wire.sym);if(p?.t==='interrupteur')delete p.jumpers;ui.wire.jumping=false;ui.wire.startPin=null;}if(ui.wire&&wkind(ui.wire.sym)==='box'){data.wagos=(data.wagos||[]).filter(g=>g.box!==ui.wire.sym); ui.wsel=[]; ui.wmsg=''; save(); render(); break;} if(ui.wire){const cn=conns(); Object.keys(cn).forEach(k=>{if(k.indexOf(ui.wire.sym+'|')===0)delete cn[k];}); data.wagos=(data.wagos||[]).filter(g=>g.box!==ui.wire.sym); ui.wire.w=null; ui.wmsg=''; save(); render();} break;}
     case 'v3piv':if(arg!==undefined){ui.piv=arg||null; const pp=pivotPt(); if(ui.cam3){ui.cam3.tx=pp.x; ui.cam3.tz=pp.z;}} else cyclePivot(); render(); break;
     case 'cut':ui.cut=ui.cut?false:'pick';ui.cutMark=null;render();break;
     case 'v3d':set3dView(arg);break;
@@ -5872,6 +5911,8 @@ view.addEventListener('click',function(e){
   const nb=t.closest('[data-nudge]'); if(nb){if(e.detail===0)nudge(nb.dataset.nudge);return;}
   if(ui.screen==='plan'&&ui.mode==='3d'&&ui.wire){
     const we=t.closest('[data-wire]'), en=t.closest('[data-ent]'), cn=conns(), sid=ui.wire.sym;
+    if(ui.wire.jumping){if(en)pickJumper(sym(sid),en.dataset.ent);return;}
+    if(en&&!ui.wire.w&&jumperAt(sym(sid),en.dataset.ent)){const p=sym(sid);act('jumpRemove',jumpers(p).indexOf(jumperAt(p,en.dataset.ent)));return;}
     if(we){
       const k=we.dataset.wire; ui.wire.linkPicks=[];
       if(cn[k]&&wkind(sid)==='panel'){ui.wire.w=ui.wire.w===k?null:k; ui.wmsg=ui.wire.w?'Fil branché sélectionné. Appuie sur « Débrancher le fil » pour le débrancher.':''; render(); return;}
@@ -6016,6 +6057,7 @@ view.addEventListener('click',function(e){
   const svgXY=function(svg,e){const m=svg.getScreenCTM(); if(!m)return null; const p=svg.createSVGPoint(); p.x=e.clientX; p.y=e.clientY; const q=p.matrixTransform(m.inverse()); return {x:q.x,y:q.y};};
   view.addEventListener('pointerdown',function(e){
     if(ui.screen!=='plan'||ui.mode!=='3d'||!ui.wire)return;
+    if(ui.wire.jumping)return;
     {const en0=e.target.closest('[data-ent]'); if(wkind(ui.wire.sym)==='panel'&&en0&&!ui.wire.w){const cn0=conns(), sid0=ui.wire.sym; if(!Object.keys(cn0).some(function(k){return k.indexOf(sid0+'|')===0&&cn0[k]===en0.dataset.ent;}))return;}}
     const we=e.target.closest&&e.target.closest('[data-wire]'); let key=null, fromEnt=false;
     if(we&&!conns()[we.dataset.wire])key=we.dataset.wire;
@@ -6404,7 +6446,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.106';let busy=false,reg;
+(()=>{const VERSION='1.1.107';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
