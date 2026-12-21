@@ -3810,11 +3810,11 @@ function init3d(){
     const pts=[], N=18; for(let i=0;i<=N;i++){const t=i/N*Math.PI/2, ca=Math.cos(t), sa=Math.sin(t); pts.push(new THREE.Vector3(h.x+(nn.x*ca+al.x*sa)*o.w,1.2,h.y+(nn.y*ca+al.y*sa)*o.w));}
     const pos=[]; for(let i=0;i<N;i++){pos.push(h.x,1,h.y, pts[i].x,1,pts[i].z, pts[i+1].x,1,pts[i+1].z);}
     const gg=new THREE.BufferGeometry(); gg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-    const sec=new THREE.Mesh(gg,new THREE.MeshBasicMaterial({color:0xE08A1E,transparent:true,opacity:.28,side:THREE.DoubleSide,depthWrite:false}));
+    const sec=new THREE.Mesh(gg,new THREE.MeshBasicMaterial({color:0x3289E8,transparent:true,opacity:.12,side:THREE.DoubleSide,depthWrite:false}));
     scene.add(sec);
-    const ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(h.x,1.4,h.y)].concat(pts)),new THREE.LineBasicMaterial({color:0xB45F06}));
+    const ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(h.x,1.4,h.y)].concat(pts)),new THREE.LineBasicMaterial({color:0x3289E8,transparent:true,opacity:.35,depthWrite:false}));
     scene.add(ln);
-    const lf=new THREE.Line(new THREE.BufferGeometry().setFromPoints([pts[N],new THREE.Vector3(h.x,1.4,h.y)]),new THREE.LineBasicMaterial({color:0xB45F06})); scene.add(lf);
+    const lf=new THREE.Line(new THREE.BufferGeometry().setFromPoints([pts[N],new THREE.Vector3(h.x,1.4,h.y)]),new THREE.LineBasicMaterial({color:0x3289E8,transparent:true,opacity:.35,depthWrite:false})); scene.add(lf);
   });
 
   /* meubles */
@@ -6387,7 +6387,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.98';let busy=false,reg;
+(()=>{const VERSION='1.1.99';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
