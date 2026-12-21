@@ -1129,7 +1129,7 @@ function wireView(){
   const sub=(symLabel(sid)?symLabel(sid)+' · ':'')+(p.t==='motor'?'Moteur de volet roulant':TYPES[p.t]||'Lumière plafond')+(rm?' · '+rm:'');
   let h='<div class="card" style="display:flex;flex-direction:column;gap:6px"><div class="wallbar"><div><div class="wname">'+esc(sub)+'</div><p class="note" style="margin:0">'+(st.tot?st.done+' fil'+(st.done>1?'s':'')+' raccordé'+(st.done>1?'s':'')+' sur '+st.tot:'Aucune gaine reliée à ce symbole : relie-le d\'abord dans l\'onglet Gaines.')+'</p></div>'+(st.ok?'<span class="wdone"><svg width="22" height="22" viewBox="-12 -12 24 24" aria-hidden="true">'+badge(0,0,10)+'</svg>Câblé</span>':'')+'</div>';
   h+='<p class="hint" style="margin:0">'+esc(ui.wmsg||'Touche un fil puis la borne où le brancher, ou glisse le bout du fil sur une entrée. Touche une entrée occupée pour débrancher. Pour un Wago : touche plusieurs fils puis l\'icône Wago ; touche un Wago pour y ajouter d\'autres fils ou le retirer.')+'</p>';
-  if(G.tm===TERMS.sw_voy)h+='<p class="sum" style="margin:0">Voyant · Relie un fil noir à la borne 1 ou 2 et l’autre au neutre avec un Wago.</p>';
+  if(G.tm===TERMS.sw_voy)h+='<p class="sum" style="margin:0">Voyant · En simple allumage, relie un fil noir au neutre par Wago. Pour l’autre, choisis L (permanent), le retour lampe (témoin) ou la sortie opposée (repérage).</p>';
   if(isVR(p))h+='<p class="sum" style="margin:0">L · Phase　 1 ↑ Montée　 2 ↓ Descente</p>';
   const isBoxX=false; const lst='<div>'+(G.cs.length?G.cs.map(c=>{const o=c.a===sid?c.b:c.a, n=condWires(c).filter(w=>cn[cKey(sid,c.id,w.i)]).length; return '<div class="wcond"><span class="dot" style="background:'+CCOL[c.color%CCOL.length]+'"></span><span style="flex:1;min-width:0"><b>'+esc(c.name||'G')+'</b> · '+esc(c.desc||'')+'<br><small style="color:var(--muted)">vers '+esc(ptName(o))+'</small></span><span>'+n+'/'+condWires(c).length+'</span>'+(isBoxX?'':'')+'</div>';}).join(''):'')+'</div>';
   const wsl=(ui.wsel||[]).filter(k=>G.ws.some(o=>o.key===k)), wSelG=wgD.filter(x=>x.g.id===ui.wgsel)[0];
@@ -1228,7 +1228,15 @@ function vvEval(a){
   return {ok:false,lit:false,why:why};
 }
 /* Simulation du circuit : réseau de fils, Wagos, interrupteurs, tableau */
-function isTwoWay(id){const p=sym(id); if(!p||p.t!=='interrupteur'||p.k==='da'||p.k==='bp'||p.k==='vr')return false; const cn=conns(); return Object.keys(cn).some(function(k){return k.split('|')[0]===id&&String(cn[k]).charAt(0)==='V';});}
+function voyOutputs(id){
+ const cn=conns(),outputs=new Set();
+ for(const key of Object.keys(cn)){
+   if(!key.startsWith(id+'|')||key===voyKey(id,0)||key===voyKey(id,1))continue;
+   if(/^[RV]/.test(cn[key]))outputs.add(cn[key][0]);
+ }
+ return outputs;
+}
+function isTwoWay(id){const p=sym(id); if(!p||p.t!=='interrupteur'||p.k==='da'||p.k==='bp'||p.k==='vr')return false; if(p.k==='voy')return voyOutputs(id).size===2; const cn=conns(); return Object.keys(cn).some(function(k){return k.split('|')[0]===id&&String(cn[k]).charAt(0)==='V';});}
 function lampIds(){
   const L=[]; data.placed.forEach(function(p){if(p.t==='applique')L.push(p.id);}); data.points.forEach(function(p){if(p.t==='dcl')L.push(p.id);}); return L;
 }
@@ -1259,6 +1267,11 @@ function solve(){
       /* module gauche : L = E1/E2, 1 = R, 2 = W1/W2 ; module droit : L = E3/E4, 1 = V, 2 = W3/W4 */
       if(on)un(p.id+'#E',p.id+'#R'); else if(hasN('W'))un(p.id+'#E',p.id+'#W');
       if(ui.on2&&ui.on2[p.id])un(p.id+'#F',p.id+'#V'); else if(hasN('X'))un(p.id+'#F',p.id+'#X');
+    }
+    else if(p.k==='voy'){
+      // Only external conductors identify the return or the pair of travellers.
+      const outputs=voyOutputs(p.id), reverse=outputs.size===2||(outputs.size===1&&outputs.has('V'));
+      un(p.id+'#E',p.id+'#'+(on!==reverse?'R':'V'));
     }
     else if(isTwoWay(p.id))un(p.id+'#E',p.id+'#'+(on?'V':'R')); else if(on)un(p.id+'#E',p.id+'#R');
   });
@@ -6061,7 +6074,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.79';let busy=false,reg;
+(()=>{const VERSION='1.1.80';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
