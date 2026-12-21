@@ -37,6 +37,7 @@ button:disabled{opacity:.4;cursor:default}
 button:focus-visible,select:focus-visible,input:focus-visible,.tile:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ghost{background:transparent;border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:40px}
 .primary{background:var(--accent);color:var(--on-accent);border:0;border-radius:10px;padding:10px 14px;min-height:44px;font-weight:600}
+svg.wic path{vector-effect:none}
 .wic{width:32px;height:auto;display:block;pointer-events:none;-webkit-user-drag:none}.tbar2:has(.ugrp)>.ghost.sq .wic{width:28px}
 .sq{min-width:44px;min-height:44px;padding:0;display:inline-grid;place-items:center}
 .tbar{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:0}
@@ -6203,7 +6204,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.86';let busy=false,reg;
+(()=>{const VERSION='1.1.87';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
