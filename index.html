@@ -301,7 +301,7 @@ textarea{font:12px/1.35 var(--font-mono);color:var(--ink);background:var(--surfa
 .hbtns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 #undoBtn:disabled{opacity:.4}
 .v3wrap{position:relative}
-.test-overlay{position:absolute;top:8px;right:0;z-index:8;max-width:min(180px,48%);max-height:65%;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;background:#fffffff0;border:1px solid var(--line);border-radius:10px;padding:5px;box-shadow:0 2px 8px #0002}.test-overlay{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;background:transparent;border:0;box-shadow:none;padding:2px}.test-overlay:empty{display:none}.test-face{position:relative;width:48px;flex:0 0 48px}.test-face img{display:block;width:100%;height:auto;pointer-events:none}.test-face button{position:absolute;inset:0;width:100%;height:100%;min-height:0;border:0;background:transparent;box-shadow:none;padding:0;touch-action:manipulation}.test-overlay .row{gap:4px;flex-wrap:wrap;justify-content:flex-end}.test-overlay .ghost{min-height:30px;padding:4px 7px;font-size:12px}.test-overlay .card{padding:5px;margin:4px 0 0;gap:4px}.test-overlay .sum{font-size:11px}.test-overlay .swimg img,.test-overlay .swdbl img{height:68px;width:auto}.test-overlay .tgl{gap:2px}
+.test-overlay{position:absolute;top:8px;right:0;z-index:8;max-width:min(180px,48%);max-height:65%;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;background:#fffffff0;border:1px solid var(--line);border-radius:10px;padding:5px;box-shadow:0 2px 8px #0002}.test-overlay{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;background:transparent;border:0;box-shadow:none;padding:2px}.test-overlay:empty{display:none}.test-face{position:relative;width:96px;flex:0 0 96px}.test-face img{display:block;width:100%;height:auto;pointer-events:none}.test-face button{position:absolute;inset:0;width:100%;height:100%;min-height:0;border:0;background:transparent;box-shadow:none;padding:0;touch-action:manipulation}.test-overlay .row{gap:4px;flex-wrap:wrap;justify-content:flex-end}.test-overlay .ghost{min-height:30px;padding:4px 7px;font-size:12px}.test-overlay .card{padding:5px;margin:4px 0 0;gap:4px}.test-overlay .sum{font-size:11px}.test-overlay .swimg img,.test-overlay .swdbl img{height:68px;width:auto}.test-overlay .tgl{gap:2px}
 .v3wrap .shot3{position:absolute;bottom:62px;left:0;z-index:6;border:1px solid #ffffff80;border-radius:22px;background:#fff;color:#35312e;font:600 13px system-ui;padding:9px 16px;box-shadow:0 2px 8px #35241522}
 .v3wrap .v3ov2{flex-direction:row;left:0;right:0;gap:4px;justify-content:center}
 .v3wrap .v3ov2 .ghost.sq{min-width:0;flex:1;max-width:48px;height:44px;padding:2px;box-shadow:0 2px 6px #30221412}
@@ -3688,7 +3688,7 @@ function init3d(){
   });
 
   /* murs */
-  const walls=[], planes=[], doorMs=[], H=250, TH=10, furnG={};
+  const wallAO=75, walls=[], planes=[], doorMs=[], H=250, TH=10, furnG={};
   wallMat.vertexColors=true;
   const NRM={top:[0,-1],bottom:[0,1],left:[-1,0],right:[1,0]};
   data.rooms.forEach(function(r){
@@ -3710,7 +3710,7 @@ function init3d(){
             m.geometry.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
           }
           m.position.set((A.x+B.x)/2,(ya+yb)/2,(A.y+B.y)/2); sh(m); if(!mat)m.userData.wp=1; grp.add(m);
-          if(!mat&&ya<.01){const ap=aoStrip(horiz,horiz?Math.abs(B.x-A.x):Math.abs(B.y-A.y),TH+(65)); ap.position.set((A.x+B.x)/2,.3,(A.y+B.y)/2); grp.add(ap);}
+          if(!mat&&ya<.01){const ap=aoStrip(horiz,horiz?Math.abs(B.x-A.x):Math.abs(B.y-A.y),wallAO); ap.position.set((A.x+B.x)/2,.3,(A.y+B.y)/2); grp.add(ap);}
           return m;
         };
         const ops=data.openings.concat(virtualTwins(r,s)).filter(function(o){return o.r===r.id&&o.s===s&&o.x<iv[1]&&o.x+o.w>iv[0];}).sort(function(a,b){return a.x-b.x;});
@@ -3727,7 +3727,10 @@ function init3d(){
             const dh=Math.min(o.h,H)-3;
             bx3(L,dh,3.5,wd,0,o.sill+dh/2);
             // Contact shadow at the closed door threshold, matching adjacent wall AO.
-            const da=aoStrip(horiz,b-a,TH+24); da.position.set(0,.32,0); dg.add(da);
+            const da=aoStrip(horiz,b-a,wallAO); da.position.set(0,.3,0); dg.add(da);
+            // Seal the jamb gaps for shadows only. Follow the door visibility and scale.
+            const seal=new THREE.Mesh(new THREE.BoxGeometry(horiz?b-a:3.5,o.h,horiz?3.5:b-a),new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,side:THREE.DoubleSide}));
+            seal.position.y=o.sill+o.h/2; seal.castShadow=true; seal.raycast=function(){}; dg.add(seal);
             bx3(L-14,dh*.38,4.6,wd2,0,o.sill+dh*.28); bx3(L-14,dh*.38,4.6,wd2,0,o.sill+dh*.74);
             bx3(7,2.5,9,kn,hl?(L/2-8):-(L/2-8),o.sill+Math.min(100,dh-10));
             grp.add(dg); doorMs.push(dg); (grp.userData.dm=grp.userData.dm||[]).push(dg);
@@ -6401,7 +6404,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.105';let busy=false,reg;
+(()=>{const VERSION='1.1.106';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
