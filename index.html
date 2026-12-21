@@ -301,6 +301,7 @@ textarea{font:12px/1.35 var(--font-mono);color:var(--ink);background:var(--surfa
 .hbtns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 #undoBtn:disabled{opacity:.4}
 .v3wrap{position:relative}
+.test-overlay{position:absolute;top:8px;right:0;z-index:8;max-width:min(180px,48%);max-height:65%;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;background:#fffffff0;border:1px solid var(--line);border-radius:10px;padding:5px;box-shadow:0 2px 8px #0002}.test-overlay .row{gap:4px;flex-wrap:wrap;justify-content:flex-end}.test-overlay .ghost{min-height:30px;padding:4px 7px;font-size:12px}.test-overlay .card{padding:5px;margin:4px 0 0;gap:4px}.test-overlay .sum{font-size:11px}.test-overlay .swimg img,.test-overlay .swdbl img{height:68px;width:auto}.test-overlay .tgl{gap:2px}
 .v3wrap .shot3{position:absolute;bottom:62px;left:0;z-index:6;border:1px solid #ffffff80;border-radius:22px;background:#fff;color:#35312e;font:600 13px system-ui;padding:9px 16px;box-shadow:0 2px 8px #35241522}
 .v3wrap .v3ov2{flex-direction:row;left:0;right:0;gap:4px;justify-content:center}
 .v3wrap .v3ov2 .ghost.sq{min-width:0;flex:1;max-width:48px;height:44px;padding:2px;box-shadow:0 2px 6px #30221412}
@@ -3129,14 +3130,16 @@ function renderPlan(){
   if(M==='test'){
     const sws=data.placed.filter(function(p){return p.t==='interrupteur';}).map(function(p){return p.id;});
     const W={coupe:'Murs : coupe',full:'Murs : complets',low:'Murs : bas',trans:'Murs : transparents'}[wallView3()];
-    view.innerHTML=tabs+''
+    const testControls=''
       +(sws.length?'<div class="row" style="margin-top:0">'+sws.map(function(id){const on=isVR(sym(id))?vrKeys.has(sym(id)):ui.on&&ui.on[id]; return '<button type="button" class="ghost'+(ui.tsw===id?' on2':'')+'" data-act="testTog" data-arg="'+id+'" aria-pressed="'+(on?'true':'false')+'">'+(on?'● ':'○ ')+esc(symLabel(id))+'</button>';}).join('')+'</div>':'<p class="hint">Place un interrupteur et une lumière, relie-les par une gaine et câble-les.</p>')
       +(ui.tsw&&sym(ui.tsw)&&(sym(ui.tsw).k==='bp'||sym(ui.tsw).k==='da')?'<div class="card"><p class="sum" style="margin:0 0 8px"><b>'+esc(symLabel(ui.tsw))+'</b> · '+SWK[sym(ui.tsw).k]+'</p><div class="tgl">'+(sym(ui.tsw).k==='bp'?'<button type="button" data-act="testPress" class="swimg" style="grid-column:1/-1;justify-self:center;border:0;background:none;box-shadow:none;padding:4px" aria-label="Appuyer sur le bouton poussoir"><img src="'+(ui.pr&&ui.pr[ui.tsw]?SWIMG.on:SWIMG.off)+'" alt=""></button>':'<div class="swdbl"><img src="'+SWIMG['d'+(ui.on&&ui.on[ui.tsw]?1:0)+(ui.on2&&ui.on2[ui.tsw]?1:0)]+'" alt="Double interrupteur"><button type="button" data-act="testDa1" style="left:0" aria-label="Interrupteur 1 : '+(ui.on&&ui.on[ui.tsw]?'allumé':'éteint')+'"></button><button type="button" data-act="testDa2" style="right:0" aria-label="Interrupteur 2 : '+(ui.on2&&ui.on2[ui.tsw]?'allumé':'éteint')+'"></button></div>')+'</div></div>':'')
-      +(data.placed.some(function(p){return p.t==='tele';})?'<p class="hint">'+data.placed.filter(function(p){return p.t==='tele';}).map(function(p){return esc(symLabel(p.id))+' : contact '+(ui.tele&&ui.tele[p.id]?'fermé':'ouvert');}).join(' · ')+'</p>':'')
       +(isVR(sym(ui.tsw))?vrCard(sym(ui.tsw)):'')
       +(ui.tsw&&sym(ui.tsw)&&!isVR(sym(ui.tsw))&&sym(ui.tsw).k!=='bp'&&sym(ui.tsw).k!=='da'?'<div class="card"><p class="sum" style="margin:0 0 8px"><b>'+esc(symLabel(ui.tsw))+'</b> · '+SWK[sym(ui.tsw).k||'sa']+' · '+(isTwoWay(ui.tsw)?'va-et-vient, position '+(ui.on&&ui.on[ui.tsw]?2:1):(ui.on&&ui.on[ui.tsw]?'allumé':'éteint'))+(sym(ui.tsw).k==='voy'?' · Voyant '+(voyLit(sym(ui.tsw))?'allumé':'éteint'):'')+'</p><div class="tgl"><button type="button" data-act="'+((sym(ui.tsw).k==='voy'?ui.on?.[ui.tsw]:(ui.tp||{})[ui.tsw]==='on')?'testOff':'testOn')+'" class="swimg" style="grid-column:1/-1;justify-self:center;border:0;background:none;box-shadow:none;padding:4px" aria-label="Basculer l\'interrupteur"><img src="'+(sym(ui.tsw).k==='voy'?voyFace(sym(ui.tsw)):(ui.tp||{})[ui.tsw]==='on'?SWIMG.on:SWIMG.off)+'" alt=""></button></div></div>':'')
+;
+    view.innerHTML=tabs+''
+      +(data.placed.some(function(p){return p.t==='tele';})?'<p class="hint">'+data.placed.filter(function(p){return p.t==='tele';}).map(function(p){return esc(symLabel(p.id))+' : contact '+(ui.tele&&ui.tele[p.id]?'fermé':'ouvert');}).join(' · ')+'</p>':'')
       +(ui.mm?mmCard():'')
-      +'<div class="v3wrap"><div class="v3d" id="v3d" role="img" aria-label="Maquette 3D du test"></div>'+v3tools()+'</div>';
+      +'<div class="v3wrap"><div class="v3d" id="v3d" role="img" aria-label="Maquette 3D du test"></div>'+v3tools()+'<div class="test-overlay">'+testControls+'</div></div>';
     init3d(); return;
   }
   if(M==='3d'){
@@ -6387,7 +6390,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.100';let busy=false,reg;
+(()=>{const VERSION='1.1.101';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
