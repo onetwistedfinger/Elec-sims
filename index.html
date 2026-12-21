@@ -1078,7 +1078,7 @@ function wireGeom(sid){
     const ws=condWires(c), colw=WV.bw/m, cx=WV.bx+(ci+.5)*colw, sp=Math.min(26,(Math.min(colw-8,100)-12)/Math.max(1,ws.length));
     ws.forEach((w,j)=>out.push({c:c,w:w,ci:ci,cx:cx,x:cx+(j-(ws.length-1)/2)*sp,key:cKey(sid,c.id,w.i)}));
   });
-  if(tm===TERMS.sw_voy)for(let i=0;i<2;i++)out.push({lead:true,x:226+39*i,y:222,key:voyKey(sid,i),w:{c:'noir',i}});
+  if(tm===TERMS.sw_voy)for(let i=0;i<2;i++)out.push({lead:true,x:WV.bx+WV.bw/2+(i?85:-85),y:222,key:voyKey(sid,i),w:{c:'noir',i}});
   return {p:p,tm:tm,cs:cs,ws:out,ents:ents};
 }
 function wireView(){
@@ -6203,7 +6203,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.85';let busy=false,reg;
+(()=>{const VERSION='1.1.86';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
