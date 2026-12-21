@@ -3681,7 +3681,7 @@ function init3d(){
   /* vides entre les pièces (hall, couloir) : sol en parquet pour ne pas laisser de trou */
   pockets().forEach(function(r){
     const t=wood.clone(); t.needsUpdate=true; t.repeat.set(r.w/200,r.h/200);
-    const top=M(0xffffff,.8); top.map=t;
+    const top=M(0xd9d9d9,.8); top.map=t;
     t.offset.set(r.x/200,-(r.y+r.h)/200);
     const m=new THREE.Mesh(new THREE.BoxGeometry(r.w,14,r.h),[sideMat,sideMat,top,sideMat,sideMat,sideMat]);
     m.position.set(r.x+r.w/2,-7,r.y+r.h/2); m.receiveShadow=true; scene.add(m);
@@ -3726,6 +3726,8 @@ function init3d(){
             const bx3=function(len,hh,th,m,u,y){const q=new THREE.Mesh(new THREE.BoxGeometry(horiz?len:th,hh,horiz?th:len),m); q.position.set(horiz?u:0,y,horiz?0:u); sh(q); dg.add(q);};
             const dh=Math.min(o.h,H)-3;
             bx3(L,dh,3.5,wd,0,o.sill+dh/2);
+            // Contact shadow at the closed door threshold, matching adjacent wall AO.
+            const da=aoStrip(horiz,b-a,TH+24); da.position.set(0,.32,0); dg.add(da);
             bx3(L-14,dh*.38,4.6,wd2,0,o.sill+dh*.28); bx3(L-14,dh*.38,4.6,wd2,0,o.sill+dh*.74);
             bx3(7,2.5,9,kn,hl?(L/2-8):-(L/2-8),o.sill+Math.min(100,dh-10));
             grp.add(dg); doorMs.push(dg); (grp.userData.dm=grp.userData.dm||[]).push(dg);
@@ -6399,7 +6401,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.103';let busy=false,reg;
+(()=>{const VERSION='1.1.104';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
