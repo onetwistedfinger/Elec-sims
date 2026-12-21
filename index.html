@@ -728,14 +728,25 @@ function switchLightPair(c){
  return q&&(q.t==='dcl'||q.t==='bd')?{p,q}:null;
 }
 // L'applique reste sur sa face de pose. Le cheminement se fait dans la pièce.
+// Choisir la face opposée pour le trajet, sans déplacer le luminaire.
+function feedFace(c,p){
+ if(!p||p.t!=='applique'||p.o||c.insideLamp!==p.id)return p;
+ const r=room(p.r);if(!r)return p;
+ const axis=w2p(r,p.s,p.x,0);
+ for(const nb of neighborWalls(r,p.s)){
+   const x=p2w(nb.r,nb.s,axis.x,axis.y).x;
+   if(x>=0&&x<=wallLen(nb.r,nb.s))return {...p,r:nb.r.id,s:nb.s,x,o:1};
+ }
+ return p;
+}
 function rearFeed(c,p){return p?.t==='applique'&&(p.o||c.insideLamp===p.id);}
 function bringInside(c,id){
  const p=sym(id);
  if(!c||!p||p.t!=='applique'||(id!==c.a&&id!==c.b))return false;
  c.insideLamp=id;
  if(c.wo)delete c.wo[id];
- const r=room(p.r);
- const outside=v=>v&&p2w(r,p.s,v.x,v.y).d<5;
+ const face=feedFace(c,p),r=room(face.r);
+ const outside=v=>v&&p2w(r,face.s,v.x,v.y).d<5;
  if(outside(c.via))c.via=null;
  if(c.vs?.some(outside))c.vs=null;
  if(!switchLightPair(c))c.dr=false;
@@ -753,7 +764,13 @@ function outsideLampDrop(p,c,rad,scale,fy){
  const margin=rad+10;
  const choices=[target,...opening.flatMap(o=>[o.x-margin,o.x+o.w+margin])];
  const clear=x=>x>=5&&x<=len-5&&opening.every(o=>x<=o.x-margin||x>=o.x+o.w+margin);
- const xd=choices.filter(clear).sort((a,b)=>Math.abs(a-target)-Math.abs(b-target))[0]??target;
+ let xd=choices.filter(clear).sort((a,b)=>Math.abs(a-target)-Math.abs(b-target))[0]??target;
+ if(c.insideLamp===p.id&&c.wo?.[p.id]==null){
+   const devices=data.placed.filter(v=>v.r===p.r&&v.s===p.s&&!v.o&&v.id!==p.id&&v.h<p.h);
+   const gap=rad+11;
+   const free=x=>clear(x)&&devices.every(v=>Math.abs(x-v.x)>=gap-.001);
+   xd=[xd,...devices.flatMap(v=>[v.x-gap,v.x+gap]),...choices].filter(free).sort((a,b)=>Math.abs(a-target)-Math.abs(b-target))[0]??xd;
+ }
  const [back,tip]=lampElbow(p,rad,scale,c);
  const corner={...w2p(r,p.s,xd,depth),h:p.h};
  const foot={...corner,h:fy};
@@ -776,7 +793,7 @@ function upperRoute(c,scale=1){
    const turn={...P,h:high};
    path=[{...P,h:y},turn];
    if(rearFeed(c,q)){
-     const [back,tip]=lampElbow(q,rad,scale,c);
+     const [back,tip]=lampElbow(feedFace(c,q),rad,scale,c);
      if(Math.abs(high-q.h)>.01)path.push({...back,h:high});
      path.push(back,tip);
    }else{
@@ -3005,7 +3022,7 @@ function condPanel(){
     const i=data.conduits.indexOf(sc); if(!sc.spec)sc.spec=JSON.parse(JSON.stringify(data.spec)); ui.eid=sc.id; const sp=sc.spec;
     for(const id of [sc.a,sc.b])if(sym(id)?.t==='applique'){
       bl+='<div class="row" style="margin:4px 0 8px"><button type="button" class="primary" data-act="bringInside" data-arg="'+esc(id)+'">Rentrer la gaine · '+esc(symLabel(id))+'</button></div>';
-      if(sc.insideLamp===id)bl+='<p class="hint">La gaine passe côté pièce et rejoint l’applique par l’arrière.</p>';
+      if(sc.insideLamp===id)bl+='<p class="hint">Passage côté '+esc(room(feedFace(sc,sym(id)).r)?.n||'pièce')+' · sortie derrière l’applique</p>';
     }
     if(switchLightPair(sc))bl+='<div class="row" style="margin:4px 0 8px"><button type="button" data-act="routeEntry" data-arg="upper" class="'+(sc.dr?'primary':'ghost')+'">↑ Par le haut</button><button type="button" data-act="routeEntry" data-arg="floor" class="'+(!sc.dr?'primary':'ghost')+'">↓ Par le sol</button><button type="button" class="ghost" data-act="routeEntry" data-arg="reset">Recentrer</button></div>';
     bl+='<div class="card"><h3>Repérage de la gaine '+(i+1)+'</h3><span class="f">Nom</span><input type="text" id="cname" maxlength="14" value="'+esc(sc.name||('G'+(i+1)))+'" aria-label="Nom de la gaine"><p class="bad" id="cwarn" role="alert" style="margin:4px 0 0"></p>'
@@ -4020,10 +4037,10 @@ function init3d(){
         return {i:l.indexOf(cp.c),n:l.length};
       };
       const whs=[];
-      const exteriorLamps=[cp.c.a,cp.c.b].map(id=>sym(id)).filter(p=>rearFeed(cp.c,p));
+      const exteriorLamps=[cp.c.a,cp.c.b].map(id=>feedFace(cp.c,sym(id))).filter(p=>rearFeed(cp.c,p));
       const lampBacks=exteriorLamps.map(p=>lampElbow(p,rad,SK,cp.c)[0]);
       const end=function(id,cc){
-        const tc=touching(id), p=sym(id); let off=(tc.i-(tc.n-1)/2)*(rad*2+1.4); const bq=ptOf(id), bs0=bq&&bq.t==='bd'&&bdSides[bq.id+'|'+cc.id]; if(bs0&&bs0.k==='N')off=bs0.off;
+        const tc=touching(id), p=feedFace(cc,sym(id)); let off=(tc.i-(tc.n-1)/2)*(rad*2+1.4); const bq=ptOf(id), bs0=bq&&bq.t==='bd'&&bdSides[bq.id+'|'+cc.id]; if(bs0&&bs0.k==='N')off=bs0.off;
         if(p){const r=room(p.r); if(!r)return null;
           if(rearFeed(cc,p)){
             const {xd,foot,points}=outsideLampDrop(p,cc,rad,SK,fy);
@@ -6269,7 +6286,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.91';let busy=false,reg;
+(()=>{const VERSION='1.1.92';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
