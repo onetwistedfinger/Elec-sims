@@ -1635,7 +1635,9 @@ function boxView(sid){
     l.forEach((e,i)=>{const ps=e.ps, o=e.o, st=(sd==='L'||sd==='R')?Math.min(9,(ps.h-12)/Math.max(1,l.length)):Math.min(14,(ps.w-14)/Math.max(1,l.length)), off=(i-(l.length-1)/2)*st; let ex,ey,cx2,cy2;
       if(sd==='L'){ex=ps.x+3;ey=ps.y+ps.h/2+off;cx2=ps.x-46;cy2=ey;} else if(sd==='R'){ex=ps.x+ps.w-3;ey=ps.y+ps.h/2+off;cx2=ps.x+ps.w+46;cy2=ey;} else if(sd==='T'){ex=ps.x+ps.w/2+off;ey=ps.y+3;cx2=ex;cy2=ps.y-46;} else {ex=ps.x+ps.w/2+off;ey=ps.y+ps.h-3;cx2=ex;cy2=ps.y+ps.h+46;}
       const c1=bxT(o.side,o.u,TIPV-4);
-      s+='<g opacity="'+opacity(o.c)+'">'+wireDraw('M'+o.px+' '+o.py+' C'+c1[0]+' '+c1[1]+' '+cx2+' '+cy2+' '+ex+' '+ey,o.w.c,3.8)+'</g>';});
+      const path='M'+o.px+' '+o.py+' C'+c1[0]+' '+c1[1]+' '+cx2+' '+cy2+' '+ex+' '+ey;
+      s+='<g opacity="'+opacity(o.c)+'">'+wireDraw(path,o.w.c,3.8)+'</g>';
+      if(ui.bxMulti)s+='<path data-act="bxSel" data-arg="'+o.key+'" d="'+path+'" fill="none" stroke="transparent" stroke-width="12" pointer-events="stroke"/>';});
   });
   wg.forEach(x=>{
     if(!visible(x.g.id))return; const ps=pos[x.g.id], all=x.ks.every(k=>sel.indexOf(k)>=0);
@@ -1651,7 +1653,7 @@ function boxView(sid){
       s+='<g opacity="'+opacity(c)+'">';
       ws.forEach(o=>{if(!showWire(o))return; const sw=wsc(c,colw), k=WK(o.w.c), x=o.u-35.5*sw, top=170*sw, bl=Math.max(0,start+12-TIPV-top);
         s+='<use href="#wt_'+k+'" x="'+x+'" y="'+TIPV+'" width="'+(71*sw)+'" height="'+top+'"/><use href="#wb_'+k+'" x="'+x+'" y="'+(TIPV+top-.5)+'" width="'+(71*sw)+'" height="'+(bl+.5)+'"/>';});
-      s+='</g><rect data-act="bxTubeIso" data-arg="'+c.id+'" data-bxc="'+c.id+'" x="'+(x0-4)+'" y="'+(start-4)+'" width="'+(tw+8)+'" height="'+(len+8)+'" style="fill:transparent;cursor:grab"/>';
+      s+='</g><rect data-act="bxTubeIso" data-arg="'+c.id+'" data-bxc="'+c.id+'" x="'+(x0-4)+'" y="'+(start-(ui.bxMulti?0:4))+'" width="'+(tw+8)+'" height="'+(len+(ui.bxMulti?4:8))+'" style="fill:transparent;cursor:grab"/>';
     });
     s+='</g>';
 
@@ -1660,7 +1662,7 @@ function boxView(sid){
     if(!showWire(o))return; const conn=!!inW[o.key], isSel=sel.indexOf(o.key)>=0;
     const hx=o.lx, hy=o.ly;
     if(isSel)s+='<circle cx="'+hx+'" cy="'+hy+'" r="7" style="fill:#2FA84F;stroke:#fff;stroke-width:1.5" pointer-events="none"/>';
-    if(!conn)s+='<line data-act="bxSel" data-arg="'+o.key+'" x1="'+o.lx+'" y1="'+o.ly+'" x2="'+o.bx+'" y2="'+o.by+'" style="stroke:transparent;stroke-width:'+(dense?12:22)+';cursor:pointer;pointer-events:stroke"/>';
+    if(!conn||ui.bxMulti)s+='<line data-act="bxSel" data-arg="'+o.key+'" x1="'+o.lx+'" y1="'+o.ly+'" x2="'+o.bx+'" y2="'+o.by+'" style="stroke:transparent;stroke-width:'+(dense?12:22)+';cursor:pointer;pointer-events:stroke"/>';
     s+='<circle class="hot" data-act="bxSel" data-arg="'+o.key+'" cx="'+hx+'" cy="'+hy+'" r="'+(dense?8:(conn?12:15))+'"/>';
   });
   Object.keys(sides).forEach(side=>{
@@ -5640,11 +5642,11 @@ function act(name,arg){
     case 'testOff':if(ui.tsw){(ui.tp=ui.tp||{})[ui.tsw]='off';testSet(ui.tsw,false);}render();break;
     case 'wireOpen':if(motorFor(arg))break;ui.bxIsoSid=null;ui.bxMulti=false;ui.bxz=1;ui.wgsel=null;ui.wire={sym:arg,w:null};ui.wmsg='';ui.wsel=[];ui.pslot=null;ui.prow=0;render();window.scrollTo(0,0);break;
     case 'wireBack':ui.bxIsoSid=null;ui.bxMulti=false;ui.wire=null;ui.wmsg='';render();break;
-    case 'bxSel':{if(ui.bxMulti&&ui.wire&&wkind(ui.wire.sym)==='box'){act('bxTubeIso',arg.split('|')[1]);break;}const a=ui.wsel||(ui.wsel=[]), j=a.indexOf(arg); if(j>=0)a.splice(j,1); else a.push(arg); ui.wmsg=''; render(); break;}
+    case 'bxSel':{const a=ui.wsel||(ui.wsel=[]), j=a.indexOf(arg); if(j>=0)a.splice(j,1); else a.push(arg); ui.wmsg=''; render(); break;}
     case 'bxIsoPick':ui.bxMulti=!ui.bxMulti;ui.bxPicked=ui.bxMulti&&ui.wgsel?[ui.wgsel]:[];render();break;
-    case 'bxIsolate':ui.bxMulti=!ui.bxMulti;ui.bxIso=[];ui.bxPicked=[];ui.wgsel=null;ui.wsel=[];ui.wmsg=ui.bxMulti?'Touche une gaine pour l’isoler ou la retirer de l’isolation.':'';render();break;
+    case 'bxIsolate':ui.bxMulti=!ui.bxMulti;ui.bxIso=[];ui.bxPicked=[];ui.wgsel=null;ui.wsel=[];ui.wmsg=ui.bxMulti?'Touche une gaine pour l’isoler ou un fil pour le sélectionner.':'';render();break;
     case 'bxTubeIso':if(ui.bxMulti){const a=ui.bxIso||(ui.bxIso=[]),i=a.indexOf(arg);if(i<0)a.push(arg);else a.splice(i,1);render();}break;
-    case 'bxWago':{if(ui.bxMulti&&ui.wire&&wkind(ui.wire.sym)==='box')break;if(ui.bxMulti){const p=ui.bxPicked||(ui.bxPicked=[]),i=p.indexOf(arg);if(i<0)p.push(arg);else p.splice(i,1);ui.wgsel=null;render();break;}ui.bxPicked=[];ui.wgsel=ui.wgsel===arg?null:arg; ui.wmsg=ui.wgsel?'Wago choisi. Choisis des fils puis touche l’icône pour les ajouter.':''; render(); break;}
+    case 'bxWago':{if(ui.bxMulti&&ui.wire&&wkind(ui.wire.sym)!=='box'){const p=ui.bxPicked||(ui.bxPicked=[]),i=p.indexOf(arg);if(i<0)p.push(arg);else p.splice(i,1);ui.wgsel=null;render();break;}ui.bxPicked=[];ui.wgsel=ui.wgsel===arg?null:arg; ui.wmsg=ui.wgsel?'Wago choisi. Choisis des fils puis touche l’icône pour les ajouter.':''; render(); break;}
     case 'bxConn':if(ui.wire){bxConn(ui.wire.sym); ui.wire.w=null;}render();break;
     case 'devWago':{if(!ui.wire)break; const sid=ui.wire.sym, key=ui.wire.w, W=data.wagos||(data.wagos=[]), inG=key?W.filter(g=>g.box===sid&&g.keys.indexOf(key)>=0)[0]:null;
       if(inG){inG.keys=inG.keys.filter(k=>k!==key); if(!inG.keys.length){data.wagos=W.filter(g=>g!==inG); if(ui.wgsel===inG.id)ui.wgsel=null;} ui.wmsg='Fil sorti du Wago.'; ui.wire.w=null;}
@@ -6352,7 +6354,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.95';let busy=false,reg;
+(()=>{const VERSION='1.1.96';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
