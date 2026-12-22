@@ -1025,7 +1025,14 @@ const VOYIMG={"on":"data:image/webp;base64,UklGRkwkAABXRUJQVlA4WAoAAAAwAAAAPwEAV
 const voyKey=(sid,i)=>cKey(sid,'voy:'+sid,i);
 function voyLit(p,S=solve()){
  const [a,b]=[0,1].map(i=>S.f('W|voy:'+p.id+'|'+i));
- return a!==b&&!!((S.live[a]&&S.nr[b])||(S.live[b]&&S.nr[a]));
+ if(a===b||!!S.live[a]===!!S.live[b])return false;
+ const other=S.live[a]?b:a;
+ if(S.nr[other])return true;
+ // Repérage entre navettes : le courant du voyant traverse la lampe
+ // sans alimenter le circuit de puissance ni relier les deux navettes.
+ const r=S.f(p.id+'#R'), v=S.f(p.id+'#V');
+ if(!((a===r&&b===v)||(a===v&&b===r)))return false;
+ return S.lamps.some(id=>S.f(id+'#L')===other&&!!S.nr[S.f(id+'#N')]);
 }
 const voyMixed={};
 function voyFace(p){
@@ -1375,7 +1382,7 @@ function wireView(){
   const sub=(symLabel(sid)?symLabel(sid)+' · ':'')+(p.t==='motor'?'Moteur de volet roulant':TYPES[p.t]||'Lumière plafond')+(rm?' · '+rm:'');
   let h='<div class="card" style="display:flex;flex-direction:column;gap:6px"><div class="wallbar"><div><div class="wname">'+esc(sub)+'</div><p class="note" style="margin:0">'+(st.tot?st.done+' fil'+(st.done>1?'s':'')+' raccordé'+(st.done>1?'s':'')+' sur '+st.tot:'Aucune gaine reliée à ce symbole : relie-le d\'abord dans l\'onglet Gaines.')+'</p></div>'+(st.ok?'<span class="wdone"><svg width="22" height="22" viewBox="-12 -12 24 24" aria-hidden="true">'+badge(0,0,10)+'</svg>Câblé</span>':'')+'</div>';
   h+='<p class="hint" style="margin:0">'+esc(ui.wmsg||'Touche un fil puis la borne où le brancher, ou glisse le bout du fil sur une entrée. Touche une entrée occupée pour débrancher. Pour un Wago : touche plusieurs fils puis l\'icône Wago ; touche un Wago pour y ajouter d\'autres fils ou le retirer.')+'</p>';
-  if(G.tm===TERMS.sw_voy)h+='<p class="sum" style="margin:0">Voyant · En simple allumage, relie un fil noir au neutre par Wago. Pour l’autre, choisis L (permanent), le retour lampe (témoin) ou la sortie opposée (repérage).</p>';
+  if(G.tm===TERMS.sw_voy)h+='<p class="sum" style="margin:0">'+(isTwoWay(sid)?'Repérage · Un fil noir sur 1, l’autre sur 2.':'Voyant · En simple allumage, relie un fil noir au neutre par Wago. Pour l’autre, choisis L (permanent), le retour lampe (témoin) ou la sortie opposée (repérage).')+'</p>';
   if(isVR(p))h+='<p class="sum" style="margin:0">L · Phase　 1 ↑ Montée　 2 ↓ Descente</p>';
   const isBoxX=false; const lst='<div>'+(G.cs.length?G.cs.map(c=>{const o=c.a===sid?c.b:c.a, n=condWires(c).filter(w=>cn[cKey(sid,c.id,w.i)]).length; return '<div class="wcond"><span class="dot" style="background:'+CCOL[c.color%CCOL.length]+'"></span><span style="flex:1;min-width:0"><b>'+esc(c.name||'G')+'</b> · '+esc(c.desc||'')+'<br><small style="color:var(--muted)">vers '+esc(ptName(o))+'</small></span><span>'+n+'/'+condWires(c).length+'</span>'+(isBoxX?'':'')+'</div>';}).join(''):'')+'</div>';
   const wsl=(ui.wsel||[]).filter(k=>G.ws.some(o=>o.key===k)), wSelG=wgD.filter(x=>x.g.id===ui.wgsel)[0];
@@ -6747,7 +6754,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.127';let busy=false,reg;
+(()=>{const VERSION='1.1.128';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
