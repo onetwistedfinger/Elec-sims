@@ -3731,10 +3731,18 @@ function init3d(){
     mesh.rotation.x=-Math.PI/2; mesh.raycast=function(){}; mesh.renderOrder=1; return mesh;
   };
   const aoStrip=function(horiz,len,wd){
-    const k=horiz?'h':'v'; if(!aoMats[k]){
-      const c=document.createElement('canvas'); c.width=horiz?4:64; c.height=horiz?64:4; const q=c.getContext('2d'), gr=horiz?q.createLinearGradient(0,0,0,64):q.createLinearGradient(0,0,64,0);
+    const size=Math.min(1024,Math.max(32,Math.ceil(len/16)*16));
+    const k=(horiz?'h':'v')+size; if(!aoMats[k]){
+      const c=document.createElement('canvas'); c.width=horiz?size:64; c.height=horiz?64:size; const q=c.getContext('2d'), gr=horiz?q.createLinearGradient(0,0,0,64):q.createLinearGradient(0,0,64,0);
       gr.addColorStop(0,'rgba(0,0,0,0)'); gr.addColorStop(.38,'rgba(0,0,0,.34)'); gr.addColorStop(.5,'rgba(0,0,0,.42)'); gr.addColorStop(.62,'rgba(0,0,0,.34)'); gr.addColorStop(1,'rgba(0,0,0,0)');
-      q.fillStyle=gr; q.fillRect(0,0,c.width,c.height); aoMats[k]=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+      q.fillStyle=gr; q.fillRect(0,0,c.width,c.height); // Feather both ends along the length of the wall.
+      const fade=horiz?q.createLinearGradient(0,0,size,0):q.createLinearGradient(0,0,0,size);
+      const edge=Math.min(.48,22/size);
+      fade.addColorStop(0,'transparent'); fade.addColorStop(edge,'black');
+      fade.addColorStop(1-edge,'black'); fade.addColorStop(1,'transparent');
+      q.globalCompositeOperation='destination-in'; q.fillStyle=fade;
+      q.fillRect(0,0,c.width,c.height);
+      aoMats[k]=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
     }
     const geo=new THREE.PlaneGeometry(horiz?len:wd,horiz?wd:len); geo.boundingBox=new THREE.Box3();
     const mesh=new THREE.Mesh(geo,aoMats[k]); mesh.rotation.x=-Math.PI/2; mesh.raycast=function(){}; mesh.renderOrder=1; return mesh;
@@ -3798,6 +3806,7 @@ function init3d(){
   });
 
   /* murs */
+  const shadowLines=new Map();
   const wallAO=75, walls=[], planes=[], doorMs=[], H=250, TH=10, furnG={};
   wallMat.vertexColors=true;
   const NRM={top:[0,-1],bottom:[0,1],left:[-1,0],right:[1,0]};
@@ -3820,7 +3829,12 @@ function init3d(){
             m.geometry.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
           }
           m.position.set((A.x+B.x)/2,(ya+yb)/2,(A.y+B.y)/2); sh(m); if(!mat)m.userData.wp=1; grp.add(m);
-          if(!mat&&ya<.01){const ap=aoStrip(horiz,horiz?Math.abs(B.x-A.x):Math.abs(B.y-A.y),wallAO); ap.position.set((A.x+B.x)/2,.3,(A.y+B.y)/2); grp.add(ap);}
+          if(!mat&&ya<.01){
+            const axis=horiz?A.y:A.x, key=(horiz?'h':'v')+axis.toFixed(3);
+            if(!shadowLines.has(key))shadowLines.set(key,{horiz,axis,ranges:[]});
+            const u=horiz?A.x:A.y,v=horiz?B.x:B.y;
+            shadowLines.get(key).ranges.push([Math.min(u,v),Math.max(u,v)]);
+          }
           return m;
         };
         const ops=data.openings.concat(virtualTwins(r,s)).filter(function(o){return o.r===r.id&&o.s===s&&o.x<iv[1]&&o.x+o.w>iv[0];}).sort(function(a,b){return a.x-b.x;});
@@ -3921,6 +3935,21 @@ function init3d(){
         }
         scene.add(grp); walls.push({g:grp,n:NRM[s],part:part,pi:grp.userData.pi,po:grp.userData.po,dm:grp.userData.dm||[]});
       });
+    });
+  });
+
+  // One contact shadow per continuous wall, including shared room boundaries.
+  shadowLines.forEach(({horiz,axis,ranges})=>{
+    const merged=[];
+    ranges.sort((a,b)=>a[0]-b[0]).forEach(([a,b])=>{
+      const last=merged[merged.length-1];
+      if(last&&a<=last[1]+.01)last[1]=Math.max(last[1],b);
+      else merged.push([a,b]);
+    });
+    merged.forEach(([a,b])=>{
+      const ap=aoStrip(horiz,b-a,wallAO),mid=(a+b)/2;
+      ap.position.set(horiz?mid:axis,.3,horiz?axis:mid);
+      scene.add(ap);
     });
   });
 
@@ -6543,7 +6572,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.116';let busy=false,reg;
+(()=>{const VERSION='1.1.117';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
