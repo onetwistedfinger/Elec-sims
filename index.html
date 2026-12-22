@@ -1219,7 +1219,7 @@ function wireGeom(sid){
     const ws=condWires(c), colw=WV.bw/m, cx=WV.bx+(ci+.5)*colw, sp=Math.min(26,(Math.min(colw-8,100)-12)/Math.max(1,ws.length));
     ws.forEach((w,j)=>out.push({c:c,w:w,ci:ci,cx:cx,x:cx+(j-(ws.length-1)/2)*sp,key:cKey(sid,c.id,w.i)}));
   });
-  if(tm===TERMS.sw_voy)for(let i=0;i<2;i++)out.push({lead:true,x:WV.bx+WV.bw/2+(i?85:-85),y:WV.by+tm.img.vh*tm.img.k/2,key:voyKey(sid,i),w:{c:'noir',i}});
+  if(tm===TERMS.sw_voy)for(let i=0;i<2;i++)out.push({lead:true,x:WV.bx+WV.bw/2+(i?63:-63),y:WV.by+tm.img.vh*tm.img.k/2,key:voyKey(sid,i),w:{c:'noir',i}});
   if(p?.t==='interrupteur')for(const [id,e] of Object.entries(ents)){
     if(pinWago(sid,id))out.push({lead:true,pin:id,x:e.x,y:e.y,key:pinKey(sid,id),w:{c:'rouge'}});
   }
@@ -1352,7 +1352,7 @@ function wireView(){
     if(o.pin)return;
     if(o.lead){
       const dest=G.ents[cn[o.key]]||o.target, x=o.x,y=o.y;
-      const d=!dest?'M'+x+' '+y+' v51':o.target?
+      const d=!dest?'M'+x+' '+y+' V'+(y+51):o.target?
         'M'+x+' '+y+' C'+x+' '+(dest.y+30)+' '+dest.x+' '+(dest.y+40)+' '+dest.x+' '+dest.y:
         'M'+x+' '+y+' C'+x+' '+(y+68)+' '+dest.x+' '+(dest.y+83)+' '+dest.x+' '+dest.y;
       s+='<circle cx="'+x+'" cy="'+y+'" r="6" fill="#17191c" stroke="#aaa"/>'+wireDraw(d,'noir',4);
@@ -6747,7 +6747,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.126';let busy=false,reg;
+(()=>{const VERSION='1.1.127';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
