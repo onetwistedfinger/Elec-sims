@@ -930,6 +930,61 @@ function setStrapGroup(oldId,ids){
   }
 }
 // Interpolate the motion of the fixed sections, keeping both terminals stationary.
+// Pair adjacent switch drops at the nearest common band.
+function switchDrop(r,end){
+  const id=end?r.c.b:r.c.a,p=sym(id),a=r.dn[end?r.dn.length-1:0];
+  if(p?.t!=='interrupteur'||p.o||r.c.wo?.[id]||!a||a.y-r.fy<22)return;
+  const [u,v]={top:[0,1],right:[-1,0],bottom:[0,-1],left:[1,0]}[p.s]||[];
+  if(u==null)return;
+  return {r,end,p,a,u,v};
+}
+function adjacentDrops(a,b){
+  if(!a||!b||a.p.r!==b.p.r||a.p.s!==b.p.s)return false;
+  const dx=b.a.x-a.a.x,dz=b.a.z-a.a.z;
+  return Math.hypot(dx,dz)<=24&&Math.abs(dx*a.u+dz*a.v)<3&&Math.abs(dx*a.v-dz*a.u)>1;
+}
+function alignSwitchDrops(tubes){
+  const pairs=new Map();
+  for(const r of tubes)if(r.pins)for(const end of [true,false]){
+    const d=switchDrop(r,end);if(!d)continue;
+    const pin=end?r.pins.at(-2):r.pins[1];
+    if(!pin?.band)continue;
+    const idx=Math.round(pin.j),count=end?r.dn.length-1-idx:idx;
+    if(Math.hypot(d.a.x-pin.band.x-pin.x,d.a.z-pin.band.z-pin.z)>132||count<6||Math.abs(r.dn[idx].y-r.fy)>1)continue;
+    if(!pairs.has(pin.band))pairs.set(pin.band,[]);
+    pairs.get(pin.band).push({...d,idx,count,pin});
+  }
+  for(const [band,list] of pairs){
+    if(band.hits.length!==2||list.length!==2||list[0].r===list[1].r||!adjacentDrops(...list))continue;
+    const [a,b]=list,{u,v}=a;
+    const x=(a.a.x+b.a.x)/2,z=(a.a.z+b.a.z)/2;
+    const X=band.x+a.pin.x,Z=band.z+a.pin.z,dx=X-x,dz=Z-z,L=Math.hypot(dx,dz);
+    if(L<12||L>130||dx*u+dz*v<6)continue;
+    const sign=(a.end?-1:1)*Math.sign(a.r.dn[a.idx+1].x*band.u+a.r.dn[a.idx+1].z*band.v-a.r.dn[a.idx-1].x*band.u-a.r.dn[a.idx-1].z*band.v);
+    const U=sign*band.u,V=sign*band.v;
+    if(!sign||dx*U+dz*V<-.1*L)continue;
+    const gap=a.r.rad+b.r.rad+.45,side=Math.sign((a.a.z-z)*u-(a.a.x-x)*v);
+    const h=Math.min(38,L*.45,a.a.y-a.r.fy-5,b.a.y-b.r.fy-5),k=L*.36;
+    for(const d of list){
+      const {r,idx,count}=d,dir=d===a?side:-side;
+      const start=(d.a.z-z)*u-(d.a.x-x)*v;
+      const finish=dir*gap/2+(b.r.rad-a.r.rad)*side/2;
+      const n=Math.max(2,Math.min(count-4,Math.round(count*(d.a.y-r.fy-h)/(d.a.y-r.fy+L))));
+      for(let j=1;j<=count;j++){
+        const p=r.dn[d.end?r.dn.length-1-j:j];
+        if(j<=n){p.set(d.a.x,d.a.y+(r.fy+h-d.a.y)*j/n,d.a.z);continue;}
+        const t=(j-n)/(count-n),s=t*t*(2-t),m=1-s;
+        const cx=x+3*m*m*s*k*u+3*m*s*s*(dx-k*U)+s*s*s*dx;
+        const cz=z+3*m*m*s*k*v+3*m*s*s*(dz-k*V)+s*s*s*dz;
+        const tx=m*m*k*u+2*m*s*(dx-k*(u+U))+s*s*k*U;
+        const tz=m*m*k*v+2*m*s*(dz-k*(v+V))+s*s*k*V;
+        const blend=Math.min(1,t/.85),w=blend*blend*(3-2*blend);
+        const off=(start+(finish-start)*w)/(Math.hypot(tx,tz)||1);
+        p.set(cx-tz*off,r.fy+h*(1-t)**3,cz+tx*off);
+      }
+    }
+  }
+}
 function shiftBundle(r){
   if(!r.pins?.length)return;
   const pts=r.dn,arc=[0];
@@ -1033,6 +1088,17 @@ function strapFloor(rows,probe=false){
   if(probe)return best.at(-1)?.s||0;
   if(!best.length||best.at(-1).s<45)return [];
   const total=best.at(-1).s,fade=Math.min(32,total*.27), order=rows.map((r,k)=>({k,d:best.reduce((n,q)=>n+q.hits[k].d,0)/best.length})).sort((a,b)=>a.d-b.d);
+  if(rows.length===2){
+    for(const q of [best[0],best.at(-1)]){
+      const drops=rows.map((r,k)=>switchDrop(r,q.hits[k].j>r.dn.length/2));
+      if(!adjacentDrops(...drops))continue;
+      const [a,b]=drops;
+      if(Math.hypot(a.a.x-q.x,a.a.z-q.z)>132)continue;
+      const side=((a.a.z-b.a.z)*a.u-(a.a.x-b.a.x)*a.v)*(a.end?-1:1);
+      if(order[0].k!==(side<0?0:1))order.reverse();
+      break;
+    }
+  }
   const width=rows.reduce((n,r)=>n+2*r.rad+.45,0),offset=[];
   let edge=-width/2;
   for(const {k} of order){offset[k]=edge+rows[k].rad+.225;edge+=2*rows[k].rad+.45;}
@@ -4903,6 +4969,7 @@ function init3d(){
       }
     }
     tubes.forEach(shiftBundle);
+    alignSwitchDrops(tubes);
     draws.forEach(draw=>draw());
   };
   buildCond();
@@ -7151,7 +7218,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.137';let busy=false,reg;
+(()=>{const VERSION='1.1.138';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
