@@ -911,6 +911,69 @@ function shutterRoute(c,scale=1,radius=0){
 }
 function routeDist(p,q){return Math.hypot(p.x-q.x,p.y-q.y,p.h-q.h);}
 function routeLength(path){return path.reduce((l,p,i)=>i?l+routeDist(p,path[i-1]):0,0);}
+
+// Sample perpendicular sections of the first floor run. Retain the longest
+// continuous section traversed in order by every tube (either direction).
+function strapFloor(rows){
+  if(rows.length<2)return [];
+  const ref=rows[0].dn, floor=(r,p)=>Math.abs(p.y-r.fy)<.08;
+  let run=[],best=[];
+  for(let i=1;i<ref.length-1;i++){
+    const p=ref[i],a=ref[i-1],b=ref[i+1],len=Math.hypot(b.x-a.x,b.z-a.z);
+    if(!floor(rows[0],p)||len<.01){run=[];continue;}
+    const u=(b.x-a.x)/len,v=(b.z-a.z)/len;
+    const hits=rows.map((r,k)=>{
+      if(!k)return {j:i,d:0};
+      let hit=null;
+      for(let j=1;j<r.dn.length;j++){
+        const A=r.dn[j-1],B=r.dn[j];
+        if(!floor(r,A)||!floor(r,B))continue;
+        const x=B.x-A.x,z=B.z-A.z,h=x*u+z*v;
+        if(Math.abs(h)<Math.max(.001,.68*Math.hypot(x,z)))continue;
+        const t=((p.x-A.x)*u+(p.z-A.z)*v)/h;
+        if(t<-.00001||t>1.00001)continue;
+        const d=(A.z-p.z+t*z)*u-(A.x-p.x+t*x)*v;
+        if(Math.abs(d)<48&&(!hit||Math.abs(d)<Math.abs(hit.d)))hit={j:j-1+t,d};
+      }
+      return hit;
+    });
+    if(hits.includes(null)){run=[];continue;}
+    const prev=run[run.length-1],ds=prev?Math.hypot(p.x-prev.x,p.z-prev.z):0;
+    if(prev&&(u*prev.u+v*prev.v<.9||hits.some((h,k)=>Math.abs(h.d-prev.hits[k].d)>ds*2+1||
+      (run.length>1&&(h.j-prev.hits[k].j)*(prev.hits[k].j-run[run.length-2].hits[k].j)<=0))))run=[];
+    run.push({x:p.x,z:p.z,u,v,hits,s:run.length?prev.s+ds:0});
+    if(!best.length||run.at(-1).s>best.at(-1).s)best=run;
+  }
+  if(!best.length||best.at(-1).s<45)return [];
+  const total=best.at(-1).s,fade=Math.min(46,total*.36), order=rows.map((r,k)=>({k,d:best.reduce((n,q)=>n+q.hits[k].d,0)/best.length})).sort((a,b)=>a.d-b.d);
+  const width=rows.reduce((n,r)=>n+2*r.rad+.45,0),offset=[];
+  let edge=-width/2;
+  for(const {k} of order){offset[k]=edge+rows[k].rad+.225;edge+=2*rows[k].rad+.45;}
+  for(const q of best){
+    const center=q.hits.reduce((n,h)=>n+h.d,0)/rows.length;
+    q.x-=q.v*center;q.z+=q.u*center;
+    const t=Math.min(1,q.s/fade,(total-q.s)/fade);
+    q.mix=t*t*(3-2*t);
+  }
+  rows.forEach((r,k)=>{
+    for(let i=1;i<best.length;i++){
+      const a=best[i-1],b=best[i],lo=a.hits[k].j,hi=b.hits[k].j;
+      for(let j=Math.ceil(Math.min(lo,hi));j<Math.max(lo,hi);j++){
+        const p=r.dn[j];if(!j||j===r.dn.length-1||!floor(r,p))continue;
+        const t=(j-lo)/(hi-lo),mix=a.mix*(1-t)+b.mix*t,d=offset[k];
+        p.x+=mix*((a.x-a.v*d)*(1-t)+(b.x-b.v*d)*t-p.x);
+        p.z+=mix*((a.z+a.u*d)*(1-t)+(b.z+b.u*d)*t-p.z);
+      }
+    }
+  });
+  const n=1+Math.floor((total-2*fade)/60);
+  return Array.from({length:n},(_,i)=>{
+    const s=n===1?total/2:fade+i*(total-2*fade)/(n-1);
+    const q=best.reduce((a,b)=>Math.abs(a.s-s)<Math.abs(b.s-s)?a:b);
+    return {...q,width,height:Math.max(...rows.map(r=>r.fy+r.rad))+.35};
+  });
+}
+let strapReady=false;
 function conduitPaths(scale=1){
   const out=[], placed=[], N=40;
   const maxW=Math.max.apply(null,[3.6].concat(data.conduits.map(c=>WPX[c.diam]||3.6)));
@@ -3265,6 +3328,11 @@ function condPanel(){
     +'</div>';
     +(data.conduits.length?'<button type="button" class="ghost" data-act="again">Même contenu</button>':'')
     +'</div></div>';
+  if(ui.straps){
+    const n=ui.straps.length;
+    return ['<div class="card"><h3>Feuillards · '+n+' gaines</h3><p class="hint">Sélectionne au moins deux gaines au sol dans la vue 3D ou la liste. Vérifie l’aperçu. Les gaines sélectionnées quitteront leur groupe précédent à la pose.</p>'+msg+'<div class="row"><button class="ghost" data-act="strapCancel">Annuler</button><button class="primary" data-act="strapApply" '+(n<2?'disabled':'')+'>Poser les feuillards</button></div></div>','',conduitList()];
+  }
+  top+='<div class="row"><button class="ghost" data-act="strapStart">Feuillards</button>'+(cond(ui.selC)?.strap?'<button class="ghost" data-act="strapRemove">Retirer les feuillards</button>':'')+'</div>';
   let bl='';
   const sc=ui.selC&&data.conduits.find(c=>c.id===ui.selC);
   if(sc){
@@ -3292,7 +3360,7 @@ function conduitList(){
   if(!data.conduits.length)return '<div class="card"><p class="sum" style="margin:0">Aucune gaine tirée pour l\'instant.</p></div>';
   const lens={}; conduitPaths().forEach(o=>{lens[o.c.id]=o.route?routeLength(o.route):polyLen(o.base);});
   return '<div class="card"><h3>Gaines ('+data.conduits.length+')</h3>'+data.conduits.map((c,i)=>
-    '<div class="item'+(ui.selC===c.id?' cur':'')+'"><button type="button" class="lnk" data-act="selC" data-arg="'+c.id+'"><i class="dot" style="background:'+CCOL[(c.color||0)%CCOL.length]+'"></i><span><p class="t">'+esc(c.name||('G'+(i+1)))+' · '+esc(ptName(c.a))+' → '+esc(ptName(c.b))+'</p><p class="d">'+esc(c.desc)+' · ≈ '+fm(lens[c.id]||0)+'</p></span></button></div>').join('')+'</div>';
+    '<div class="item'+(ui.straps?.includes(c.id)||ui.selC===c.id?' cur':'')+'"><button type="button" class="lnk" data-act="selC" data-arg="'+c.id+'"><i class="dot" style="background:'+CCOL[(c.color||0)%CCOL.length]+'"></i><span><p class="t">'+(ui.straps?.includes(c.id)?'✓ ':c.strap?'⛓ ':'')+esc(c.name||('G'+(i+1)))+' · '+esc(ptName(c.a))+' → '+esc(ptName(c.b))+'</p><p class="d">'+esc(c.desc)+' · ≈ '+fm(lens[c.id]||0)+'</p></span></button></div>').join('')+'</div>';
 }
 function redrawPlan(){if(ui.v3&&(ui.mode==='rooms'||ui.mode==='syms'||ui.mode==='cond'||ui.mode==='furn')&&!$('#planBox')){render();return;} const bx=$('#planBox'); if(bx)(bx.querySelector('.planClip')||bx).innerHTML=planSVG(); liveInfo();}
 
@@ -4339,6 +4407,7 @@ function init3d(){
   const buildCond=function(){
     while(condG.children.length){const o=condG.children.pop(); o.traverse(function(m){if(m.geometry)m.geometry.dispose(); if(m.material)m.material.dispose();});}
     condPick=[]; condHandles=[]; condWH=[]; condEnds=[];
+    strapReady=false;
     if(ui.hideTubes)return;
     const V=THREE.Vector3, inter3=(ui.mode==='cond')&&ui.v3&&ui.stage==='idle', pickPh=ui.stage==='pickA'||ui.stage==='pickB';
     const bdSides={}, HB=7*BDS, DIRS={N:[0,-1],S:[0,1],E:[1,0],W:[-1,0]};
@@ -4389,6 +4458,7 @@ function init3d(){
         g[0].sort(function(a,b){return Math.abs(a.d)-Math.abs(b.d);}).forEach(function(e,j){wbd[p.id+'|'+e.c.id]={k:'S',s:g[1],j:j,m:g[0].length};});
       });
     });
+    const tubes=[], draws=[];
     cpaths().forEach(function(cp){
       const rad=(cp.c.diam||20)/20*1.7, fy=rad+.4;
       // Seules les gaines qui arrivent par le bas se partagent cette entrée.
@@ -4598,7 +4668,9 @@ function init3d(){
           v.addScaledVector(delta,1-t*t*(3-2*t));
         }
       });
-      const sel=ui.selC===cp.c.id, dimmed=(ui.selC&&!sel)||pickPh, col=sel?0x4DABF7:0x1C7ED6;
+      tubes.push({c:cp.c,dn,fy,rad});
+      draws.push(()=>{
+      const chosen=ui.straps?.includes(cp.c.id),sel=ui.selC===cp.c.id, dimmed=(ui.straps?.length?!chosen:ui.selC&&!sel)||pickPh, col=chosen?0x16b981:sel?0x4DABF7:0x1C7ED6;
       const runs=[]; let cr=null;
       dn.forEach(function(v){
         const ins=v.y<fy+1&&inFurn3(v.x,v.z);
@@ -4645,7 +4717,36 @@ function init3d(){
           hh.position.copy(hv.position); condG.add(hh); condEnds.push({cid:cp.c.id,end:q[0],hit:hh});
         });
       }
+      });
     });
+    const groups=new Map();
+    for(const row of tubes){
+      const id=row.c.strap;
+      if(!id||(ui.straps?.length>=2&&ui.straps.includes(row.c.id)))continue;
+      if(!groups.has(id))groups.set(id,[]);
+      groups.get(id).push(row);
+    }
+    const preview=tubes.filter(r=>ui.straps?.includes(r.c.id));
+    if(preview.length>=2)groups.set(null,preview);
+    for(const [id,rows] of groups){
+      const bands=strapFloor(rows);
+      if(id===null)strapReady=bands.length>0&&rows.length===ui.straps.length;
+      for(const q of bands){
+        const g=new THREE.Group(),mat=M(0xdad7ca,.54);
+        g.position.set(q.x,0,q.z);g.rotation.y=-Math.atan2(q.v,q.u);
+        function strip(y,z,h,w){
+          const mesh=new THREE.Mesh(new THREE.BoxGeometry(3.2,h,w),mat);
+          mesh.position.set(0,y,z);sh(mesh);g.add(mesh);
+        }
+        strip(q.height,0,.55,q.width+1);
+        for(const sign of [-1,1]){
+          strip(q.height/2,sign*(q.width/2+.24),q.height,.5);
+          strip(.3,sign*(q.width/2+1.25),.5,2.5);
+        }
+        condG.add(g);
+      }
+    }
+    draws.forEach(draw=>draw());
   };
   buildCond();
 
@@ -4944,7 +5045,7 @@ function init3d(){
       aim(e,true); const th=ray.intersectObjects(condPick,false); tapC=th.length?th[0].object.userData.cid:null;
       if(!tapC&&condPick.length){const bb=cv.getBoundingClientRect(); let best=26, bv=new THREE.Vector3();
         condPick.forEach(function(ph){const cr=ph.userData.crv; if(!cr)return; cr.getPoints(60).forEach(function(p){bv.copy(p).project(camera); const px=bb.left+(bv.x*.5+.5)*bb.width, py=bb.top+(-bv.y*.5+.5)*bb.height, d=Math.hypot(px-e.clientX,py-e.clientY); if(d<best){best=d; tapC=ph.userData.cid;}});});}
-      if(!ui.clock)startTubeDrag(e);
+      if(!ui.clock&&!ui.straps)startTubeDrag(e);
     }
     if(ui.stage==='pickA'||ui.stage==='pickB'){const id=pickSym(e); if(id){onPoint(id);} return;}
     if(ui.tool&&(ui.tool.c==='sym'||ui.tool.c==='pt')){mode='place'; updPlace(e); drawNow(); return;}
@@ -5007,7 +5108,7 @@ function init3d(){
     if(mode==='move'){mode='cam'; save(); render(); return;}
     if(mode==='cam'&&tapS&&!moved&&Object.keys(ptrs).length===0&&e.type==='pointerup'&&ui.mode==='test'){const id2=tapS; tapS=null; testPick(id2); render(); return;}
     if(mode==='cam'&&tapS&&!moved&&Object.keys(ptrs).length===0&&e.type==='pointerup'){ui.wire={sym:tapS,w:null}; ui.wmsg=''; tapS=null; render(); window.scrollTo(0,0); return;}
-    if(mode==='cam'&&tapC&&!moved&&Object.keys(ptrs).length===0){ui.selC=tapC; ui.selS=null; ui.msg=''; tapC=null; render(); return;}
+    if(mode==='cam'&&tapC&&!moved&&Object.keys(ptrs).length===0){if(ui.straps){const cid=tapC;tapC=null;act('selC',cid);return;}ui.selC=tapC; ui.selS=null; ui.msg=''; tapC=null; render(); return;}
     mode='cam'; if(ghost)dropGhost(); drawNow();
   };
   cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up);
@@ -6012,7 +6113,7 @@ view.addEventListener('pointerdown',function(e){
 
 /* Actions */
 let wallRowHtml='',wallGlueHtml='',wallHintHtml='';
-function resetSel(){ui.zv=null;ui.pre=null;ui.tmsg='';ui.wire=null;ui.wmsg='';ui.cut=false;ui.cutMark=null;ui.stage='idle';ui.a=null;ui.msg='';ui.selF=null;ui.selS=null;ui.selO=null;ui.selC=null;ui.vb=null;ui.ghost=null;ui.tool=null;ui.redo=null;}
+function resetSel(){ui.straps=null;ui.zv=null;ui.pre=null;ui.tmsg='';ui.wire=null;ui.wmsg='';ui.cut=false;ui.cutMark=null;ui.stage='idle';ui.a=null;ui.msg='';ui.selF=null;ui.selS=null;ui.selO=null;ui.selC=null;ui.vb=null;ui.ghost=null;ui.tool=null;ui.redo=null;}
 function dropSymbols(pred){
   const ids=data.placed.filter(pred).map(p=>p.id);
   data.placed=data.placed.filter(p=>!pred(p));
@@ -6163,7 +6264,7 @@ function act(name,arg){
     case 'v3piv':if(arg!==undefined){ui.piv=arg||null; const pp=pivotPt(); if(ui.cam3){ui.cam3.tx=pp.x; ui.cam3.tz=pp.z;}} else cyclePivot(); render(); break;
     case 'cut':ui.cut=ui.cut?false:'pick';ui.cutMark=null;render();break;
     case 'v3d':set3dView(arg);break;
-    case 'v3':ui.v3=(arg==='3d');ui.tool=null;ui.cw=false;ui.cut=false;ui.cutMark=null;render();break;
+    case 'v3':ui.v3=(arg==='3d');if(!ui.v3)ui.straps=null;ui.tool=null;ui.cw=false;ui.cut=false;ui.cutMark=null;render();break;
     case 'shot3':{
       if(!T3)break;
       const r=T3.renderer, ratio=r.getPixelRatio(), size=r.getSize(new THREE.Vector2());
@@ -6261,7 +6362,24 @@ function act(name,arg){
     case 'addWire':{const f=tg().fils; if(f.length<8){f.push({c:'noir',s:f[f.length-1].s});spFit(tg());spChanged();save();render();} break;}
     case 'rmWire':if(tg().fils.length>1){tg().fils.splice(+arg,1);spFit(tg());spChanged();save();render();}break;
     case 'delConduit':data.conduits=data.conduits.filter(c=>c.id!==arg);if(ui.selC===arg)ui.selC=null;save();render();break;
-    case 'selC':ui.selC=ui.selC===arg?null:arg;ui.msg='';render();break;
+        case 'strapStart':ui.straps=ui.selC?[ui.selC]:[];ui.selC=null;ui.v3=true;ui.hideTubes=false;ui.stage='idle';ui.pre=null;ui.msg='';strapReady=false;render();break;
+    case 'strapCancel':ui.straps=null;ui.msg='';render();break;
+    case 'strapRemove':{
+      const group=cond(ui.selC)?.strap;
+      if(group){data.conduits.forEach(c=>{if(c.strap===group)delete c.strap;});save();}
+      ui.msg='';render();break;
+    }
+    case 'strapApply':{
+      if(!ui.straps||ui.straps.length<2)break;
+      if(!strapReady||!ui.v3||ui.hideTubes){ui.msg='Garde la vue 3D et rapproche les tracés sur au moins 45 cm au sol.';render();break;}
+      const group=nid('strap');
+      data.conduits.forEach(c=>{if(ui.straps.includes(c.id))c.strap=group;});
+      ui.straps=null;ui.msg='Feuillards posés.';save();render();break;
+    }
+    case 'selC':if(ui.straps){
+      ui.straps=ui.straps.includes(arg)?ui.straps.filter(id=>id!==arg):ui.straps.concat(arg);
+      strapReady=false;ui.keepSc=true;ui.msg='';render();break;
+    }ui.selC=ui.selC===arg?null:arg;ui.msg='';render();break;
     case 'bringInside':{if(bringInside(cond(ui.selC),arg)){if(ui.v3&&wallView3()==='trans')ui.w3='full';save();render();}break;}
     case 'routeEntry':{chooseConduitRoute(cond(ui.selC),arg);save();render();break;}
     case 'deselC':ui.selC=null;ui.msg='';render();break;
@@ -6339,7 +6457,7 @@ view.addEventListener('click',function(e){
   if((el=t.closest('[data-pk]'))){const p=el.dataset.pk.split('|').map(Number); addRect({x:p[0],y:p[1],w:p[2],h:p[3]}); return;}
   if((el=t.closest('[data-wall]'))&&(ui.mode==='syms'||(ui.mode==='cond'&&ui.stage==='idle'))&&!ui.tool&&!ui.cut){openWall(el.dataset.wall);return;}
   if((el=t.closest('[data-cwsym]'))&&ui.mode==='cond'){ if(ui.stage==='pickA'||ui.stage==='pickB'){onPoint(el.dataset.cwsym);} return;}
-  if((el=t.closest('[data-cid]'))&&ui.mode==='cond'&&ui.stage==='idle'){ui.selC=el.dataset.cid;ui.msg='';ui.keepSc=true;render();return;}
+  if((el=t.closest('[data-cid]'))&&ui.mode==='cond'&&ui.stage==='idle'){if(ui.straps){act('selC',el.dataset.cid);return;}ui.selC=el.dataset.cid;ui.msg='';ui.keepSc=true;render();return;}
   if((el=t.closest('[data-room]'))){
     if((ui.mode==='rooms'||ui.mode==='cond'||ui.mode==='syms')&&ui.cut==='addw'){
       const pt=svgPt('#planSvg',e,0), rr=room(el.dataset.room);
@@ -6845,7 +6963,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.132';let busy=false,reg;
+(()=>{const VERSION='1.1.133';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
