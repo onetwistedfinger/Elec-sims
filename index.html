@@ -914,6 +914,18 @@ function routeLength(path){return path.reduce((l,p,i)=>i?l+routeDist(p,path[i-1]
 
 // Sample perpendicular sections of the first floor run. Retain the longest
 // continuous section traversed in order by every tube (either direction).
+function strapIds(c){
+  return Array.isArray(c?.strap)?c.strap:c?.strap?[c.strap]:[];
+}
+function strapMembers(id){return data.conduits.filter(c=>strapIds(c).includes(id));}
+function setStrapGroup(oldId,ids){
+  const next=ids.length?nid('strap'):null;
+  for(const c of data.conduits){
+    const groups=strapIds(c).filter(id=>id!==oldId);
+    if(next&&ids.includes(c.id))groups.push(next);
+    if(groups.length)c.strap=groups;else delete c.strap;
+  }
+}
 function strapFloor(rows){
   if(rows.length<2)return [];
   const ref=rows[0].dn, floor=(r,p)=>Math.abs(p.y-r.fy)<.08;
@@ -937,7 +949,8 @@ function strapFloor(rows){
       }
       return hit;
     });
-    if(hits.includes(null)){run=[];continue;}
+    // Leave the previous bands and the adjacent curve samples fixed.
+    if(hits.some((h,k)=>!h||rows[k].fixed?.some(j=>Math.abs(h.j-j)<=2))){run=[];continue;}
     const prev=run[run.length-1],ds=prev?Math.hypot(p.x-prev.x,p.z-prev.z):0;
     if(prev&&(u*prev.u+v*prev.v<.9||hits.some((h,k)=>Math.abs(h.d-prev.hits[k].d)>ds*2+1||
       (run.length>1&&(h.j-prev.hits[k].j)*(prev.hits[k].j-run[run.length-2].hits[k].j)<=0))))run=[];
@@ -3330,9 +3343,14 @@ function condPanel(){
     +'</div></div>';
   if(ui.straps){
     const n=ui.straps.length;
-    return ['<div class="card"><h3>Feuillards · '+n+' gaines</h3><p class="hint">Sélectionne au moins deux gaines au sol dans la vue 3D ou la liste. Vérifie l’aperçu. Les gaines sélectionnées quitteront leur groupe précédent à la pose.</p>'+msg+'<div class="row"><button class="ghost" data-act="strapCancel">Annuler</button><button class="primary" data-act="strapApply" '+(n<2?'disabled':'')+'>Poser les feuillards</button></div></div>','',conduitList()];
+    return ['<div class="card"><h3>Feuillards · '+n+' gaines</h3><p class="hint">Sélectionne au moins deux gaines au sol dans la vue 3D ou la liste. Vérifie l’aperçu. Une gaine peut appartenir à plusieurs groupes sur des portions différentes.</p>'+msg+'<div class="row"><button class="ghost" data-act="strapCancel">Annuler</button><button class="primary" data-act="strapApply" '+(n<2?'disabled':'')+'>Poser les feuillards</button></div></div>','',conduitList()];
   }
-  top+='<div class="row"><button class="ghost" data-act="strapStart">Feuillards</button>'+(cond(ui.selC)?.strap?'<button class="ghost" data-act="strapRemove">Retirer les feuillards</button>':'')+'</div>';
+  top+='<div class="row"><button class="ghost" data-act="strapStart">Feuillards</button></div>';
+  for(const id of strapIds(cond(ui.selC))){
+    const members=strapMembers(id);
+    if(members.length<2)continue;
+    top+='<div class="card"><strong>Feuillards · '+members.map(c=>esc(c.name||c.id)).join(' + ')+'</strong><div class="row"><button class="ghost" data-act="strapEdit" data-arg="'+esc(id)+'">Modifier</button><button class="ghost" data-act="strapRemove" data-arg="'+esc(id)+'">Retirer ce groupe</button></div></div>';
+  }
   let bl='';
   const sc=ui.selC&&data.conduits.find(c=>c.id===ui.selC);
   if(sc){
@@ -4720,18 +4738,20 @@ function init3d(){
       });
     });
     const groups=new Map();
-    for(const row of tubes){
-      const id=row.c.strap;
-      if(!id||(ui.straps?.length>=2&&ui.straps.includes(row.c.id)))continue;
+    for(const row of tubes)for(const id of strapIds(row.c)){
+
+      if(ui.straps&&id===ui.strapEdit)continue;
       if(!groups.has(id))groups.set(id,[]);
       groups.get(id).push(row);
     }
     const preview=tubes.filter(r=>ui.straps?.includes(r.c.id));
     if(preview.length>=2)groups.set(null,preview);
-    for(const [id,rows] of groups){
+    const ordered=Array.from(groups).sort(([a],[b])=>a===null?1:b===null?-1:String(a).localeCompare(String(b),'en',{numeric:true}));
+    for(const [id,rows] of ordered){
       const bands=strapFloor(rows);
       if(id===null)strapReady=bands.length>0&&rows.length===ui.straps.length;
       for(const q of bands){
+        rows.forEach((r,k)=>(r.fixed||(r.fixed=[])).push(q.hits[k].j));
         const g=new THREE.Group(),mat=M(0xdad7ca,.54);
         g.position.set(q.x,0,q.z);g.rotation.y=-Math.atan2(q.v,q.u);
         function strip(y,z,h,w){
@@ -6362,18 +6382,18 @@ function act(name,arg){
     case 'addWire':{const f=tg().fils; if(f.length<8){f.push({c:'noir',s:f[f.length-1].s});spFit(tg());spChanged();save();render();} break;}
     case 'rmWire':if(tg().fils.length>1){tg().fils.splice(+arg,1);spFit(tg());spChanged();save();render();}break;
     case 'delConduit':data.conduits=data.conduits.filter(c=>c.id!==arg);if(ui.selC===arg)ui.selC=null;save();render();break;
-        case 'strapStart':ui.straps=ui.selC?[ui.selC]:[];ui.selC=null;ui.v3=true;ui.hideTubes=false;ui.stage='idle';ui.pre=null;ui.msg='';strapReady=false;render();break;
+        case 'strapEdit':case 'strapStart':ui.strapEdit=name==='strapEdit'?arg:null;ui.straps=ui.strapEdit?strapMembers(arg).map(c=>c.id):ui.selC?[ui.selC]:[];ui.selC=null;ui.v3=true;ui.hideTubes=false;ui.stage='idle';ui.pre=null;ui.msg='';strapReady=false;render();break;
     case 'strapCancel':ui.straps=null;ui.msg='';render();break;
     case 'strapRemove':{
-      const group=cond(ui.selC)?.strap;
-      if(group){data.conduits.forEach(c=>{if(c.strap===group)delete c.strap;});save();}
+      if(!strapIds(cond(ui.selC)).includes(arg))break;
+      setStrapGroup(arg,[]);save();
       ui.msg='';render();break;
     }
     case 'strapApply':{
       if(!ui.straps||ui.straps.length<2)break;
-      if(!strapReady||!ui.v3||ui.hideTubes){ui.msg='Garde la vue 3D et rapproche les tracés sur au moins 45 cm au sol.';render();break;}
-      const group=nid('strap');
-      data.conduits.forEach(c=>{if(ui.straps.includes(c.id))c.strap=group;});
+      if(!strapReady||!ui.v3||ui.hideTubes){ui.msg='Il faut au moins 45 cm de trajet commun libre au sol. Pour compléter un groupe, sélectionne une de ses gaines puis « Modifier ».';render();break;}
+      setStrapGroup(ui.strapEdit,ui.straps);
+
       ui.straps=null;ui.msg='Feuillards posés.';save();render();break;
     }
     case 'selC':if(ui.straps){
@@ -6963,7 +6983,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.133';let busy=false,reg;
+(()=>{const VERSION='1.1.134';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
