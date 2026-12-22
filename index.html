@@ -1,4 +1,28 @@
-<!doctype html><html lang="fr"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><title>Elec Simulator</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#F4F1EA"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="apple-touch-icon" href="icon-180.png"></head><body>
+<!doctype html><html lang="fr"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><title>Elec Simulator</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#F4F1EA"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="apple-touch-icon" href="icon-180.png"><style>
+body:has(#wtray){padding-bottom:calc(144px + env(safe-area-inset-bottom))}
+#appSettings{max-width:560px;margin:20px auto;padding:12px;background:var(--surface);border-radius:14px}
+.wbar{display:flex;align-items:center;gap:8px;position:relative;z-index:10}
+.wbar .seg{flex:1}
+.wbar button,#wtray button{font-size:13px;min-height:40px;padding:6px 10px}
+.wbar summary{list-style:none;font-size:23px;width:40px;text-align:center}
+.wbar details div{position:absolute;top:100%;right:0;background:var(--surface);padding:14px;border-radius:12px;box-shadow:0 6px 20px #0002}
+#wtray{position:fixed;bottom:80px;left:0;right:0;margin:auto;max-width:560px;height:min(68dvh,590px);z-index:25;background:var(--surface);border-radius:20px 20px 0 0;box-shadow:0 -4px 20px #0002;transform:translateY(calc(100% - 48px));transition:transform .22s ease;overflow:hidden}
+#wtray.expanded{transform:translateY(0)}
+#wtray #wgrip{touch-action:none;width:100%;height:48px;display:flex;justify-content:space-between;align-items:center;position:relative;padding:13px 18px 4px;background:transparent;color:var(--ink);border:0;font-size:16px;font-weight:650}
+#wgrip:before{content:'';position:absolute;top:6px;left:calc(50% - 19px);width:38px;height:4px;background:#94a3b8;border-radius:4px}
+#wgrip span{font-size:13px;color:#258345;margin-left:auto;margin-right:12px}
+.wbody{overflow:auto;overscroll-behavior:contain;height:calc(100% - 48px);padding:0 16px 20px}
+.wbody .row{margin:4px 0 10px;gap:6px}
+.wbody .seg{margin:8px 0;background:var(--bg)}
+.wbody summary{padding:12px 0;cursor:pointer;font-weight:650;overflow-wrap:anywhere}
+.wbody small{float:right;font-weight:500}
+.wbody progress{display:block;width:100%;height:6px;margin-top:6px;accent-color:#299856}
+.wbody strong{font-size:12px}
+#wtray .partial{color:#934508;background:#fff0d9;border-color:#dc8927}
+#view:has(#wtray) .v3d{height:clamp(280px,calc(100dvh - 242px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),75dvh)}
+#view:has(#wtray) .lvb{flex-wrap:nowrap;overflow:auto}
+#view:has(#wtray) .lvb button{white-space:nowrap;min-height:36px;font-size:13px}
+</style></head><body>
 
 <meta name="claude:viewport-fit-sides" content="cover">
 
@@ -19,7 +43,7 @@ html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}
 select,input,textarea{font-size:16px!important}
 body{
   background:var(--bg); color:var(--ink); font-family:var(--font-body); font-size:14px; line-height:1.45;
-  padding-block:14px 96px;
+  padding-block:max(14px,env(safe-area-inset-top)) 96px;
   padding-left:max(16px,env(safe-area-inset-left,0px));
   padding-right:max(16px,env(safe-area-inset-right,0px));
 }
@@ -2041,11 +2065,59 @@ function panelView(sid){
   h+='</div>';
   return h;
 }
+const tray={open:false,filter:0,rooms:new Set()};
 function wireList(){
-  const ids=data.placed.filter(p=>tmOf(p.id)||p.t==='tableau'||p.t==='bd').map(p=>p.id).concat(data.points.filter(q=>q.t==='bd'||q.t==='dcl').map(q=>q.id));
-  if(!ids.length)return '<p class="hint">Place des prises, interrupteurs ou un tableau, relie-les par des gaines, puis câble-les ici.</p>';
-  return '<span class="sec">Appareils, boîtes de dérivation et tableau à câbler</span><div class="row" style="margin-top:0">'+ids.map(id=>{const st=wireStat(id), p=sym(id), r=p?room(p.sourceRoom||p.r):null, nm=symLabel(id)||TYPES[(p||ptOf(id)).t]; return '<button type="button" class="ghost'+(st.ok?' ok2':'')+'" data-act="wireOpen" data-arg="'+id+'">'+(st.ok?'✓ ':'')+esc(nm+(r?' · '+r.n:''))+(st.tot&&!st.ok?' ('+st.done+'/'+st.tot+')':'')+'</button>';}).join('')+'</div>';
+  const groups=new Map(), quick=[];let completed=0;
+  const devices=data.placed.filter(p=>tmOf(p.id)||['tableau','bd'].includes(p.t)).concat(data.points.filter(p=>['bd','dcl'].includes(p.t)));
+  for(const p of devices){
+    const r=room(p.sourceRoom||p.r)||data.rooms.find(r=>p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h);
+    const st=wireStat(p.id), special=['tableau','bd'].includes(p.t);
+    if(st.ok)completed++;
+    const title=(symLabel(p.id)||TYPES[p.t]||p.t)+(special&&r?' · '+r.n:'');
+    const btn='<button type="button" class="ghost '+(st.ok?'ok2':st.done?'partial':'')+'" data-act="wireOpen" data-arg="'+esc(p.id)+'">'+(st.ok?'✓ ':'')+esc(title)+(st.tot&&!st.ok?' · '+st.done+'/'+st.tot:'')+'</button>';
+    if(special){quick.push(btn);continue;}
+    if(!groups.has(r))groups.set(r,[]);
+    groups.get(r).push({btn,ok:st.ok,type:({S:'Interrupteurs',P:'Prises',L:'Éclairage'})[GRP[p.t]]||'Autres'});
+  }
+  let rows='';
+  for(const [r,items] of groups){
+    const key=String(r?.id??'unknown'), count=items.filter(i=>i.ok).length;
+    const visible=items.filter(i=>!tray.filter||i.ok===(tray.filter===2));
+    if(!visible.length)continue;
+    const pct=Math.round(count*100/items.length);
+    rows+='<details data-roomkey="'+esc(key)+'" '+(tray.rooms.has(key)?'open':'')+'><summary><span>'+esc(r?.n||'Hors pièce')+'</span><small>'+count+'/'+items.length+' · '+pct+' %</small><progress max="'+items.length+'" value="'+count+'"></progress></summary>';
+    for(const type of new Set(visible.map(i=>i.type)))rows+='<strong>'+type+'</strong><div class="row">'+visible.filter(i=>i.type===type).map(i=>i.btn).join('')+'</div>';
+    rows+='</details>';
+  }
+  return '<aside id="wtray"><button type="button" id="wgrip" aria-expanded="'+tray.open+'">Câblage <span>'+completed+' / '+devices.length+' terminés</span> '+(tray.open?'⌄':'⌃')+'</button><div class="wbody"><div class="row">'+quick.join('')+'</div><div class="seg">'+['Tous','À câbler','Terminés'].map((t,i)=>'<button type="button" data-wfilter="'+i+'" aria-pressed="'+(tray.filter===i)+'" class="'+(tray.filter===i?'on':'')+'">'+t+'</button>').join('')+'</div>'+ (rows||'<p class="hint">'+(devices.length?'Aucun appareil pour ce filtre.':'Place des appareils et relie-les par des gaines pour commencer.')+'</p>')+'</div></aside>';
 }
+function bindTray(){
+  const el=view.querySelector('#wtray');if(!el)return;
+  const grip=el.querySelector('#wgrip'), nav=view.querySelector('.bnav');
+  const fit=()=>el.style.bottom=nav.offsetHeight+'px';
+  fit();tray.observer?.disconnect();tray.observer=new ResizeObserver(fit);tray.observer.observe(nav);
+  function show(open){
+    tray.open=open;el.classList.toggle('expanded',open);
+    grip.setAttribute('aria-expanded',open);
+    grip.lastChild.nodeValue=open?' ⌄':' ⌃';
+    el.querySelector('.wbody').inert=!open;
+  }
+  show(tray.open);
+  let y=null,dragged=false;
+  grip.onpointerdown=e=>{y=e.clientY;dragged=false;grip.setPointerCapture(e.pointerId)};
+  grip.onpointermove=e=>{if(y===null)return;const dy=e.clientY-y;if(Math.abs(dy)>6)dragged=true;
+    if(dragged){el.style.transition='none';el.style.transform='translateY('+Math.max(0,Math.min(el.offsetHeight-48,(tray.open?0:el.offsetHeight-48)+dy))+'px)'}};
+  grip.onpointerup=grip.onpointercancel=e=>{el.style.transition='';el.style.transform='';if(e.type==='pointerup'&&dragged&&Math.abs(e.clientY-y)>20)show(e.clientY<y);y=null};
+  grip.onclick=e=>{if(!dragged||!e.detail)show(!tray.open)};
+  el.querySelectorAll('[data-roomkey]').forEach(d=>d.ontoggle=()=>tray.rooms[d.open?'add':'delete'](d.dataset.roomkey));
+  el.querySelectorAll('[data-wfilter]').forEach(b=>b.onclick=()=>{tray.filter=+b.dataset.wfilter;el.outerHTML=wireList();bindTray()});
+  el.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>tray.open=false);
+}
+
+
+
+
+
 function panelNearEnt(sid,e){
   const svg=document.getElementById('wireSvg'); if(!svg)return null; const p=svgPt('#wireSvg',e,0); if(!p)return null;
   const G=panelGeom(sid); let best=null,bd=15;
@@ -3241,9 +3313,10 @@ function renderPlan(){
   if(M==='learn'){view.innerHTML=tabs+learnHtml(); return;}
   if(M==='3d'&&ui.wire&&wirable(ui.wire.sym)){view.innerHTML=tabs+wireView(); return;}
   const cvseg='<div class="seg" role="group" aria-label="Affichage du câblage"><button type="button" data-act="cv" data-arg="2d" class="'+(!ui.v3?'on':'')+'">Plan 2D</button><button type="button" data-act="cv" data-arg="3d" class="'+(ui.v3?'on':'')+'">Vue 3D</button></div>';
+  const wbar='<div class="wbar">'+cvseg+'<details><summary aria-label="Aide au câblage">ⓘ</summary><div>Touche un appareil sur le plan ou dans la liste pour le câbler. En 3D, tourne avec un doigt et zoome avec deux. Gris · à commencer, orange · en cours, vert · terminé.</div></details></div>';
   if(M==='3d'&&!ui.v3){
     ui.wire=null;
-    view.innerHTML=tabs+'<p class="hint">Touche un appareil, une boîte de dérivation ou le tableau sur le plan pour le câbler (vue arrière). Un ✓ vert marque un appareil entièrement câblé.</p>'+wireList()+cvseg+'<div class="draw big" id="planBox">'+planSVG()+'</div>';
+    view.innerHTML=tabs+wbar+wireList()+'<div class="draw big" id="planBox">'+planSVG()+'</div>';bindTray();
     return;
   }
   if(M==='test'){
@@ -3267,9 +3340,9 @@ function renderPlan(){
     ui.wire=null;
     const W={coupe:'Murs : coupe',full:'Murs : complets',low:'Murs : bas',trans:'Murs : transparents'}[wallView3()];
     view.innerHTML=tabs+''
-      +'<p class="hint">Touche un appareil ou le tableau pour le câbler (vue arrière). Un ✓ vert marque un appareil entièrement câblé. Un doigt : tourner. Deux doigts : zoomer.</p>'+wireList()+cvseg
+      +wbar+wireList()
       +'<div class="v3wrap"><div class="v3d" id="v3d" role="img" aria-label="Maquette 3D du plan"></div>'+v3tools()+'<div class="v3ov"><button type="button" class="ghost" data-act="big3" data-arg="-" aria-label="Réduire les appareils">Appareils −</button><button type="button" class="ghost" data-act="big3" data-arg="+" aria-label="Agrandir les appareils">Appareils +</button></div></div>'+v3legend();
-    init3d(); return;
+    bindTray();init3d(); return;
   }
   const v3=(M==='rooms'||M==='syms'||M==='cond'||M==='furn')&&ui.v3;
   const vseg=(M==='rooms'||M==='syms'||M==='cond'||M==='furn')?'<div class="seg" role="group" aria-label="Affichage"><button type="button" data-act="v3" data-arg="2d" class="'+(!ui.v3?'on':'')+'">Plan 2D</button><button type="button" data-act="v3" data-arg="3d" class="'+(ui.v3?'on':'')+'">Vue 3D</button></div>':'';
@@ -6640,11 +6713,11 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.123';let busy=false,reg;
-const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
-panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
+(()=>{const VERSION='1.1.124';let busy=false,reg;
+const panel=document.createElement('details');panel.id='appSettings';
+panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
-const place=()=>{const n=document.querySelector('.bnav'); const r=n&&n.getBoundingClientRect(); const off=(r&&r.height>0&&r.top<innerHeight)?Math.max(0,innerHeight-r.top):0; panel.style.bottom='calc('+(off+8)+'px + '+(off?'0px':'env(safe-area-inset-bottom,0px)')+')';};
+const place=()=>{panel.hidden=!document.querySelector('#plansBtn').hidden;};
 place();new MutationObserver(place).observe(document.body,{childList:true,subtree:true});addEventListener('resize',place);addEventListener('scroll',place,{passive:true});
 async function check(manual=false){if(busy)return;busy=true;try{if(reg)await reg.update();const response=await fetch('./version.json?t='+Date.now(),{cache:'no-store'});if(!response.ok)throw Error('HTTP '+response.status);const remote=await response.json();if(remote.version!==VERSION){status.textContent='Nouvelle version : '+remote.version;panel.open=true;panel.querySelector('button').textContent='Installer la mise à jour';panel.querySelector('button').onclick=()=>{if(!confirm('As-tu exporté une sauvegarde de tes plans ?'))return;const u=new URL(location.href);u.searchParams.set('v',remote.version);location.replace(u.href);};}else if(manual)status.textContent='Application à jour.';}catch(e){if(manual)status.textContent='Vérification impossible. Réessaie en ligne.';}finally{busy=false;}}
 const backup=document.createElement('button');backup.textContent='Exporter la bibliothèque';backup.type='button';panel.appendChild(backup);
