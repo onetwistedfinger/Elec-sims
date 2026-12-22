@@ -950,6 +950,55 @@ function shiftBundle(r){
     pts[j].x+=a.x+(b.x-a.x)*t;pts[j].z+=a.z+(b.z-a.z)*t;
   }
 }
+// Extend a pair from the outer band of an existing bundle.
+function extendPair(rows){
+  if(rows.length!==2||!rows.every(r=>r.pins?.length))return [];
+  let best=null;
+  for(const anchor of rows[0].pins){
+    const band=anchor.band;
+    if(!band?.edge||!rows[1].pins.some(p=>p.band===band))continue;
+    for(const dir of band.edge){
+      const u=dir*band.u,v=dir*band.v;
+      const paths=rows.map(r=>{
+        const pin=r.pins.find(p=>p.band===band),i=Math.round(pin.j),p=r.dn[i];
+        const a=r.dn[i-1],b=r.dn[i+1];if(!a||!b)return [];
+        const step=(b.x-a.x)*u+(b.z-a.z)*v>0?1:-1;
+        const path=[{j:i,s:0,p}];
+        for(let j=i+step;j>0&&j<r.dn.length-1;j+=step){
+          const pt=r.dn[j],prev=path.at(-1);
+          if(Math.abs(pt.y-r.fy)>.1||r.pins.some(h=>h!==pin&&Math.abs(h.j-j)<2))break;
+          const s=prev.s+Math.hypot(pt.x-prev.p.x,pt.z-prev.p.z);
+          path.push({j,s,p:pt});if(s>=90)break;
+        }
+        return path;
+      });
+      const span=Math.min(...paths.map(p=>p.at(-1)?.s||0));
+      if(span<23)continue;
+      const distance=Math.min(36,span*.46);
+      const hits=paths.map(path=>path.reduce((a,b)=>Math.abs(a.s-distance)<Math.abs(b.s-distance)?a:b));
+      const [a,b]=hits.map(h=>h.p),x=(a.x+b.x)/2,z=(a.z+b.z)/2;
+      const dx=x-(paths[0][0].p.x+paths[1][0].p.x)/2,dz=z-(paths[0][0].p.z+paths[1][0].p.z)/2;
+      const len=Math.hypot(dx,dz),gap=Math.hypot(a.x-b.x,a.z-b.z);
+      if(dx*u+dz*v<distance*.42||gap>distance*1.65+8||hits.some(h=>h.s<8))continue;
+      const score=gap/distance+.1*(90-span);
+      if(!best||score<best.score)best={score,paths,hits,x,z,u:dx/len,v:dz/len,anchor};
+    }
+  }
+  if(!best)return [];
+  const {paths,hits,x,z,u,v,anchor}=best;
+  const [a,b]=hits.map(h=>h.p);
+  const sign=(a.z-b.z)*u-(a.x-b.x)*v>=0?1:-1;
+  paths.forEach((path,k)=>{
+    const hit=hits[k],off=(k?-1:1)*sign*(rows[1-k].rad+.225);
+    const dx=x-v*off-hit.p.x,dz=z+u*off-hit.p.z;
+    for(const h of path){
+      const t=h.s<=hit.s?h.s/hit.s:(path.at(-1).s-h.s)/(path.at(-1).s-hit.s);
+      const w=t*t*(3-2*t);
+      h.p.x+=dx*w;h.p.z+=dz*w;
+    }
+  });
+  return [{x,z,u,v,hits,width:rows.reduce((n,r)=>n+2*r.rad+.45,0),height:Math.max(...rows.map(r=>r.fy+r.rad))+.35,inherit:{x:anchor.x,z:anchor.z}}];
+}
 function strapFloor(rows,probe=false){
   if(rows.length<2)return [];
   const ref=rows[0].dn, floor=(r,p)=>Math.abs(p.y-r.fy)<.08;
@@ -4820,9 +4869,14 @@ function init3d(){
       }
       if(groupDrag)(groupDrag.leads||(groupDrag.leads=new Map())).set(id,lead);
       if(lead)rows.unshift(rows.splice(lead,1)[0]);
-      const bands=strapFloor(rows);
+      let bands=strapFloor(rows);
+      if(!bands.length)bands=extendPair(rows);
+      if(bands.length){
+        bands[0].edge=bands.length===1?[-1,1]:[-1];
+        if(bands.length>1)bands.at(-1).edge=[1];
+      }
       const key=id??ui.strapEdit;
-      const delta=key&&rows.find(r=>r.c.bundleMove?.[key])?.c.bundleMove[key]||{x:0,z:0};
+      const delta=key&&rows.find(r=>r.c.bundleMove?.[key])?.c.bundleMove[key]||bands[0]?.inherit||{x:0,z:0};
       if(bands.length&&id&&inter3&&rows.some(r=>r.c.id===ui.selC)){
         const q=bands[Math.floor(bands.length/2)];
         const hv=new THREE.Mesh(new THREE.SphereGeometry(6.5,24,16),new THREE.MeshBasicMaterial({color:0xE8590C,depthTest:false}));
@@ -4833,7 +4887,7 @@ function init3d(){
       if(id===null)strapReady=bands.length>0&&rows.length===ui.straps.length;
       for(const q of bands){
         rows.forEach((r,k)=>(r.fixed||(r.fixed=[])).push(q.hits[k].j));
-        rows.forEach((r,k)=>(r.pins||(r.pins=[])).push({j:q.hits[k].j,x:delta.x,z:delta.z}));
+        rows.forEach((r,k)=>(r.pins||(r.pins=[])).push({band:q,j:q.hits[k].j,x:delta.x,z:delta.z}));
         const g=new THREE.Group(),mat=M(0xdad7ca,.54);
         g.position.set(q.x+delta.x,0,q.z+delta.z);g.rotation.y=-Math.atan2(q.v,q.u);
         function strip(y,z,h,w){
@@ -6505,7 +6559,7 @@ function act(name,arg){
     }
     case 'strapApply':{
       if(!ui.straps||ui.straps.length<2)break;
-      if(!strapReady||!ui.v3||ui.hideTubes){ui.msg='Il faut au moins 45 cm de trajet commun libre au sol. Pour compléter un groupe, sélectionne une de ses gaines puis « Modifier ».';render();break;}
+      if(!strapReady||!ui.v3||ui.hideTubes){ui.msg='Aucune portion libre détectée. Rapproche les tracés au sol ou prolonge leur sortie du faisceau. Pour compléter un groupe, sélectionne une de ses gaines puis « Modifier ».';render();break;}
       setStrapGroup(ui.strapEdit,ui.straps);
 
       ui.straps=null;ui.msg='Feuillards posés.';save();render();break;
@@ -7097,7 +7151,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.136';let busy=false,reg;
+(()=>{const VERSION='1.1.137';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
