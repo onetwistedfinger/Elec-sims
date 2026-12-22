@@ -4164,6 +4164,66 @@ function init3d(){
   let condPick=[], condHandles=[], condWH=[], condEnds=[];
   const cpaths=function(){const U0=U; U=1.2; let r=[]; try{r=conduitPaths(SK);}catch(e){} U=U0; return r;};
   const inFurn3=function(x,z){return data.furn.some(function(f){if(ui.nof&&!isStair(f.t))return false; const q=fd(f); return Math.abs(x-f.x)<q.rw/2&&Math.abs(z-f.y)<q.rd/2;});};
+  const tubeInk=document.createElement('canvas');
+  tubeInk.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+  const drawTubeName=function(w,h){
+    const c=ui.mode==='cond'&&ui.selC&&cond(ui.selC);
+    const pick=c&&condPick.find(p=>p.userData.cid===c.id);
+    if(!pick||!w||!h){tubeInk.remove();return;}
+    if(!tubeInk.parentNode)ov.prepend(tubeInk);
+    const scale=Math.min(3,window.devicePixelRatio||1);
+    if(tubeInk.width!==Math.round(w*scale)||tubeInk.height!==Math.round(h*scale)){
+      tubeInk.width=Math.round(w*scale);tubeInk.height=Math.round(h*scale);
+    }
+    const ctx=tubeInk.getContext('2d');
+    ctx.setTransform(scale,0,0,scale,0,0);ctx.clearRect(0,0,w,h);
+    const name=String(c.name||'').trim()||'G'+(data.conduits.indexOf(c)+1);
+    ctx.font='bold 12px Arial,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillStyle='white';ctx.lineJoin='round';
+    const width=ctx.measureText(name).width, ink='#083858';
+    // Space lettering in screen pixels so it stays legible when orbiting.
+    const path=[],curve=pick.userData.crv;
+    let length=0;
+    for(const v of curve.getPoints(Math.min(1400,Math.max(100,curve.points.length*5)))){
+      v.project(camera);
+      if(v.z>1||v.z<-1){path.length=0;length=0;continue;}
+      const x=(1+v.x)*w/2,y=(1-v.y)*h/2,last=path[path.length-1];
+      if(last){const d=Math.hypot(x-last.x,y-last.y);if(d<.01)continue;length+=d;}
+      path.push({x,y,s:length});
+    }
+    if(path.length<2)return;
+    const at=s=>{
+      let lo=0,hi=path.length-1;
+      while(hi-lo>1){const mid=(lo+hi)>>1;if(path[mid].s<s)lo=mid;else hi=mid;}
+      const a=path[lo],b=path[hi],t=(s-a.s)/(b.s-a.s);
+      return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};
+    };
+    const count=Math.max(1,Math.floor(length/(width+70))),step=length/count;
+    const span=Math.min(width,Math.max(24,length-8)), labels=[];
+    for(let i=0;i<count;i++){
+      const s=(i+.5)*step,p=at(s),r=Math.min(length,span)/2,a=at(s-r),b=at(s+r);
+      if(count>1&&Math.hypot(b.x-a.x,b.y-a.y)<span*.8)continue;
+      if(labels.some(q=>Math.hypot(q.x-p.x,q.y-p.y)<span+6))continue;
+      labels.push({...p,s,angle:Math.atan2(b.y-a.y,b.x-a.x)+(b.x<a.x?Math.PI:0)});
+    }
+    if(!labels.length)labels.push({...at(length/2),s:length/2,angle:0});
+    const dash=(a,b)=>{
+      if(b<=a)return;
+      const start=at(a),end=at(b);
+      ctx.beginPath();ctx.moveTo(start.x,start.y);
+      for(const p of path)if(p.s>a&&p.s<b)ctx.lineTo(p.x,p.y);
+      ctx.lineTo(end.x,end.y);ctx.stroke();
+    };
+    ctx.setLineDash([26,4]);ctx.lineWidth=1.5;ctx.strokeStyle='white';
+    let prev=0;
+    for(const q of labels){dash(prev,q.s-span/2-5);prev=q.s+span/2+5;}
+    dash(prev,length);
+    ctx.setLineDash([]);ctx.strokeStyle=ink;ctx.lineWidth=3;
+    for(const q of labels){
+      ctx.save();ctx.translate(q.x,q.y);ctx.rotate(q.angle);
+      ctx.strokeText(name,0,0,span);ctx.fillText(name,0,0,span);ctx.restore();
+    }
+  };
   const buildCond=function(){
     while(condG.children.length){const o=condG.children.pop(); o.traverse(function(m){if(m.geometry)m.geometry.dispose(); if(m.material)m.material.dispose();});}
     condPick=[]; condHandles=[]; condWH=[]; condEnds=[];
@@ -4491,6 +4551,7 @@ function init3d(){
     doorMs.forEach(function(d){d.visible=ui.d3!==false;});
     renderer.render(scene,camera);
     const bw=box.clientWidth, bh=box.clientHeight, v3=new THREE.Vector3();
+    drawTubeName(bw,bh);
     lbls.forEach(function(o){v3.copy(o.p).project(camera); if(v3.z>1||v3.z<-1){o.el.style.display='none';return;} o.el.style.display='block';
       if(o.corners){
         let right=-Infinity,top=-Infinity;
@@ -6360,7 +6421,7 @@ view.addEventListener('keydown',function(e){
 view.addEventListener('input',function(e){
   const t=e.target;
   if(t.id==='nname'){ui.nname=t.value; const w=$('#nwarn'); if(w)w.textContent=cNameTaken(t.value)?'Ce nom existe déjà.':''; return;}
-  if(t.id==='cname'){const c=cond(ui.selC); const w=$('#cwarn'); if(c&&cNameTaken(t.value,c.id)){if(w)w.textContent='Ce nom existe déjà : il ne sera pas appliqué.';return;} if(w)w.textContent=''; if(c){c.name=t.value;persist();if(!ui.v3)redrawPlan();}}
+  if(t.id==='cname'){const c=cond(ui.selC); const w=$('#cwarn'); if(c&&cNameTaken(t.value,c.id)){if(w)w.textContent='Ce nom existe déjà : il ne sera pas appliqué.';return;} if(w)w.textContent=''; if(c){c.name=t.value;persist();if(!ui.v3)redrawPlan();else T3?.draw();}}
 });
 view.addEventListener('change',function(e){
   const t=e.target, d=t.dataset;
@@ -6572,7 +6633,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.118';let busy=false,reg;
+(()=>{const VERSION='1.1.119';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
