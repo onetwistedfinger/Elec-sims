@@ -4654,6 +4654,26 @@ function init3d(){
   const fit=H+Math.max((x1-x0+34)/aspect,y1-y0+110)*1.84;
   const st=ui.cam3||{yaw:0,pitch:1.28,dist:fit,tx:cx,tz:cz-32};
   ui.cam3=st;
+  function placeTag(x,y,w,h,bw,bh,used){
+    const clamp=(n,max)=>Math.max(3,Math.min(n,max-3));
+    x=clamp(x,bw-w); y=clamp(y,bh-h);
+    let best=null,score=Infinity;
+    for(let i=0;i<=(used.length+1)*2;i++){
+      const dy=Math.ceil(i/2)*(h+4)*(i%2?-1:1),top=y+dy;
+      const cost=Math.abs(dy)*(dy>0?2:1);
+      if(top<3||top+h>bh-3||cost>=score)continue;
+      const row=used.filter(r=>top<r.y+r.h+4&&top+h+4>r.y);
+      const candidates=[x];
+      for(const r of row)candidates.push(r.x-w-4,r.x+r.w+4);
+      for(const left of candidates){
+        const d=cost+Math.abs(left-x);
+        if(d>=score||left<3||left+w>bw-3||row.some(r=>left<r.x+r.w+4&&left+w+4>r.x))continue;
+        best={x:left,y:top,w,h};score=d;
+        if(!score)return best;
+      }
+    }
+    return best;
+  }
   const drawNow=function(){
     const cp=Math.cos(st.pitch);
     camera.position.set(st.tx+st.dist*cp*Math.sin(st.yaw),st.dist*Math.sin(st.pitch),st.tz+st.dist*cp*Math.cos(st.yaw));
@@ -4677,17 +4697,37 @@ function init3d(){
     renderer.render(scene,camera);
     const bw=box.clientWidth, bh=box.clientHeight, v3=new THREE.Vector3();
     drawTubeName(bw,bh);
-    lbls.forEach(function(o){v3.copy(o.p).project(camera); if(v3.z>1||v3.z<-1){o.el.style.display='none';return;} o.el.style.display='block';
+    const pending=[],used=[];
+    const panel=box.parentElement?.querySelector('.test-overlay');
+    if(panel&&panel.offsetWidth){
+      const b=box.getBoundingClientRect(),r=panel.getBoundingClientRect();
+      used.push({x:r.left-b.left,y:r.top-b.top,w:r.width,h:r.height});
+    }
+    lbls.forEach(function(o){
+      v3.copy(o.p).project(camera);
+      const tag=o.el.classList.contains('tag');
+      if(v3.z>1||v3.z<-1||(tag&&(Math.abs(v3.x)>1||Math.abs(v3.y)>1))){o.el.style.display='none';return;}
+      o.el.style.display='block';
+      if(!tag){o.el.style.transform='translate('+((v3.x*.5+.5)*bw)+'px,'+((.5-v3.y*.5)*bh)+'px) translate(-50%,-50%)';return;}
+      let x=(v3.x*.5+.5)*bw+9,y=(.5-v3.y*.5)*bh;
       if(o.corners){
         let right=-Infinity,top=-Infinity;
         for(const corner of o.corners){
           v3.copy(corner).applyMatrix4(o.group.matrixWorld).project(camera);
           right=Math.max(right,v3.x); top=Math.max(top,v3.y);
         }
-        o.el.style.transform='translate('+((right*.5+.5)*bw).toFixed(1)+'px,'+((.5-top*.5)*bh-4).toFixed(1)+'px) translate(-100%,-100%)';
-        return;
+        x=(right*.5+.5)*bw;y=(.5-top*.5)*bh-4;
+
       }
-      o.el.style.transform='translate('+((v3.x*.5+.5)*bw).toFixed(1)+'px,'+((-v3.y*.5+.5)*bh).toFixed(1)+'px) translate('+(o.el.classList.contains('tag')?'9px,-50%':'-50%,-50%')+')';});
+      pending.push({o,x,y});
+    });
+    pending.sort((a,b)=>a.x-b.x||a.y-b.y);
+    for(const t of pending){t.w=t.o.el.offsetWidth;t.h=t.o.el.offsetHeight;}
+    for(const {o,x,y,w,h} of pending){
+      const r=placeTag(o.corners?x-w:x,y-(o.corners?h:h/2),w,h,bw,bh,used);
+      o.el.style.visibility=r?'visible':'hidden';
+      if(r){used.push(r);o.el.style.transform='translate('+r.x+'px,'+r.y+'px)';}
+    }
   };
   const size=function(){const w=box.clientWidth||320, h=box.clientHeight||420; renderer.setSize(w,h,false); renderer.domElement.style.width='100%'; renderer.domElement.style.height='100%'; camera.aspect=w/h; camera.updateProjectionMatrix(); drawNow();};
   const cv=renderer.domElement; cv.style.touchAction='none'; cv.style.display='block';
@@ -6800,7 +6840,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.129';let busy=false,reg;
+(()=>{const VERSION='1.1.130';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
