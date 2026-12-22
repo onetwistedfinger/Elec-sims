@@ -22,6 +22,27 @@ body:has(#wtray){padding-bottom:calc(144px + env(safe-area-inset-bottom))}
 #view:has(#wtray) .v3d{height:clamp(280px,calc(100dvh - 242px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),75dvh)}
 #view:has(#wtray) .lvb{flex-wrap:nowrap;overflow:auto}
 #view:has(#wtray) .lvb button{white-space:nowrap;min-height:36px;font-size:13px}
+html:has(#wireMap){padding-block:0}
+body:has(#wireMap){padding-bottom:0}
+body>.app:has(#wireMap){height:calc(100dvh - max(14px,env(safe-area-inset-top)) - var(--dock,140px));gap:7px}
+#view:has(#wireMap){width:100%;flex:1;min-height:0;gap:6px}
+#view:has(#wireMap) :is(.lvb,.wbar){flex:none}
+#hdr:has(+ #view #wireMap){gap:6px;align-items:center}
+#hdr:has(+ #view #wireMap)>div:first-child{min-width:0}
+#hdr:has(+ #view #wireMap) h1{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hdr:has(+ #view #wireMap) .sub{font-size:11px;margin:0}
+#hdr:has(+ #view #wireMap) .hbtns{flex:none;gap:4px;flex-wrap:nowrap}
+#hdr:has(+ #view #wireMap) button{font-size:12px;padding:4px 6px}
+#hdr:has(+ #view #wireMap) img{height:20px}
+#wireMap{position:relative;flex:1;min-height:175px;margin-inline:-16px;max-width:none}
+#wireMap #planBox{position:absolute;inset:0;margin:0;overflow:hidden}
+#wireMap .planClip,#wireMap #planSvg{height:100%;max-height:none}
+#wireMap.hideTags .ctag{display:none}
+#wireMap #nearUndo{position:absolute;bottom:8px;right:8px;gap:6px}
+#wireMap #nearUndo button{width:44px;height:44px;background:var(--surface);padding:0;font-size:23px;box-shadow:0 2px 6px #0001}
+#wireMap #nearUndo button:disabled{opacity:1;color:#adb6bb}
+#wireMap #nearUndo button[aria-pressed=true]{background:var(--accent);color:white}
+#wireMap .wireBadge *{vector-effect:none}
 </style></head><body>
 
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1138,7 +1159,7 @@ function wireStat(sid){
   return {tot:tot,done:done,ok:tot>0&&done===tot};
 }
 const CHECK_PATH='M-3.6 0.2 L-1 2.8 L3.8 -2.6';
-function badge(x,y,r){return '<g transform="translate('+x+' '+y+')" pointer-events="none"><circle r="'+r+'" fill="#2F9E44" stroke="#fff" stroke-width="'+(r*.2)+'"/><path d="'+CHECK_PATH+'" transform="scale('+(r/5.2)+')" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></g>';}
+function badge(x,y,r){return '<g class="wireBadge" transform="translate('+x+' '+y+')" pointer-events="none"><circle r="'+r+'" fill="#2F9E44" stroke="#fff" stroke-width="'+(r*.2)+'"/><path d="'+CHECK_PATH+'" transform="scale('+(r/5.2)+')" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></g>';}
 function wireStub(x,yb,yt,c,wd){const k=(WCOL.indexOf(c)>=0?c:'gris'), sw=wd/71, top=170*sw, bl=Math.max(0,yb-yt-top);
   return '<use href="#wt_'+k+'" x="'+(x-wd/2)+'" y="'+yt+'" width="'+wd+'" height="'+top+'"/><use href="#wb_'+k+'" x="'+(x-wd/2)+'" y="'+(yt+top-.5)+'" width="'+wd+'" height="'+(bl+.5)+'"/>';}
 function wirePts(d){
@@ -2094,7 +2115,7 @@ function wireList(){
 function bindTray(){
   const el=view.querySelector('#wtray');if(!el)return;
   const grip=el.querySelector('#wgrip'), nav=view.querySelector('.bnav');
-  const fit=()=>el.style.bottom=nav.offsetHeight+'px';
+  const fit=()=>{if(!el.isConnected)return;el.style.bottom=nav.offsetHeight+'px';view.parentElement.style.setProperty('--dock',(nav.offsetHeight+grip.offsetHeight)+'px')};
   fit();tray.observer?.disconnect();tray.observer=new ResizeObserver(fit);tray.observer.observe(nav);
   function show(open){
     tray.open=open;el.classList.toggle('expanded',open);
@@ -2761,7 +2782,7 @@ function planSVG(){
     s+='<g class="pt'+(isA?' isA':'')+(ps?' psel':'')+'" data-pt="'+p.id+'" transform="translate('+p.x+' '+p.y+')"><circle class="ring" r="'+u(17)+'"/>'+icon;
     if(isA)s+='<circle class="tag" cy="'+u(-26)+'" r="'+u(10)+'"/><text class="tagt" y="'+u(-22)+'" style="'+fs(12)+'">A</text>';
     {const lb=symLabel(p.id); if(lb)s+='<text class="pn" x="'+u(15)+'" y="'+u(4)+'" style="'+fs(11)+'">'+lb+'</text>';}
-    if(wirable(p.id)&&wireStat(p.id).ok)s+=badge(u(10),u(-10),u(7));
+    if(wirable(p.id)&&wireStat(p.id).ok)s+=badge(u(10),u(-10),u(M==="3d"?3.5:7));
     s+='</g>';
   });
   if(g&&g.k==='sym'){
@@ -3316,7 +3337,7 @@ function renderPlan(){
   const wbar='<div class="wbar">'+cvseg+'<details><summary aria-label="Aide au câblage">ⓘ</summary><div>Touche un appareil sur le plan ou dans la liste pour le câbler. En 3D, tourne avec un doigt et zoome avec deux. Gris · à commencer, orange · en cours, vert · terminé.</div></details></div>';
   if(M==='3d'&&!ui.v3){
     ui.wire=null;
-    view.innerHTML=tabs+wbar+wireList()+'<div class="draw big" id="planBox">'+planSVG()+'</div>';bindTray();
+    view.innerHTML=tabs+wbar+wireList()+'<div id="wireMap" class="'+(tray.hideTags?'hideTags':'')+'"><div class="draw big" id="planBox"><div class="planClip">'+planSVG()+'</div></div></div>';bindTray();
     return;
   }
   if(M==='test'){
@@ -6671,6 +6692,15 @@ function nearUndo(){
   let d2=null;
   if(ui.screen==='wall'){d2=document.createElement('div'); d2.className='tbar2'; d2.style.cssText='margin:6px 0 0'; d2.innerHTML=iconBtn('delSel',undefined,'trash','Supprimer l\'élément sélectionné',{dis:!(ui.sel&&(sym(ui.sel)||opn(ui.sel))),danger:true})+slider('wall')+iconBtn('lock',undefined,ui.lock?'lock':'unlock',ui.lock?'Éléments verrouillés (toucher pour déverrouiller)':'Verrouiller les symboles et ouvertures',{on:!!ui.lock})+undoBtns(1); host.parentNode.insertBefore(d2,host);}
   else if((ui.mode==='syms'||ui.mode==='cond'||(ui.mode==='furn'&&ui.v3))&&(tg.classList.contains('v3wrap')||tg.id==='cwBox')){d2=document.createElement('div'); d2.className='tbar2'; d2.style.cssText='margin:6px 0 0'; d2.innerHTML=iconBtn('delPlan',undefined,'trash',ui.mode==='cond'?'Supprimer la gaine sélectionnée':ui.mode==='furn'?'Supprimer le meuble sélectionné':'Supprimer l\'appareil sélectionné',{dis:!delTarget(),danger:true})+slider(ui.mode)+(ui.mode==='syms'?iconBtn('lock',undefined,ui.lock?'lock':'unlock',ui.lock?'Appareils verrouillés (toucher pour déverrouiller)':'Verrouiller les appareils',{on:!!ui.lock}):'')+(ui.mode==='cond'&&tg.classList.contains('v3wrap')?iconBtn('clock',undefined,ui.clock?'lock':'unlock',ui.clock?'Gaines verrouillées (toucher pour déverrouiller)':'Verrouiller les gaines (plus de déplacement en 3D)',{on:!!ui.clock}):'')+(ui.mode==='furn'?iconBtn('flock',undefined,ui.flock?'lock':'unlock',ui.flock?'Meubles verrouillés (toucher pour déverrouiller)':'Verrouiller les meubles (plus de déplacement en 3D, tailles bloquées en 2D)',{on:!!ui.flock}):'')+undoBtns(1); host.parentNode.insertBefore(d2,host);}
+  const map=tg.closest('#wireMap');
+  if(map){
+    d.innerHTML=undoBtns()+'<button type="button" class="ghost" aria-label="Masquer les noms des gaines" aria-pressed="'+!!tray.hideTags+'"><svg width="23" height="23" style="vertical-align:middle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 3h10l9 9-10 10-9-9Z"/><circle cx="8" cy="8" r="1.5"/></svg></button>';
+    d.querySelector('[data-act=undo]').textContent='↶';
+    d.querySelector('[data-act=redo]').textContent='↷';
+    const toggle=d.lastElementChild;
+    toggle.onclick=()=>{tray.hideTags=map.classList.toggle('hideTags');toggle.setAttribute('aria-pressed',String(tray.hideTags))};
+    map.appendChild(d);return;
+  }
   d.innerHTML=bk+(d2?'':undoBtns());
   if(d2){ if(bk)host.parentNode.insertBefore(d,d2); } else (tg.closest('#bxScroll')||host).before(d);
 }
@@ -6713,7 +6743,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.124';let busy=false,reg;
+(()=>{const VERSION='1.1.125';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
