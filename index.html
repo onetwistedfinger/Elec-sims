@@ -4562,7 +4562,7 @@ function init3d(){
     for(const p of data.placed){
       if(p.t!=='interrupteur'||!symG[p.id]||p.id===id)continue;
       let scale=switchScale(p,p.id,SK);
-      if(q&&q.r===p.r&&q.s===p.s&&!!q.o===!!p.o)scale=Math.min(scale,Math.max(1,Math.abs(q.x-p.x)/9,Math.abs(q.h-p.h)/13));
+      if(q&&q.r===p.r&&q.s===p.s&&!!q.o===!!p.o)scale=Math.min(scale,Math.max(1,Math.abs(q.x-p.x)/8,Math.abs(q.h-p.h)/13));
       symG[p.id].scale.setScalar(scale);
     }
   };
@@ -4738,22 +4738,22 @@ function nearbySwitches(q,id){
 }
 function switchScale(q,id,scale){
  if(scale<=1)return 1;
- for(const p of nearbySwitches(q,id))scale=Math.min(scale,Math.max(Math.abs(q.x-p.x)/9,Math.abs(q.h-p.h)/13));
+ for(const p of nearbySwitches(q,id))scale=Math.min(scale,Math.max(Math.abs(q.x-p.x)/8,Math.abs(q.h-p.h)/13));
  return Math.max(1,scale);
 }
 function snapDevice(q,t,id){
  if(!q||t!=='interrupteur')return q;
  const r=room(q.r),len=wallLen(r,q.s),peers=nearbySwitches(q,id);
- const valid=(x,h)=>x>=5&&x<=len-5&&!inVoid(r,q.s,x,h)&&peers.every(p=>Math.abs(x-p.x)>=8.99||Math.abs(h-p.h)>=12.99);
+ const valid=(x,h)=>x>=5&&x<=len-5&&!inVoid(r,q.s,x,h)&&peers.every(p=>Math.abs(x-p.x)>=7.99||Math.abs(h-p.h)>=12.99);
  const close=peers.filter(p=>Math.abs(p.x-q.x)<=15&&Math.abs(p.h-q.h)<13)
    .sort((a,b)=>Math.hypot(a.x-q.x,a.h-q.h)-Math.hypot(b.x-q.x,b.h-q.h));
  if(!close.length)return valid(q.x,q.h)?q:null;
  const anchor=close[0],dir=q.x<anchor.x?-1:1;
  for(const sign of [dir,-dir]){
    for(let i=1;i<=peers.length;i++){
-     const x=anchor.x+sign*i*9;
+     const x=anchor.x+sign*i*8;
      if(valid(x,anchor.h))return {...q,x,h:anchor.h};
-     if(!peers.some(p=>Math.abs(p.x-x)<9&&Math.abs(p.h-anchor.h)<13))break;
+     if(!peers.some(p=>Math.abs(p.x-x)<8&&Math.abs(p.h-anchor.h)<13))break;
    }
  }
  return valid(q.x,q.h)?q:null;
@@ -5882,8 +5882,8 @@ function act(name,arg){
     case 'stp':ui.stp=+arg;render();break;
     case 'wstp':ui.stp=+arg; view.querySelectorAll('#wStep button').forEach(b=>b.classList.toggle('on',+b.dataset.arg===ui.stp)); break;
     case 'padj':{const q=ui.selS&&data.points.find(x=>x.id===ui.selS); if(q){const n=ui.stp||1; if(arg==='x-')q.x-=n; else if(arg==='x+')q.x+=n; else if(arg==='y-')q.y-=n; else q.y+=n; save(); render();} break;}
-    case 'sadj':{const p=sym(ui.selS); if(p){const old={x:p.x,h:p.h};const n=ui.stp||1, r=room(p.r), len=wallLen(r,p.s); if(arg==='x-')p.x=clamp(p.x-n,5,len-5); else if(arg==='x+')p.x=clamp(p.x+n,5,len-5); else if(arg==='h+')p.h=clamp(p.h+n,5,H-5); else p.h=clamp(p.h-n,5,H-5); if(p.t==='interrupteur'&&nearbySwitches(p,p.id).some(v=>Math.abs(v.x-p.x)<9&&Math.abs(v.h-p.h)<13))Object.assign(p,old);save(); redrawPlan();} break;}
-    case 'hadj':{const p=sym(ui.selS); if(p){const old={x:p.x,h:p.h};p.h=clamp(p.h+(+arg),5,H-5);if(p.t==='interrupteur'&&nearbySwitches(p,p.id).some(v=>Math.abs(v.x-p.x)<9&&Math.abs(v.h-p.h)<13))Object.assign(p,old);save();redrawPlan();} break;}
+    case 'sadj':{const p=sym(ui.selS); if(p){const old={x:p.x,h:p.h};const n=ui.stp||1, r=room(p.r), len=wallLen(r,p.s); if(arg==='x-')p.x=clamp(p.x-n,5,len-5); else if(arg==='x+')p.x=clamp(p.x+n,5,len-5); else if(arg==='h+')p.h=clamp(p.h+n,5,H-5); else p.h=clamp(p.h-n,5,H-5); if(p.t==='interrupteur'&&nearbySwitches(p,p.id).some(v=>Math.abs(v.x-p.x)<8&&Math.abs(v.h-p.h)<13))Object.assign(p,old);save(); redrawPlan();} break;}
+    case 'hadj':{const p=sym(ui.selS); if(p){const old={x:p.x,h:p.h};p.h=clamp(p.h+(+arg),5,H-5);if(p.t==='interrupteur'&&nearbySwitches(p,p.id).some(v=>Math.abs(v.x-p.x)<8&&Math.abs(v.h-p.h)<13))Object.assign(p,old);save();redrawPlan();} break;}
     case 'seeWall':{
       const p=sym(ui.selS); if(p){ui.room=p.r;ui.side=p.s;ui.sel=p.id;ui.screen='wall';ui.tool=null;render();centerOn('#wallBox');}
       break;}
@@ -6478,7 +6478,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.109';let busy=false,reg;
+(()=>{const VERSION='1.1.110';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
