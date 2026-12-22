@@ -6437,7 +6437,7 @@ function nearUndo(){
   if(ui.screen==='wall'){d2=document.createElement('div'); d2.className='tbar2'; d2.style.cssText='margin:6px 0 0'; d2.innerHTML=iconBtn('delSel',undefined,'trash','Supprimer l\'élément sélectionné',{dis:!(ui.sel&&(sym(ui.sel)||opn(ui.sel))),danger:true})+slider('wall')+iconBtn('lock',undefined,ui.lock?'lock':'unlock',ui.lock?'Éléments verrouillés (toucher pour déverrouiller)':'Verrouiller les symboles et ouvertures',{on:!!ui.lock})+undoBtns(1); host.parentNode.insertBefore(d2,host);}
   else if((ui.mode==='syms'||ui.mode==='cond'||(ui.mode==='furn'&&ui.v3))&&(tg.classList.contains('v3wrap')||tg.id==='cwBox')){d2=document.createElement('div'); d2.className='tbar2'; d2.style.cssText='margin:6px 0 0'; d2.innerHTML=iconBtn('delPlan',undefined,'trash',ui.mode==='cond'?'Supprimer la gaine sélectionnée':ui.mode==='furn'?'Supprimer le meuble sélectionné':'Supprimer l\'appareil sélectionné',{dis:!delTarget(),danger:true})+slider(ui.mode)+(ui.mode==='syms'?iconBtn('lock',undefined,ui.lock?'lock':'unlock',ui.lock?'Appareils verrouillés (toucher pour déverrouiller)':'Verrouiller les appareils',{on:!!ui.lock}):'')+(ui.mode==='cond'&&tg.classList.contains('v3wrap')?iconBtn('clock',undefined,ui.clock?'lock':'unlock',ui.clock?'Gaines verrouillées (toucher pour déverrouiller)':'Verrouiller les gaines (plus de déplacement en 3D)',{on:!!ui.clock}):'')+(ui.mode==='furn'?iconBtn('flock',undefined,ui.flock?'lock':'unlock',ui.flock?'Meubles verrouillés (toucher pour déverrouiller)':'Verrouiller les meubles (plus de déplacement en 3D, tailles bloquées en 2D)',{on:!!ui.flock}):'')+undoBtns(1); host.parentNode.insertBefore(d2,host);}
   d.innerHTML=bk+(d2?'':undoBtns());
-  if(d2){ if(bk)host.parentNode.insertBefore(d,d2); } else host.parentNode.insertBefore(d,host);
+  if(d2){ if(bk)host.parentNode.insertBefore(d,d2); } else (tg.closest('#bxScroll')||host).before(d);
 }
 ['gesturestart','gesturechange','gestureend'].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault();},{passive:false});});
 /* sauvegarde automatique en ligne (compte) */
@@ -6478,7 +6478,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.110';let busy=false,reg;
+(()=>{const VERSION='1.1.111';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
