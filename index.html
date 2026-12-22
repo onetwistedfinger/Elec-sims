@@ -962,10 +962,45 @@ function strapFloor(rows){
   const width=rows.reduce((n,r)=>n+2*r.rad+.45,0),offset=[];
   let edge=-width/2;
   for(const {k} of order){offset[k]=edge+rows[k].rad+.225;edge+=2*rows[k].rad+.45;}
+  // At a shared wall drop, start the transition in the bend, leaving
+  // the vertical runs and the device connections in their original positions.
+  function bend(q,inner){
+    let device;
+    const tails=rows.map((r,k)=>{
+      const idx=q.hits[k].j,step=Math.sign(idx-inner.hits[k].j);
+      if(!step||!r.c)return null;
+      const end=step<0?r.c.a:r.c.b;
+      if(!end||(k&&device!==end))return null;
+      device=end;
+      const tail=[];
+      let dist=0,rise=false,prev;
+      for(let j=step<0?Math.ceil(idx)-1:Math.ceil(idx);j>0&&j<r.dn.length-1;j+=step){
+        const p=r.dn[j];
+        if(r.fixed?.some(f=>Math.abs(f-j)<=2))return null;
+        if(prev)dist+=Math.hypot(p.x-prev.x,p.y-prev.y,p.z-prev.z);
+        if(dist>18&&!rise)return null;
+        if(p.y>r.fy+.1)rise=true;
+        if(dist>=36)break;
+        tail.push({p,dist});prev=p;
+      }
+      return rise?tail:null;
+    });
+    if(tails.some(t=>!t))return false;
+    const avg=q.hits.reduce((n,h)=>n+h.d,0)/rows.length;
+    if(q.hits.some((h,k)=>Math.abs(avg+offset[k]-h.d)>14))return false;
+    tails.forEach((tail,k)=>{
+      for(const {p,dist} of tail){
+        const t=1-dist/36,d=(avg+offset[k]-q.hits[k].d)*t*t*(3-2*t);
+        p.x-=q.v*d;p.z+=q.u*d;
+      }
+    });
+    return true;
+  }
+  const startBend=bend(best[0],best[1]),endBend=bend(best.at(-1),best.at(-2));
   for(const q of best){
     const center=q.hits.reduce((n,h)=>n+h.d,0)/rows.length;
     q.x-=q.v*center;q.z+=q.u*center;
-    const t=Math.min(1,q.s/fade,(total-q.s)/fade);
+    const t=Math.min(1,startBend?1:q.s/fade,endBend?1:(total-q.s)/fade);
     q.mix=t*t*(3-2*t);
   }
   rows.forEach((r,k)=>{
@@ -980,8 +1015,10 @@ function strapFloor(rows){
     }
   });
   const n=1+Math.floor((total-2*fade)/60);
-  return Array.from({length:n},(_,i)=>{
-    const s=n===1?total/2:fade+i*(total-2*fade)/(n-1);
+  const positions=Array.from({length:n},(_,i)=>n===1?total/2:fade+i*(total-2*fade)/(n-1));
+  if(startBend)positions.unshift(4);
+  if(endBend)positions.push(total-4);
+  return positions.map(s=>{
     const q=best.reduce((a,b)=>Math.abs(a.s-s)<Math.abs(b.s-s)?a:b);
     return {...q,width,height:Math.max(...rows.map(r=>r.fy+r.rad))+.35};
   });
@@ -6983,7 +7020,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.134';let busy=false,reg;
+(()=>{const VERSION='1.1.135';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
