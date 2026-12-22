@@ -764,8 +764,7 @@ function setVia(c,vi,x,y){
   c.vs[vi-1]={x:x,y:y};
 }
 // Liaison haute du moteur à la commande. Coordonnées en cm, dans l'ordre a → b.
-function switchHalf(p,scale){
- const k=switchScale(p,p.id,scale);
+function switchHalf(p,k=1){
  return [4*k,((p.k==='voy'||(p.k||'sa')==='sa')?4*342/320:p.k==='vr'?4:6)*k];
 }
 function switchLightPair(c){
@@ -4227,6 +4226,7 @@ function init3d(){
   const SROT={top:0,bottom:Math.PI,left:Math.PI/2,right:-Math.PI/2};
   const placeSym=function(g,r,s,x,h,o){const P=w2p(r,s,x,o?-TH/2:TH/2); g.position.set(P.x,h,P.y); g.rotation.set(0,SROT[s]+(o?Math.PI:0),0);};
   const symG={}, tags=[];
+  const displaySwitches=switchLayout(data.placed,SK);
   const hitSph=function(g,rad){const m=new THREE.Mesh(new THREE.SphereGeometry(rad,8,6),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false})); m.position.z=4; g.add(m);};
   const wpos=function(id){
     const p=sym(id); if(p){const r=room(p.r); if(!r)return null; const P=w2p(r,p.s,p.x,p.o?-TH/2-2:TH/2+2); return new THREE.Vector3(P.x,p.h,P.y);}
@@ -4234,7 +4234,7 @@ function init3d(){
   };
   data.placed.forEach(function(p){
     const r=room(p.r); if(!r)return;
-    const g=symObj(p.t,false,!TST||!LIT[p.id],p.k,p); g.userData.id=p.id; hitSph(g,p.t==='tableau'?34:15); placeSym(g,r,p.s,p.x,p.h,p.o); g.scale.setScalar(p.t==='interrupteur'?switchScale(p,p.id,SK):SKT(p.t)*(p.t==='bd'?BDS:1)); if(p.t==='bd')g.scale.z*=.5; scene.add(g); symG[p.id]=g;
+    const g=symObj(p.t,false,!TST||!LIT[p.id],p.k,p); g.userData.id=p.id; hitSph(g,p.t==='interrupteur'&&SK>1?5:p.t==='tableau'?34:15); const pos=displaySwitches.get(p.id)||p; placeSym(g,r,p.s,pos.x,pos.h,p.o); g.scale.setScalar(p.t==='interrupteur'?SK:SKT(p.t)*(p.t==='bd'?BDS:1)); if(p.t==='bd')g.scale.z*=.5; scene.add(g); symG[p.id]=g;
     const lb=symLabel(p.id), wsx=wirable(p.id)?wireStat(p.id):null; if(lb)tags.push({id:p.id,sw:p.t==='interrupteur'?p:null,t:lb+(wsx&&wsx.ok?' ✓':''),y:0,ok:!!(wsx&&wsx.ok)});
   });
   data.points.forEach(function(q){
@@ -4585,6 +4585,19 @@ function init3d(){
           const d=shift*(1-t*t*(3-2*t));v.x+=nx*d;v.z+=nz*d;
         }
       }
+      // Follow the displayed switch at the end of each conduit.
+      if(displaySwitches.size&&dn.length>1)[cp.c.a,cp.c.b].forEach((id,end)=>{
+        const q=displaySwitches.get(id);if(!q)return;
+        const p=sym(id),r=room(p.r),before=w2p(r,p.s,p.x,0),after=w2p(r,p.s,q.x,0);
+        const delta=new V(after.x-before.x,q.h-p.h,after.y-before.y);
+        if(!delta.lengthSq())return;
+        const orig=dn[end?dn.length-1:0].clone();
+        for(let i=0;i<dn.length-1;i++){
+          const v=dn[end?dn.length-1-i:i],t=Math.max(i/(dn.length-1),v.distanceTo(orig)/Math.max(32,delta.length()*2));
+          if(t>=1)break;
+          v.addScaledVector(delta,1-t*t*(3-2*t));
+        }
+      });
       const sel=ui.selC===cp.c.id, dimmed=(ui.selC&&!sel)||pickPh, col=sel?0x4DABF7:0x1C7ED6;
       const runs=[]; let cr=null;
       dn.forEach(function(v){
@@ -4826,12 +4839,14 @@ function init3d(){
   };
   const previewSwitches=(q,id)=>{
     if(SK===1)return;
+    const candidate=q&&{...q,id:id||'preview',t:'interrupteur',k:id?sym(id).k:kOf('interrupteur')};
+    const layout=candidate?switchLayout([...data.placed.filter(p=>p.id!==id),candidate],SK):displaySwitches;
     for(const p of data.placed){
       if(p.t!=='interrupteur'||!symG[p.id]||p.id===id)continue;
-      let scale=switchScale(p,p.id,SK);
-      if(q&&q.r===p.r&&q.s===p.s&&!!q.o===!!p.o)scale=Math.min(scale,Math.max(1,Math.abs(q.x-p.x)/8,Math.abs(q.h-p.h)/13));
-      symG[p.id].scale.setScalar(scale);
+      const pos=layout.get(p.id)||p;
+      placeSym(symG[p.id],room(p.r),p.s,pos.x,pos.h,p.o);
     }
+    return candidate&&layout.get(candidate.id);
   };
   const dropGhost=function(){previewSwitches(null);if(ghost){scene.remove(ghost); ghost=null;} gi=null; clearHud();};
   const updPlace=function(e){
@@ -4850,7 +4865,7 @@ function init3d(){
     if(tl.c==='sym'){
       const h=snapDevice(wallHit(e),tl.t); if(!h){previewSwitches(null);if(ghost)ghost.visible=false; gi=null; clearHud(); return;}
       if(!ghost){ghost=symObj(tl.t,true,false,kOf(tl.t)); ghost.scale.setScalar(SKT(tl.t)); scene.add(ghost);}
-      if(tl.t==='interrupteur'){previewSwitches(h);ghost.scale.setScalar(switchScale(h,null,SK));}ghost.visible=true; placeSym(ghost,room(h.r),h.s,h.x,h.h,h.o); gi=h; setHud(h,toolName());
+      const pos=tl.t==='interrupteur'?(previewSwitches(h)||h):h;ghost.visible=true; placeSym(ghost,room(h.r),h.s,pos.x,pos.h,h.o); gi=h; setHud(h,toolName());
     }else{
       const h=ceilHit(e,tl.t==='dcl'); if(!h){if(ghost)ghost.visible=false; gi=null; clearHud(); return;}
       if(!ghost){ghost=symObj(tl.t==='dcl'?'dcl':'bd',true); ghost.rotation.x=Math.PI/2; ghost.scale.setScalar(tl.t==='dcl'?SK:1); scene.add(ghost);}
@@ -4914,7 +4929,7 @@ function init3d(){
     if(mode==='move'){
       if(!moved&&Math.hypot(e.clientX-p.x,e.clientY-p.y)<6)return;
       moved=true; const sp=sym(moveId), g=symG[moveId];
-      if(sp){const h=snapDevice(wallHit(e),sp.t,sp.id); if(h){if(sp.t==="interrupteur"){previewSwitches(h,sp.id);g.scale.setScalar(switchScale(h,sp.id,SK));}sp.r=h.r;sp.s=h.s;sp.x=h.x;sp.h=h.h; if(h.o)sp.o=1; else delete sp.o; placeSym(g,room(h.r),h.s,h.x,h.h,h.o); setHud(h,symLabel(sp.id));}}
+      if(sp){const h=snapDevice(wallHit(e),sp.t,sp.id); if(h){const pos=sp.t==='interrupteur'?(previewSwitches(h,sp.id)||h):h;sp.r=h.r;sp.s=h.s;sp.x=h.x;sp.h=h.h; if(h.o)sp.o=1; else delete sp.o; placeSym(g,room(h.r),h.s,pos.x,pos.h,h.o); setHud(h,symLabel(sp.id));}}
       else{const q=ptOf(moveId), h=ceilHit(e,!!(q0m(moveId))); if(q&&h){q.x=h.x;q.y=h.y; g.position.set(h.x,g.position.y,h.y); setHudC(q);}}
       drawNow(); return;
     }
@@ -5003,11 +5018,42 @@ function svgPt(sel,e,lift){
 function nearbySwitches(q,id){
  return data.placed.filter(p=>p.t==='interrupteur'&&p.id!==id&&p.r===q.r&&p.s===q.s&&!!p.o===!!q.o);
 }
-function switchScale(q,id,scale){
- if(scale<=1)return 1;
- for(const p of nearbySwitches(q,id))scale=Math.min(scale,Math.max(Math.abs(q.x-p.x)/8,Math.abs(q.h-p.h)/13));
- return Math.max(1,scale);
+// Temporary 3D positions only. Separate close switches along their original row or column.
+function switchLayout(items,k){
+ const map=new Map();
+ if(k<=1)return map;
+ const list=items.filter(p=>p.t==='interrupteur').map(p=>{
+   const q={...p};map.set(q.id,q);return q;
+ });
+ const pairs=[];
+ for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){
+  const a=list[i],b=list[j];
+  if(a.r!==b.r||a.s!==b.s||!!a.o!==!!b.o)continue;
+  const vertical=Math.abs(a.h-b.h)/13>Math.abs(a.x-b.x)/8;
+  const axis=vertical?'h':'x';
+  pairs.push([a,b,axis,a[axis]<=b[axis]?1:-1,switchHalf(a,k)[1]+switchHalf(b,k)[1]]);
+ }
+ for(let pass=0;pass<100;pass++){
+  let changed=false;
+  for(const [a,b,axis,sign,height] of pairs){
+   if(Math.abs(a.x-b.x)>=8*k-.001||Math.abs(a.h-b.h)>=height-.001)continue;
+   const gap=(axis==='x'?8*k:height)-(b[axis]-a[axis])*sign;
+   const lo=sign>0?a:b,hi=sign>0?b:a;
+   const wall=room(a.r),limit=axis==='x'&&wall?wallLen(wall,a.s):H;
+   const edge=p=>switchHalf(p,k)[axis==='x'?0:1];
+   const available=limit-edge(hi)-(axis==='x'?8*k:height);
+   let start=lo[axis]-gap/2;
+   if(available>=edge(lo))start=Math.max(edge(lo),Math.min(available,start));
+   lo[axis]=start;hi[axis]=start+(axis==='x'?8*k:height);changed=true;
+  }
+  if(!changed)break;
+ }
+ return map;
 }
+
+
+
+
 function snapDevice(q,t,id){
  if(!q||t!=='interrupteur')return q;
  const r=room(q.r),len=wallLen(r,q.s),peers=nearbySwitches(q,id);
@@ -6754,7 +6800,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.128';let busy=false,reg;
+(()=>{const VERSION='1.1.129';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
