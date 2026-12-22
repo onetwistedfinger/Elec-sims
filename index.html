@@ -1429,7 +1429,7 @@ function isTwoWay(id){const p=sym(id); if(!p||p.t!=='interrupteur'||p.k==='da'||
 function lampIds(){
   const L=[]; data.placed.forEach(function(p){if(p.t==='applique')L.push(p.id);}); data.points.forEach(function(p){if(p.t==='dcl')L.push(p.id);}); return L;
 }
-function solve(){
+function wireNetwork(){
   const par={}, f=function(x){if(par[x]===undefined)par[x]=x; while(par[x]!==x){par[x]=par[par[x]]; x=par[x];} return x;}, un=function(a,b){par[f(a)]=f(b);};
   const cn=conns(), tn=function(dev,id){id=String(id); if(wkind(dev)==='panel')return dev+'#'+id; return dev+'#'+pinGroup(sym(dev),id);};
   data.placed.forEach(p=>jumpers(p).forEach(j=>un(tn(p.id,j.a),tn(p.id,j.b))));
@@ -1443,6 +1443,10 @@ function solve(){
   (data.wagos||[]).forEach(function(g){let first=null; (g.keys||[]).forEach(function(k){const p=k.split('|'), wn=p[1]==='pin:'+g.box?tn(g.box,p[2]):'W|'+p[1]+'|'+p[2]; if(first===null)first=wn; else un(first,wn);});});
   const eth={}; Object.keys(cn).forEach(function(k){const d=k.split('|')[0]; if(wkind(d)==='panel'&&String(cn[k]).charAt(0)==='T'){const nd=d+'#'+cn[k]; if(eth[d]===undefined)eth[d]=nd; else un(eth[d],nd);}});
   data.placed.forEach(p=>{if(p.t==='tableau'){const P=(data.panels||{})[p.id];if(P)(P.links||[]).forEach(l=>un(p.id+'#'+l.a,p.id+'#'+l.b));}});
+  return {f,un,cn,tn,eth};
+}
+function solve(){
+  const {f,un,cn,tn,eth}=wireNetwork();
   const lampsP=lampIds(), lr={}; lampsP.forEach(function(l){lr[f(l+'#L')]=1;});
   const legSrc=[]; data.placed.forEach(function(p){if(p.t!=='interrupteur')return; ['E','F'].forEach(function(nd){
     const hasE=hasPinGroup(p,nd)||Object.keys(cn).some(function(k){return k.split('|')[0]===p.id&&tn(p.id,cn[k]).split('#')[1]===nd;}); if(hasE&&!lr[f(p.id+'#'+nd)])legSrc.push(p.id+'#'+nd);});});
@@ -1627,8 +1631,52 @@ function tubesSvg(G,ty,x0b,bw,INK){return '';}
 function wvHead(sid,sub,st){
   return '<div class="wallbar"><div><div class="wname">'+esc(sub)+'</div><p class="note" style="margin:0">'+(st.tot?st.done+' fil'+(st.done>1?'s':'')+' raccordé'+(st.done>1?'s':'')+' sur '+st.tot:'Aucune gaine reliée : relie-la d\'abord dans l\'onglet Gaines.')+'</p></div>'+(st.ok?'<span class="wdone"><svg width="22" height="22" viewBox="-12 -12 24 24" aria-hidden="true">'+badge(0,0,10)+'</svg>Câblé</span>':'')+'</div>';
 }
+// Classement indépendant de la position des commandes et de la mise sous tension.
+function boxCircuitGroups(cs){
+  const {f,un}=wireNetwork();
+  function relay(base){un(base+'P',base+'Q');un(base+'A',base+'B');}
+  data.placed.forEach(p=>{
+    const base=p.id+'#';
+    if(p.t==='interrupteur'){
+      un(base+'E',base+'R');
+      if(p.k==='da'){un(base+'E',base+'W');un(base+'F',base+'V');un(base+'F',base+'X');}
+      else un(base+'E',base+'V');
+    }
+    if(p.t==='tele')relay(base);
+    if(p.t==='tableau')for(const r of data.panels?.[p.id]?.rows||[]){
+      for(const m of r.slots)if(m?.t==='tele')relay(base+'B'+m.id);
+    }
+  });
+  const roots=c=>condWires(c).filter(w=>w.c!=='vertjaune').map(w=>f('W|'+c.id+'|'+w.i));
+  const feeds=data.conduits.filter(c=>wkind(c.a)==='panel'||wkind(c.b)==='panel');
+  const sources=new Map();
+  for(const c of feeds)for(const r of roots(c)){
+    if(!sources.has(r))sources.set(r,new Set());
+    sources.get(r).add(c);
+  }
+  const groups=new Map(), unknown=[];
+  for(const c of cs){
+    const hits=new Set();
+    if(feeds.includes(c))hits.add(c);
+    else for(const r of roots(c))for(const feed of sources.get(r)||[])hits.add(feed);
+    if(!hits.size)unknown.push(c);
+    for(const feed of hits){
+      if(!groups.has(feed))groups.set(feed,[]);
+      const list=groups.get(feed);
+      if(c===feed)list.unshift(c);else list.push(c);
+    }
+  }
+  const result=Array.from(groups,([feed,list])=>({name:feed.name||'G',list}));
+  result.sort((a,b)=>a.name.localeCompare(b.name,'fr',{numeric:true}));
+  if(unknown.length)result.push({name:'À identifier',list:unknown});
+  return result;
+}
 function wvConds(sid,G,cn,isBox,inW){
-  const isBoxX=!!isBox; return '<div>'+(G.cs.length?G.cs.map(c=>{const o=c.a===sid?c.b:c.a, n=condWires(c).filter(w=>isBox?inW[cKey(sid,c.id,w.i)]:cn[cKey(sid,c.id,w.i)]).length; return '<div class="wcond"><span class="dot" style="background:'+CCOL[c.color%CCOL.length]+'"></span><span style="flex:1;min-width:0"><b>'+esc(c.name||'G')+'</b> · '+esc(c.desc||'')+'<br><small style="color:var(--muted)">vers '+esc(ptName(o))+'</small></span><span>'+n+'/'+condWires(c).length+'</span>'+(isBoxX?'':'')+'</div>';}).join(''):'')+'</div>';
+  const row=c=>{const o=c.a===sid?c.b:c.a, n=condWires(c).filter(w=>isBox?inW[cKey(sid,c.id,w.i)]:cn[cKey(sid,c.id,w.i)]).length; return '<div class="wcond"><span class="dot" style="background:'+CCOL[c.color%CCOL.length]+'"></span><span style="flex:1;min-width:0"><b>'+esc(c.name||'G')+'</b> · '+esc(c.desc||'')+'<br><small style="color:var(--muted)">vers '+esc(ptName(o))+'</small></span><span>'+n+'/'+condWires(c).length+'</span></div>';};
+  if(!isBox||!G.cs.length)return '<div>'+G.cs.map(row).join('')+'</div>';
+  return boxCircuitGroups(G.cs).map(({name,list})=>
+    '<section style="margin-top:12px"><h3 style="color:var(--accent);margin:0 0 4px">'+esc(name)+'</h3>'+list.map(row).join('')+'</section>'
+  ).join('');
 }
 const BXV={S:452,C:226,R:110,TV:162,TH:62,LV:96};
 function bxDim(nw){const R=150+Math.max(0,nw-6)*20; BXV.R=R; BXV.C=R+116; BXV.S=2*BXV.C; BXV.TV=R+34; BXV.LV=R-14;}
@@ -6495,7 +6543,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.113';let busy=false,reg;
+(()=>{const VERSION='1.1.114';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
