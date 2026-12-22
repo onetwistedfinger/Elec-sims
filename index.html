@@ -5831,9 +5831,9 @@ function onPoint(id){
   if(ui.stage==='pickA'){ui.a=id;ui.stage='pickB';ui.msg='';render();return;}
   if(ui.stage!=='pickB')return;
   if(id===ui.a){ui.a=null;ui.stage='pickA';ui.msg='Point A désélectionné : choisis un point A.';render();return;}
-  const idx=data.conduits.length;
-  if(cNameTaken((ui.nname||'').trim()||'G'+(idx+1))){ui.msg='Le nom « '+((ui.nname||'').trim()||'G'+(idx+1))+' » existe déjà : change-le avant de créer la gaine.';ui.stage='spec';render();return;}
-  const c={id:nid('g'),a:ui.a,b:id,diam:data.spec.diam,desc:specSummary(data.spec),color:ui.ncol==null?0:ui.ncol,name:(ui.nname||'').trim()||'G'+(idx+1),via:null,spec:JSON.parse(JSON.stringify(data.spec))};
+  const name=(ui.nname||'').trim()||cNameFree();
+  if(cNameTaken(name)){ui.msg='Le nom « '+name+' » existe déjà : change-le avant de créer la gaine.';ui.stage='spec';render();return;}
+  const c={id:nid('g'),a:ui.a,b:id,diam:data.spec.diam,desc:specSummary(data.spec),color:ui.ncol==null?0:ui.ncol,name,via:null,spec:JSON.parse(JSON.stringify(data.spec))};
   data.conduits.push(c); save();
   ui.nname=null;ui.ncol=null; ui.msg=''; ui.pre=null; ui.stage='idle'; finishPlacement(); ui.a=null; ui.selC=c.id; ui.keepSc=true; render();
 }
@@ -6630,7 +6630,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.120';let busy=false,reg;
+(()=>{const VERSION='1.1.121';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
