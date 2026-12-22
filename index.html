@@ -6439,7 +6439,7 @@ async function importPlan(){
 function renderStart(){
   const has=data.rooms.length>0;
   let h='';
-  if(has)h+='<div class="card"><h3 style="color:var(--title-red)">Plan en cours : '+esc(data.name||'Mon plan')+'</h3><p class="sum" style="margin-top:0">'+planSummary()+'</p><div class="row" style="margin-top:0"><button type="button" class="primary" data-act="cont">Continuer</button></div></div>';
+  if(has)h+='<div class="card"><h3>Plan en cours : <span style="color:var(--title-red)">'+esc(data.name||'Mon plan')+'</span></h3><p class="sum" style="margin-top:0">'+planSummary()+'</p><div class="row" style="margin-top:0"><button type="button" class="primary" data-act="cont">Continuer</button></div></div>';
   const entries=libLoad().sort((a,b)=>b.t-a.t);
   const plans=entries.filter(x=>!x.auto), backups=entries.filter(x=>x.auto);
   const planCard=x=>'<div class="card" style="gap:6px"><p class="sum" style="margin:0"><b>'+esc(x.auto?x.name.replace(/^Sauvegarde auto · /,''):x.name)+'</b><br><small>'+esc(planInfo(x.d))+'</small></p><div class="row" style="margin-top:0"><button type="button" class="primary" data-act="openLib" data-arg="'+esc(x.id)+'">Ouvrir</button><button type="button" class="ghost" data-act="shareLib" data-arg="'+esc(x.id)+'">Partager</button><button type="button" class="ghost" data-act="delLib" data-arg="'+esc(x.id)+'">Supprimer</button></div></div>';
@@ -6543,7 +6543,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.115';let busy=false,reg;
+(()=>{const VERSION='1.1.116';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
