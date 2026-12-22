@@ -4454,7 +4454,7 @@ function init3d(){
       }
       if(sel&&inter3&&dn.length>1){
         [['a',dn[0]],['b',dn[dn.length-1]]].forEach(function(q){
-          const hv=new THREE.Mesh(new THREE.SphereGeometry(7.5,28,20),new THREE.MeshBasicMaterial({color:0x2F9E44,depthTest:false}));
+          const hv=new THREE.Mesh(new THREE.SphereGeometry(3.75,28,20),new THREE.MeshBasicMaterial({color:0x2F9E44,depthTest:false}));
           hv.renderOrder=31; hv.position.copy(q[1]); condG.add(hv);
           const hh=new THREE.Mesh(new THREE.SphereGeometry(17,8,6),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));
           hh.position.copy(hv.position); condG.add(hh); condEnds.push({cid:cp.c.id,end:q[0],hit:hh});
@@ -6572,7 +6572,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.117';let busy=false,reg;
+(()=>{const VERSION='1.1.118';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
