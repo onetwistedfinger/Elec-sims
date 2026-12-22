@@ -3956,14 +3956,14 @@ function init3d(){
           if(o.sill>0)piece(a,b,0,o.sill);
           piece(a,b,o.sill+o.h,H);
           if(o.k==='door'){
-            const A1=w2p(r,s,a,0), B1=w2p(r,s,b,0), L=b-a-3, hl=hg(o)==='left', dg=new THREE.Group(), wd=M(0xA9743F,.8), wd2=M(0x8C5C2F,.8), kn=M(0xD8D8D8,.4);
+            const A1=w2p(r,s,a,0), B1=w2p(r,s,b,0), L=b-a, hl=hg(o)==='left', dg=new THREE.Group(), wd=M(0xA9743F,.8), wd2=M(0x8C5C2F,.8), kn=M(0xD8D8D8,.4);
             dg.position.set((A1.x+B1.x)/2,0,(A1.y+B1.y)/2);
             const bx3=function(len,hh,th,m,u,y){const q=new THREE.Mesh(new THREE.BoxGeometry(horiz?len:th,hh,horiz?th:len),m); q.position.set(horiz?u:0,y,horiz?0:u); sh(q); dg.add(q);};
             const dh=Math.min(o.h,H)-3;
             bx3(L,dh,3.5,wd,0,o.sill+dh/2);
             // Contact shadow at the closed door threshold, matching adjacent wall AO.
             const da=aoStrip(horiz,b-a,wallAO); da.position.set(0,.3,0); dg.add(da);
-            // Seal the jamb gaps for shadows only. Follow the door visibility and scale.
+            // Seal the top gap for shadows only. Follow the door visibility and scale.
             const seal=new THREE.Mesh(new THREE.BoxGeometry(horiz?b-a:3.5,o.h,horiz?3.5:b-a),new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,side:THREE.DoubleSide}));
             seal.position.y=o.sill+o.h/2; seal.castShadow=true; seal.raycast=function(){}; dg.add(seal);
             bx3(L-14,dh*.38,4.6,wd2,0,o.sill+dh*.28); bx3(L-14,dh*.38,4.6,wd2,0,o.sill+dh*.74);
@@ -6845,7 +6845,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.131';let busy=false,reg;
+(()=>{const VERSION='1.1.132';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
