@@ -1,5 +1,9 @@
 <!doctype html><html lang="fr"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><title>Elec Simulator</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#F4F1EA"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="apple-touch-icon" href="icon-180.png"><style>
 body:has(#wtray){padding-bottom:calc(144px + env(safe-area-inset-bottom))}
+#hdr #versionBtn{display:block;color:var(--accent);font-weight:600;background:transparent;border:0;padding:2px 0!important;min-height:26px;font-size:12px;white-space:nowrap}
+#appSettings[open]{position:fixed;top:max(14px,env(safe-area-inset-top));left:12px;right:12px;z-index:9999;margin:0 auto;max-height:75dvh;overflow:auto;box-shadow:0 6px 32px #0004;border:1px solid var(--line)}
+#appSettings[open] summary:after{content:'×';float:right;font-size:20px}
+#appSettings button{display:block;margin:8px 0;min-height:40px}
 #appSettings{max-width:560px;margin:20px auto;padding:12px;background:var(--surface);border-radius:14px}
 .wbar{display:flex;align-items:center;gap:8px;position:relative;z-index:10}
 .wbar .seg{flex:1}
@@ -6743,12 +6747,19 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.125';let busy=false,reg;
+(()=>{const VERSION='1.1.126';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
-const place=()=>{panel.hidden=!document.querySelector('#plansBtn').hidden;};
-place();new MutationObserver(place).observe(document.body,{childList:true,subtree:true});addEventListener('resize',place);addEventListener('scroll',place,{passive:true});
+const updates=document.createElement('button');
+updates.type='button';updates.id='versionBtn';updates.textContent='↻ '+VERSION;
+updates.setAttribute('aria-label','Rechercher une mise à jour, version '+VERSION);
+document.getElementById('sub').after(updates);
+updates.onclick=()=>{panel.open=true;check(true);};
+panel.querySelector('summary').textContent='⚙ Mises à jour et paramètres';
+panel.ontoggle=()=>{updates.setAttribute('aria-expanded',String(panel.open));if(panel.open)panel.scrollTop=0;};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')panel.open=false;});
+document.addEventListener('click',e=>{if(panel.open&&!panel.contains(e.target)&&!updates.contains(e.target))panel.open=false;},true);
 async function check(manual=false){if(busy)return;busy=true;try{if(reg)await reg.update();const response=await fetch('./version.json?t='+Date.now(),{cache:'no-store'});if(!response.ok)throw Error('HTTP '+response.status);const remote=await response.json();if(remote.version!==VERSION){status.textContent='Nouvelle version : '+remote.version;panel.open=true;panel.querySelector('button').textContent='Installer la mise à jour';panel.querySelector('button').onclick=()=>{if(!confirm('As-tu exporté une sauvegarde de tes plans ?'))return;const u=new URL(location.href);u.searchParams.set('v',remote.version);location.replace(u.href);};}else if(manual)status.textContent='Application à jour.';}catch(e){if(manual)status.textContent='Vérification impossible. Réessaie en ligne.';}finally{busy=false;}}
 const backup=document.createElement('button');backup.textContent='Exporter la bibliothèque';backup.type='button';panel.appendChild(backup);
 backup.onclick=()=>{try{const blob=new Blob([JSON.stringify(window.elecBackup.exportData())],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='elec-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);status.textContent='Enregistre le fichier dans Fichiers.';}catch(e){status.textContent='Export impossible : '+e.message;}};
