@@ -4654,21 +4654,26 @@ function init3d(){
   const fit=H+Math.max((x1-x0+34)/aspect,y1-y0+110)*1.84;
   const st=ui.cam3||{yaw:0,pitch:1.28,dist:fit,tx:cx,tz:cz-32};
   ui.cam3=st;
-  function placeTag(x,y,w,h,bw,bh,used){
+  function placeTag(x,y,w,h,bw,bh,used,anchor){
     const clamp=(n,max)=>Math.max(3,Math.min(n,max-3));
     x=clamp(x,bw-w); y=clamp(y,bh-h);
+    const gap=3;
     let best=null,score=Infinity;
-    for(let i=0;i<=(used.length+1)*2;i++){
-      const dy=Math.ceil(i/2)*(h+4)*(i%2?-1:1),top=y+dy;
-      const cost=Math.abs(dy)*(dy>0?2:1);
+    const rows=[y];
+    for(const r of used)rows.push(r.y-h-gap,r.y+r.h+gap);
+    for(const top of rows){
+      const cost=Math.abs(top-y)*(top>y?2:1);
       if(top<3||top+h>bh-3||cost>=score)continue;
-      const row=used.filter(r=>top<r.y+r.h+4&&top+h+4>r.y);
+      const row=used.filter(r=>top<r.y+r.h+gap&&top+h+gap>r.y);
       const candidates=[x];
-      for(const r of row)candidates.push(r.x-w-4,r.x+r.w+4);
+      for(const r of row)candidates.push(r.x-w-gap,r.x+r.w+gap);
       for(const left of candidates){
-        const d=cost+Math.abs(left-x);
-        if(d>=score||left<3||left+w>bw-3||row.some(r=>left<r.x+r.w+4&&left+w+4>r.x))continue;
-        best={x:left,y:top,w,h};score=d;
+        if(left<3||left+w>bw-3)continue;
+        // A wide name can extend either way while its edge stays next to the switch.
+        const dx=anchor==null?Math.abs(left-x):
+          Math.max(0,left-anchor,anchor-left-w)+.08*Math.abs(left-x);
+        if(cost+dx>=score||row.some(r=>left<r.x+r.w+gap&&left+w+gap>r.x))continue;
+        best={x:left,y:top,w,h};score=cost+dx;
         if(!score)return best;
       }
     }
@@ -4709,7 +4714,7 @@ function init3d(){
       if(v3.z>1||v3.z<-1||(tag&&(Math.abs(v3.x)>1||Math.abs(v3.y)>1))){o.el.style.display='none';return;}
       o.el.style.display='block';
       if(!tag){o.el.style.transform='translate('+((v3.x*.5+.5)*bw)+'px,'+((.5-v3.y*.5)*bh)+'px) translate(-50%,-50%)';return;}
-      let x=(v3.x*.5+.5)*bw+9,y=(.5-v3.y*.5)*bh;
+      const anchor=(v3.x*.5+.5)*bw;let x=anchor+9,y=(.5-v3.y*.5)*bh;
       if(o.corners){
         let right=-Infinity,top=-Infinity;
         for(const corner of o.corners){
@@ -4719,12 +4724,12 @@ function init3d(){
         x=(right*.5+.5)*bw;y=(.5-top*.5)*bh-4;
 
       }
-      pending.push({o,x,y});
+      pending.push({o,x,y,anchor:o.corners?anchor:null});
     });
-    pending.sort((a,b)=>a.x-b.x||a.y-b.y);
+    pending.sort((a,b)=>Number(!!b.o.corners)-Number(!!a.o.corners)||a.x-b.x||a.y-b.y);
     for(const t of pending){t.w=t.o.el.offsetWidth;t.h=t.o.el.offsetHeight;}
-    for(const {o,x,y,w,h} of pending){
-      const r=placeTag(o.corners?x-w:x,y-(o.corners?h:h/2),w,h,bw,bh,used);
+    for(const {o,x,y,w,h,anchor} of pending){
+      const r=placeTag(o.corners?x-w:x,y-(o.corners?h:h/2),w,h,bw,bh,used,anchor);
       o.el.style.visibility=r?'visible':'hidden';
       if(r){used.push(r);o.el.style.transform='translate('+r.x+'px,'+r.y+'px)';}
     }
@@ -6840,7 +6845,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.130';let busy=false,reg;
+(()=>{const VERSION='1.1.131';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
