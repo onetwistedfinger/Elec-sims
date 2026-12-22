@@ -1,4 +1,4 @@
-<!doctype html><html lang="fr"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><title>Elec Simulator</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#F4F1EA"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="apple-touch-icon" href="icon-180.png"></head><body>
+<!doctype html><html lang="fr"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><title>Elec Simulator</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#F4F1EA"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="apple-touch-icon" href="icon-180.png"></head><body>
 
 <meta name="claude:viewport-fit-sides" content="cover">
 
@@ -4046,7 +4046,7 @@ function init3d(){
   data.placed.forEach(function(p){
     const r=room(p.r); if(!r)return;
     const g=symObj(p.t,false,!TST||!LIT[p.id],p.k,p); g.userData.id=p.id; hitSph(g,p.t==='tableau'?34:15); placeSym(g,r,p.s,p.x,p.h,p.o); g.scale.setScalar(p.t==='interrupteur'?switchScale(p,p.id,SK):SKT(p.t)*(p.t==='bd'?BDS:1)); if(p.t==='bd')g.scale.z*=.5; scene.add(g); symG[p.id]=g;
-    const lb=symLabel(p.id), wsx=wirable(p.id)?wireStat(p.id):null; if(lb)tags.push({id:p.id,t:lb+(wsx&&wsx.ok?' ✓':''),y:0,ok:!!(wsx&&wsx.ok)});
+    const lb=symLabel(p.id), wsx=wirable(p.id)?wireStat(p.id):null; if(lb)tags.push({id:p.id,sw:p.t==='interrupteur'?p:null,t:lb+(wsx&&wsx.ok?' ✓':''),y:0,ok:!!(wsx&&wsx.ok)});
   });
   data.points.forEach(function(q){
     const g=symObj(q.t==='dcl'?'dcl':'bd',false,!TST||!LIT[q.id]); g.userData.id=q.id; hitSph(g,q.t==='bd'?16:18); g.rotation.x=Math.PI/2; g.position.set(q.x,q.t==='bd'?BDY:H-4,q.y);
@@ -4414,7 +4414,17 @@ function init3d(){
     doorMs.forEach(function(d){d.visible=ui.d3!==false;});
     renderer.render(scene,camera);
     const bw=box.clientWidth, bh=box.clientHeight, v3=new THREE.Vector3();
-    lbls.forEach(function(o){v3.copy(o.p).project(camera); if(v3.z>1||v3.z<-1){o.el.style.display='none';return;} o.el.style.display='block'; o.el.style.transform='translate('+((v3.x*.5+.5)*bw).toFixed(1)+'px,'+((-v3.y*.5+.5)*bh).toFixed(1)+'px) translate('+(o.el.classList.contains('tag')?'9px,-50%':'-50%,-50%')+')';});
+    lbls.forEach(function(o){v3.copy(o.p).project(camera); if(v3.z>1||v3.z<-1){o.el.style.display='none';return;} o.el.style.display='block';
+      if(o.corners){
+        let right=-Infinity,top=-Infinity;
+        for(const corner of o.corners){
+          v3.copy(corner).applyMatrix4(o.group.matrixWorld).project(camera);
+          right=Math.max(right,v3.x); top=Math.max(top,v3.y);
+        }
+        o.el.style.transform='translate('+((right*.5+.5)*bw).toFixed(1)+'px,'+((.5-top*.5)*bh-4).toFixed(1)+'px) translate(-100%,-100%)';
+        return;
+      }
+      o.el.style.transform='translate('+((v3.x*.5+.5)*bw).toFixed(1)+'px,'+((-v3.y*.5+.5)*bh).toFixed(1)+'px) translate('+(o.el.classList.contains('tag')?'9px,-50%':'-50%,-50%')+')';});
   };
   const size=function(){const w=box.clientWidth||320, h=box.clientHeight||420; renderer.setSize(w,h,false); renderer.domElement.style.width='100%'; renderer.domElement.style.height='100%'; camera.aspect=w/h; camera.updateProjectionMatrix(); drawNow();};
   const cv=renderer.domElement; cv.style.touchAction='none'; cv.style.display='block';
@@ -4424,7 +4434,12 @@ function init3d(){
   const hud=document.createElement('div'); hud.className='v3hud'; hud.hidden=true; box.appendChild(hud);
   const lbls=[];
   const mkLbl=function(text,cls,pos){const el=document.createElement('div'); el.className='dl '+(cls||''); el.textContent=text; ov.appendChild(el); const o={el:el,p:pos}; lbls.push(o); return o;};
-  tags.forEach(function(t){const g=symG[t.id]; if(!g)return; const p=g.position.clone(); p.y+=t.y; mkLbl(t.t,'tag'+(t.ok?' ok':''),p);});
+  tags.forEach(function(t){const g=symG[t.id]; if(!g)return; const p=g.position.clone(); p.y+=t.y; const label=mkLbl(t.t,'tag'+(t.ok?' ok':''),p);
+    if(t.sw){
+      const h=switchHalf(t.sw,1)[1];
+      label.group=g; label.corners=[];
+      for(const x of [-4,4])for(const z of [0,h===6?3.6:1.53])label.corners.push(new THREE.Vector3(x,h,z));
+    }});
   let dynL=[], dynLines=[];
   const clearHud=function(){dynL.forEach(function(o){o.el.remove(); const k=lbls.indexOf(o); if(k>=0)lbls.splice(k,1);}); dynL=[]; dynLines.forEach(function(l){scene.remove(l); l.geometry.dispose(); l.material.dispose();}); dynLines=[]; hud.hidden=true;};
   const setHud=function(gi,title){
@@ -5603,7 +5618,7 @@ function onPUp(e){
   ui.vb=null; render();
 }
 function onPCancel(e){if(!pd||e.pointerId!==pd.pid)return; if(pd.linkResize){const d=pd.linkResize;if(d.model.openContour)applyOpenJunction(d.model,d.model.reset());else applyLinkedResize(d,d.model.reset(),true);} endP(); ui.vb=null; render();}
-window.addEventListener('touchmove',function(e){if(wd||pd)e.preventDefault();},{passive:false});
+window.addEventListener('touchmove',function(e){if(e.cancelable&&(wd||pd||e.touches.length>1))e.preventDefault();},{passive:false,capture:true});
 
 view.addEventListener('pointerdown',function(e){
   if(e.pointerType==='mouse'&&e.button!==0)return;
@@ -6480,7 +6495,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.112';let busy=false,reg;
+(()=>{const VERSION='1.1.113';let busy=false,reg;
 const panel=document.createElement('details');panel.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:9999;background:#fff;color:#222;border:1px solid #ccc;border-radius:12px;padding:8px;font:12px system-ui;max-width:250px;box-shadow:0 2px 8px #0002';
 panel.innerHTML='<summary>⚙ Version '+VERSION+'</summary><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
