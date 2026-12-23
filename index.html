@@ -353,6 +353,7 @@ textarea{font:12px/1.35 var(--font-mono);color:var(--ink);background:var(--surfa
 #strapBar>div:first-child{display:flex;gap:6px}
 #strapBar button{flex:auto;min-height:40px;padding:6px 5px;font-size:13px;font-weight:600}
 #strapBar .primary:disabled[data-act=strapStart]{opacity:1}
+#strapBar select{width:100%;display:block;min-height:36px;margin-top:4px;padding:4px 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
 #strapBar .hint{padding:4px 0 0;font-size:12px}
 .v3wrap{position:relative}
 .test-overlay{position:absolute;top:8px;right:0;z-index:8;max-width:min(180px,48%);max-height:65%;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;background:#fffffff0;border:1px solid var(--line);border-radius:10px;padding:5px;box-shadow:0 2px 8px #0002}.test-overlay{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;background:transparent;border:0;box-shadow:none;padding:2px}.test-overlay{flex-flow:column nowrap;align-items:center;justify-content:flex-start}.test-name{background:#fffffff0;color:#252525;padding:2px 8px;border-radius:7px;font:600 14px system-ui;max-width:120px;overflow-wrap:anywhere}.test-overlay:empty{display:none}.test-face{position:relative;width:108px;flex:0 0 108px}.test-face img{display:block;width:100%;height:auto;pointer-events:none}.test-face button{position:absolute;inset:0;width:100%;height:100%;min-height:0;border:0;background:transparent;box-shadow:none;padding:0;touch-action:manipulation}.test-overlay .row{gap:4px;flex-wrap:wrap;justify-content:flex-end}.test-overlay .ghost{min-height:30px;padding:4px 7px;font-size:12px}.test-overlay .card{padding:5px;margin:4px 0 0;gap:4px}.test-overlay .sum{font-size:11px}.test-overlay .swimg img,.test-overlay .swdbl img{height:68px;width:auto}.test-overlay .tgl{gap:2px}
@@ -1210,6 +1211,40 @@ function strapFloor(rows,probe=false){
 }
 // Lay a new conduit along the outside of the existing run. Keep every
 // previous band and member in place, including the group's drag offset.
+// When both ends project to the same part of the bundle, route the free
+// floor section through the bands, keeping both wall bends and terminals.
+function routeFreeFloor(r,floor,bands,offset){
+  if(r.fixed?.length||floor.at(-1)-floor[0]+1!==floor.length)return false;
+  const pts=r.dn,lo=floor[0],hi=floor.at(-1),first=bands[0],last=bands.at(-1);
+  const target=q=>new THREE.Vector3(q.x-q.v*offset,r.fy,q.z+q.u*offset);
+  const a=pts[lo],b=pts[hi],p=target(first),q=target(last);
+  const reverse=a.distanceTo(q)+b.distanceTo(p)<a.distanceTo(p)+b.distanceTo(q);
+  const start=reverse?b:a,end=reverse?a:b,dir=reverse?-1:1;
+  const tangent=v=>new THREE.Vector3(v.u,0,v.v);
+  const enter=pts[(reverse?hi:lo)+dir].clone().sub(start).normalize();
+  const exit=end.clone().sub(pts[(reverse?lo:hi)-dir]).normalize();
+  const path=[start],hits=new Map();
+  function connect(to,u,v){
+    const from=path.at(-1),dist=from.distanceTo(to);
+    if(dist<.01)return;
+    const h=Math.min(40,dist*.35),n=Math.max(4,Math.ceil(dist/4));
+    const curve=new THREE.CubicBezierCurve3(from,from.clone().addScaledVector(u,h),to.clone().addScaledVector(v,-h),to);
+    for(let i=1;i<=n;i++)path.push(curve.getPoint(i/n));
+  }
+  connect(p,enter,tangent(first));
+  for(const sample of first.run){
+    if(sample!==first.run[0])path.push(target(sample));
+    hits.set(sample.s,path.length-1);
+  }
+  connect(end,tangent(last),exit);
+  if(reverse)path.reverse();
+  pts.splice(lo,hi-lo+1,...path);
+  for(const band of bands){
+    const i=hits.get(band.s);
+    band.hits.push({j:lo+(reverse?path.length-1-i:i),joined:true});
+  }
+  return true;
+}
 function joinStrapRun(r,bands){
   if(!bands.length||!r.dn.length)return false;
   const pts=r.dn,first=bands[0],last=bands.at(-1),arc=[0];
@@ -1231,7 +1266,11 @@ function joinStrapRun(r,bands){
   if(first===last){
     const dx=pts[start+1].x-pts[start-1].x,dz=pts[start+1].z-pts[start-1].z;
     dir=dx*first.u+dz*first.v>=0?1:-1;
-  }else if(!dir||Math.abs(arc[end]-arc[start])<(last.s-first.s)*.32)return false;
+  }else if(!dir||Math.abs(arc[end]-arc[start])<(last.s-first.s)*.32){
+    if(!first.run||!routeFreeFloor(r,floor,bands,offset))return false;
+    widen();
+    return true;
+  }
   const lo=Math.min(start,end),hi=Math.max(start,end);
   if(r.fixed?.some(j=>j>=lo-2&&j<=hi+2))return false;
   for(let i=lo;i<=hi;i++)if(Math.abs(pts[i].y-r.fy)>.1)return false;
@@ -1266,10 +1305,15 @@ function joinStrapRun(r,bands){
     const distance=arc[start]+(length?(q.s-first.s)/length*span:0);
     let j=lo;
     while(j<hi&&arc[j+1]<distance)j++;
-    if(!q.core)q.core={size:q.hits.length,x:q.x,z:q.z};
     q.hits.push({j:j===hi?j:j+(distance-arc[j])/(arc[j+1]-arc[j]||1),joined:true});
-    q.x-=q.v*sign*half;q.z+=q.u*sign*half;
-    q.width+=2*half;q.height=Math.max(q.height,r.fy+r.rad+.35);
+  }
+  widen();
+  function widen(){
+    for(const q of bands){
+      if(!q.core)q.core={size:q.hits.length-1,x:q.x,z:q.z};
+      q.x-=q.v*sign*half;q.z+=q.u*sign*half;
+      q.width+=2*half;q.height=Math.max(q.height,r.fy+r.rad+.35);
+    }
   }
   return true;
 }
@@ -3643,6 +3687,11 @@ function strapBar(){
         !strapReady?'Tracés incompatibles. Choisis une autre gaine ou un autre groupe.':
         merge?'Le groupe orange rejoindra le vert · '+ui.straps.length+' gaines au total.':
         label(cond(add.single))+' en orange · Vérifie le tracé puis appuie sur Ajouter.';
+      if(target&&!merge){
+        const free=data.conduits.filter(c=>!strapChoices(c).length);
+        if(free.length)hint+='<select aria-label="Gaine sans feuillard" data-sel="strapSingle"><option value="">Choisir une gaine sans feuillard</option>'+
+          free.map(c=>'<option value="'+esc(c.id)+'"'+(c.id===add.single?' selected':'')+'>'+label(c)+' · '+esc(ptName(c.a))+' → '+esc(ptName(c.b))+'</option>').join('')+'</select>';
+      }
     }else{
       const n=ui.straps.length;
       controls+=btn('strapApply','Poser ('+n+')',true,n<2);
@@ -5493,7 +5542,12 @@ function init3d(){
       }
       const th=ray.intersectObjects(condPick,false); tapC=th.length?th[0].object.userData.cid:null;
       if(condPick.length){const bb=cv.getBoundingClientRect(); let best=26, bv=new THREE.Vector3();
+        // A grouped tube cannot be added individually. Only its band
+        // selects the group, leaving nearby free tubes easy to tap.
+        const adding=ui.strapAdd?.group;
+        if(adding)tapC=null;
         condPick.forEach(ph=>{
+          if(adding&&strapChoices(cond(ph.userData.cid)).length)return;
           const cr=ph.userData.crv;if(!cr)return;
           let prev=null;
           for(const p of cr.points){
@@ -6866,6 +6920,11 @@ function act(name,arg){
       }
       break;
     }
+    case 'strapSingle':
+      if(ui.strapAdd?.group){
+        ui.strapAdd.single=arg||null;ui.strapAdd.source=null;ui.msg='';refreshStrapAdd();
+      }
+      break;
     case 'strapTarget':{
       const add=ui.strapAdd;
       if(!add||!arg||strapMembers(arg).length<2)break;
@@ -7487,7 +7546,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.140';let busy=false,reg;
+(()=>{const VERSION='1.1.141';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
