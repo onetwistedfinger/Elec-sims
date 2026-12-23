@@ -354,7 +354,6 @@ textarea{font:12px/1.35 var(--font-mono);color:var(--ink);background:var(--surfa
 #strapBar button{flex:auto;min-height:40px;padding:6px 5px;font-size:13px;font-weight:600}
 #strapBar .primary:disabled[data-act=strapStart]{opacity:1}
 #strapBar .hint{padding:4px 0 0;font-size:12px}
-#strapBar select{display:block;width:100%;margin-top:4px;border:1px solid var(--line);border-radius:10px;padding:6px;background:var(--surface);color:var(--ink);text-overflow:ellipsis}
 .v3wrap{position:relative}
 .test-overlay{position:absolute;top:8px;right:0;z-index:8;max-width:min(180px,48%);max-height:65%;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;background:#fffffff0;border:1px solid var(--line);border-radius:10px;padding:5px;box-shadow:0 2px 8px #0002}.test-overlay{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;background:transparent;border:0;box-shadow:none;padding:2px}.test-overlay{flex-flow:column nowrap;align-items:center;justify-content:flex-start}.test-name{background:#fffffff0;color:#252525;padding:2px 8px;border-radius:7px;font:600 14px system-ui;max-width:120px;overflow-wrap:anywhere}.test-overlay:empty{display:none}.test-face{position:relative;width:108px;flex:0 0 108px}.test-face img{display:block;width:100%;height:auto;pointer-events:none}.test-face button{position:absolute;inset:0;width:100%;height:100%;min-height:0;border:0;background:transparent;box-shadow:none;padding:0;touch-action:manipulation}.test-overlay .row{gap:4px;flex-wrap:wrap;justify-content:flex-end}.test-overlay .ghost{min-height:30px;padding:4px 7px;font-size:12px}.test-overlay .card{padding:5px;margin:4px 0 0;gap:4px}.test-overlay .sum{font-size:11px}.test-overlay .swimg img,.test-overlay .swdbl img{height:68px;width:auto}.test-overlay .tgl{gap:2px}
 .v3wrap .shot3{position:absolute;bottom:62px;left:0;z-index:6;border:1px solid #ffffff80;border-radius:22px;background:#fff;color:#35312e;font:600 13px system-ui;padding:9px 16px;box-shadow:0 2px 8px #35241522}
@@ -924,12 +923,47 @@ function strapIds(c){
   return Array.isArray(c?.strap)?c.strap:c?.strap?[c.strap]:[];
 }
 function strapMembers(id){return data.conduits.filter(c=>strapIds(c).includes(id));}
+// Older plans store a single addition. A conduit can join different groups
+// on separate sections, so each section keeps its own insertion order.
+function strapJoins(c){
+  return Array.isArray(c.strapJoin)?c.strapJoin:c.strapJoin?[c.strapJoin]:[];
+}
+function setStrapJoins(c,joins){
+  if(joins.length)c.strapJoin=joins.length===1?joins[0]:joins;
+  else delete c.strapJoin;
+}
+function joinOrder(c,id){return strapJoins(c).find(j=>j.group===id)?.order;}
+function planStrapAddition({group,source,single},order=[]){
+  if(!group||group===source||(!source&&!single))return;
+  const members=strapMembers(group),incoming=source?strapMembers(source):[cond(single)];
+  if(members.length<2||(source?incoming.length<2:!incoming[0]||strapChoices(incoming[0]).length))return;
+  const shift=members.find(c=>c.bundleMove?.[group])?.bundleMove[group];
+  const changes=new Map();
+  let next=data.nextId;
+  incoming.sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
+  for(const old of incoming){
+    const c={...old,strap:strapIds(old).filter(id=>id!==source)};
+    const joins=strapJoins(old).filter(j=>j.group!==source);
+    const moves={...old.bundleMove};
+    if(source)delete moves[source];
+    if(!c.strap.includes(group)){
+      c.strap.push(group);
+      joins.push({group,order:next++});
+      if(shift)moves[group]={...shift};
+    }
+    setStrapJoins(c,joins);
+    if(Object.keys(moves).length)c.bundleMove=moves;else delete c.bundleMove;
+    changes.set(c.id,c);
+  }
+  if(next===data.nextId)return;
+  return {changes,next};
+}
 function setStrapGroup(oldId,ids){
   const next=ids.length?nid('strap'):null;
   const shift=oldId&&strapMembers(oldId).find(c=>c.bundleMove?.[oldId])?.bundleMove[oldId];
   for(const c of data.conduits){
     const groups=strapIds(c).filter(id=>id!==oldId);
-    if(oldId&&c.strapJoin?.group===oldId)delete c.strapJoin;
+    if(oldId&&c.strapJoin)setStrapJoins(c,strapJoins(c).filter(j=>j.group!==oldId));
     if(oldId&&c.bundleMove)delete c.bundleMove[oldId];
     if(next&&shift&&ids.includes(c.id))(c.bundleMove||(c.bundleMove={}))[next]=shift;
     if(next&&ids.includes(c.id))groups.push(next);
@@ -3572,19 +3606,22 @@ function strapChoices(c){
   return strapIds(c).filter(id=>strapMembers(id).length>1);
 }
 function pickStrapMember(cid){
-  const add=ui.strapAdd,ids=strapChoices(cond(cid));
-  ui.msg='';
-  if(!ids.length)add.single=add.single===cid?null:cid;
-  else if(ids.length===1)add.group=add.group===ids[0]?null:ids[0];
+  const add=ui.strapAdd;
+  if(!add.group)ui.msg='Choisis d’abord le groupe en touchant un feuillard.';
+  else if(strapChoices(cond(cid)).length)ui.msg='Pour fusionner deux groupes, touche le feuillard du second.';
   else{
-    add.group=null;
-    ui.msg='Plusieurs groupes ici. Touche un feuillard ou choisis dans la liste.';
+    ui.msg='';
+    add.source=null;
+    add.single=add.single===cid?null:cid;
   }
 }
 function refreshStrapAdd(){
-  const {single,group}=ui.strapAdd;
-  ui.straps=group?strapMembers(group).map(c=>c.id):[];
-  if(single)ui.straps.push(single);
+  const {single,group,source}=ui.strapAdd;
+  ui.strapAdd.order=[];
+  const ids=new Set(group?strapMembers(group).map(c=>c.id):[]);
+  if(source)for(const c of strapMembers(source))ids.add(c.id);
+  if(single)ids.add(single);
+  ui.straps=[...ids];
   strapReady=false;
   render();
 }
@@ -3599,12 +3636,13 @@ function strapBar(){
   }else{
     controls+=btn('strapCancel','Annuler');
     if(add){
-      const c=cond(add.single);
-      controls+=btn('strapJoin','Ajouter',true,!c||!add.group||!strapReady);
-      hint=ui.msg?esc(ui.msg):!c?'Touche une gaine seule.':!add.group?label(c)+' · Touche un feuillard ou une gaine du groupe.':
-        !strapReady?'Aucune portion au sol compatible. Rapproche la gaine du groupe.':label(c)+' · Vérifie le tracé puis appuie sur Ajouter.';
-      hint+='<select aria-label="Groupe de feuillards" data-sel="strapTarget"><option value="">Choisir un groupe</option>'+
-        groups.map((id,i)=>'<option value="'+esc(id)+'"'+(id===add.group?' selected':'')+'>Groupe '+(i+1)+' · '+strapMembers(id).map(label).join(' + ')+'</option>').join('')+'</select>';
+      const target=add.group,merge=!!add.source,chosen=merge||add.single;
+      controls+=btn('strapJoin',merge?'Fusionner':'Ajouter',true,!target||!chosen||!strapReady);
+      hint=ui.msg?esc(ui.msg):!target?'Touche un feuillard du groupe à conserver.':
+        !chosen?'Groupe en vert. Touche une gaine seule ou le feuillard d’un autre groupe.':
+        !strapReady?'Tracés incompatibles. Choisis une autre gaine ou un autre groupe.':
+        merge?'Le groupe orange rejoindra le vert · '+ui.straps.length+' gaines au total.':
+        label(cond(add.single))+' en orange · Vérifie le tracé puis appuie sur Ajouter.';
     }else{
       const n=ui.straps.length;
       controls+=btn('strapApply','Poser ('+n+')',true,n<2);
@@ -4983,7 +5021,10 @@ function init3d(){
       });
       const tube={c:cp.c,dn,fy,rad};tubes.push(tube);
       draws.push(()=>{
-      const chosen=ui.straps?.includes(cp.c.id),sel=ui.selC===cp.c.id, dimmed=(ui.straps?.length?!chosen:ui.selC&&!sel)||pickPh, col=ui.strapAdd?.single===cp.c.id?0xf59e0b:chosen?0x16b981:sel?0x4DABF7:0x1C7ED6;
+      const chosen=ui.straps?.includes(cp.c.id),sel=ui.selC===cp.c.id;
+      const incoming=add&&chosen&&!strapIds(cp.c).includes(add.group);
+      const dimmed=(!add&&(ui.straps?.length?!chosen:ui.selC&&!sel))||pickPh;
+      const col=incoming?0xf59e0b:chosen&&!add?0x16b981:sel?0x4DABF7:0x1C7ED6;
       const runs=[{pts:dn,ins:false}];
 
 
@@ -5032,48 +5073,84 @@ function init3d(){
       }
       });
     });
-    const groups=new Map();
-    for(const row of tubes)for(const id of strapIds(row.c)){
-
-      if(ui.straps&&id===ui.strapEdit)continue;
-      if(!groups.has(id))groups.set(id,[]);
-      groups.get(id).push(row);
+    const add=ui.strapAdd;
+    function layoutStraps(routes){
+      const groups=new Map(),layout=new Map();
+      for(const row of routes)for(const id of strapIds(row.c)){
+        if(ui.straps&&id===ui.strapEdit)continue;
+        if(!groups.has(id))groups.set(id,[]);
+        groups.get(id).push(row);
+      }
+      const preview=add?[]:routes.filter(r=>ui.straps?.includes(r.c.id));
+      if(preview.length>=2)groups.set(null,preview);
+      const ordered=Array.from(groups).sort(([a],[b])=>a===null?1:b===null?-1:String(a).localeCompare(String(b),'en',{numeric:true}));
+      for(const [id,members] of ordered){
+        if(members.length<2)continue;
+        let rows=members,joined=[];
+        if(id){
+          const core=members.filter(r=>joinOrder(r.c,id)==null);
+          if(core.length>=2){
+            rows=core;
+            joined=members.filter(r=>joinOrder(r.c,id)!=null).sort((a,b)=>joinOrder(a.c,id)-joinOrder(b.c,id));
+          }
+        }
+        // Use the member giving the longest common run, regardless of creation order.
+        let length=-1,lead=0;
+        for(let k=0;k<rows.length;k++){if(groupDrag&&groupDrag.leads?.has(id)){lead=groupDrag.leads.get(id);break;}
+          const span=strapFloor([rows[k],...rows.filter((_,i)=>i!==k)],true);
+          if(span>length){lead=k;length=span;}
+        }
+        if(groupDrag)(groupDrag.leads||(groupDrag.leads=new Map())).set(id,lead);
+        if(lead)rows.unshift(rows.splice(lead,1)[0]);
+        let bands=strapFloor(rows);
+        if(!bands.length)bands=extendPair(rows);
+        for(const r of joined)if(joinStrapRun(r,bands))rows.push(r);
+        if(bands.length){
+          bands[0].edge=bands.length===1?[-1,1]:[-1];
+          if(bands.length>1)bands.at(-1).edge=[1];
+        }
+        const key=id??ui.strapEdit;
+        const delta=key&&rows.find(r=>r.c.bundleMove?.[key])?.c.bundleMove[key]||bands[0]?.inherit||{x:0,z:0};
+        for(const q of bands){
+          rows.forEach((r,k)=>(r.fixed||(r.fixed=[])).push(q.hits[k].j));
+          rows.forEach((r,k)=>(r.pins||(r.pins=[])).push({band:q,j:q.hits[k].j,joined:q.hits[k].joined,x:delta.x,z:delta.z}));
+        }
+        layout.set(id,{rows,bands,delta});
+      }
+      return layout;
     }
-    const add=ui.strapAdd,extra=add&&tubes.find(r=>r.c.id===add.single);
-    const preview=add?[]:tubes.filter(r=>ui.straps?.includes(r.c.id));
-    if(preview.length>=2)groups.set(null,preview);
-    const ordered=Array.from(groups).sort(([a],[b])=>a===null?1:b===null?-1:String(a).localeCompare(String(b),'en',{numeric:true}));
-    for(const [id,members] of ordered){
-      if(members.length<2)continue;
-      let rows=members,joined=[];
-      if(id){
-        const core=members.filter(r=>r.c.strapJoin?.group!==id);
-        if(core.length>=2){
-          rows=core;
-          joined=members.filter(r=>r.c.strapJoin?.group===id).sort((a,b)=>a.c.strapJoin.order-b.c.strapJoin.order);
+    let layout;
+    if(add?.group&&(add.single||add.source)){
+      const trial=tubes.map(r=>({...r,dn:r.dn.map(p=>p.clone())}));
+      if(add.source){
+        // Keep both original sets of bands selectable until confirmation.
+        layout=layoutStraps(tubes);
+        const target=layout.get(add.group),source=layout.get(add.source);
+        if(target?.bands.length&&source?.bands.length){
+          const q=target.bands[Math.floor(target.bands.length/2)];
+          const distance=r=>r.dn.reduce((d,p)=>Math.min(d,Math.hypot(p.x+source.delta.x-q.x-target.delta.x,p.z+source.delta.z-q.z-target.delta.z)),Infinity);
+          add.order=source.rows.map(r=>[r.c.id,distance(r)]).sort((a,b)=>a[1]-b[1]).map(([id])=>id);
         }
       }
-      // Use the member giving the longest common run, regardless of creation order.
-      let length=-1,lead=0;
-      for(let k=0;k<rows.length;k++){if(groupDrag&&groupDrag.leads?.has(id)){lead=groupDrag.leads.get(id);break;}
-        const span=strapFloor([rows[k],...rows.filter((_,i)=>i!==k)],true);
-        if(span>length){lead=k;length=span;}
+      const plan=planStrapAddition(add,add.order);
+      if(plan){
+        for(const r of trial)r.c=plan.changes.get(r.c.id)||r.c;
+        const result=layoutStraps(trial),merged=result.get(add.group);
+        strapReady=!!merged?.bands.length&&merged.rows.length===ui.straps.length;
+        if(add.source){
+          // Do not lose attachments shared with a third group.
+          for(const [id,before] of layout)if(id!==add.source&&before.bands.length){
+            const after=result.get(id);
+            if(!after?.bands.length||before.rows.some(r=>!after.rows.some(t=>t.c.id===r.c.id)))strapReady=false;
+          }
+        }else if(strapReady){
+          layout=result;
+          trial.forEach((r,i)=>{tubes[i].pins=r.pins;tubes[i].fixed=r.fixed;tubes[i].dn.splice(0,tubes[i].dn.length,...r.dn);});
+        }
       }
-      if(groupDrag)(groupDrag.leads||(groupDrag.leads=new Map())).set(id,lead);
-      if(lead)rows.unshift(rows.splice(lead,1)[0]);
-      let bands=strapFloor(rows);
-      if(!bands.length)bands=extendPair(rows);
-      for(const r of joined)if(joinStrapRun(r,bands))rows.push(r);
-      if(add&&extra&&add.group===id&&rows.length===members.length){
-        strapReady=joinStrapRun(extra,bands);
-        if(strapReady)rows.push(extra);
-      }
-      if(bands.length){
-        bands[0].edge=bands.length===1?[-1,1]:[-1];
-        if(bands.length>1)bands.at(-1).edge=[1];
-      }
-      const key=id??ui.strapEdit;
-      const delta=key&&rows.find(r=>r.c.bundleMove?.[key])?.c.bundleMove[key]||bands[0]?.inherit||{x:0,z:0};
+    }
+    if(!layout)layout=layoutStraps(tubes);
+    for(const [id,{rows,bands,delta}] of layout){
       if(bands.length&&id&&inter3&&rows.some(r=>r.c.id===ui.selC)){
         const q=bands[Math.floor(bands.length/2)];
         const hv=new THREE.Mesh(new THREE.SphereGeometry(6.5,24,16),new THREE.MeshBasicMaterial({color:0xE8590C,depthTest:false}));
@@ -5083,9 +5160,9 @@ function init3d(){
       }
       if(id===null)strapReady=bands.length>0&&rows.length===ui.straps.length;
       for(const q of bands){
-        rows.forEach((r,k)=>(r.fixed||(r.fixed=[])).push(q.hits[k].j));
-        rows.forEach((r,k)=>(r.pins||(r.pins=[])).push({band:q,j:q.hits[k].j,joined:q.hits[k].joined,x:delta.x,z:delta.z}));
-        const g=new THREE.Group(),mat=M(ui.strapAdd?.group===id?0xf59e0b:0xdad7ca,.54);
+        const selected=add&&id===add.group,second=add&&id===add.source;
+        const g=new THREE.Group(),mat=selected||second
+          ?new THREE.MeshBasicMaterial({color:selected?0x13d36a:0xff9f19}):M(0xdad7ca,.54);
         g.position.set(q.x+delta.x,0,q.z+delta.z);g.rotation.y=-Math.atan2(q.v,q.u);
         function strip(y,z,h,w){
           const mesh=new THREE.Mesh(new THREE.BoxGeometry(3.2,h,w),mat);
@@ -5430,7 +5507,26 @@ function init3d(){
             }
             prev={x,y};
           }
-        });}
+        });
+        // Allow a finger-width hit area along the projected top of each band.
+        // A precise tap on a free conduit still takes priority after step one.
+        if(ui.strapAdd){
+          const free=ui.strapAdd.group&&tapC&&!strapChoices(cond(tapC)).length;
+          let limit=free?Math.min(best,12):15;
+          for(const mesh of bandPick){
+            if(mesh!==mesh.parent.children[0])continue;
+            const half=mesh.geometry.parameters.depth/2;
+            const a=new THREE.Vector3(0,0,-half).applyMatrix4(mesh.matrixWorld).project(camera);
+            const b=new THREE.Vector3(0,0,half).applyMatrix4(mesh.matrixWorld).project(camera);
+            if(Math.abs(a.z)>1||Math.abs(b.z)>1)continue;
+            const x=bb.left+(a.x+1)*bb.width/2-e.clientX,y=bb.top+(1-a.y)*bb.height/2-e.clientY;
+            const dx=(b.x-a.x)*bb.width/2,dy=(a.y-b.y)*bb.height/2;
+            const t=clamp(-(x*dx+y*dy)/(dx*dx+dy*dy||1),0,1);
+            const d=Math.hypot(x+t*dx,y+t*dy);
+            if(d<limit){limit=d;tapBand=mesh.userData.group;tapC=null;}
+          }
+        }
+      }
       if(!ui.clock&&!ui.straps)startTubeDrag(e);
     }
     if(ui.stage==='pickA'||ui.stage==='pickB'){const id=pickSym(e); if(id){onPoint(id);} return;}
@@ -5501,7 +5597,7 @@ function init3d(){
     if(mode==='cam'&&tapS&&!moved&&Object.keys(ptrs).length===0&&e.type==='pointerup'&&ui.mode==='test'){const id2=tapS; tapS=null; testPick(id2); render(); return;}
     if(mode==='cam'&&tapS&&!moved&&Object.keys(ptrs).length===0&&e.type==='pointerup'){ui.wire={sym:tapS,w:null}; ui.wmsg=''; tapS=null; render(); window.scrollTo(0,0); return;}
     if(mode==='cam'&&tapBand&&ui.strapAdd&&!moved&&e.type==='pointerup'&&!Object.keys(ptrs).length){
-      act('strapTarget',ui.strapAdd.group===tapBand?null:tapBand);tapBand=null;return;
+      act('strapTarget',tapBand);tapBand=null;return;
     }
     if(mode==='cam'&&tapC&&!moved&&e.type==='pointerup'&&Object.keys(ptrs).length===0){if(ui.straps){const cid=tapC;tapC=null;act('selC',cid);return;}ui.selC=ui.selC===tapC?null:tapC; ui.selS=null; ui.msg=''; tapC=null; render(); return;}
     mode='cam'; if(ghost)dropGhost(); drawNow();
@@ -6760,10 +6856,9 @@ function act(name,arg){
     case 'strapAdd':case 'strapEdit':case 'strapStart':{
       const cid=ui.selC;
       ui.strapEdit=name==='strapEdit'?arg:null;
-      ui.strapAdd=name==='strapAdd'?{single:null,group:null}:null;
+      ui.strapAdd=name==='strapAdd'?{single:null,group:null,source:null}:null;
       ui.selC=null;ui.v3=true;ui.hideTubes=false;ui.stage='idle';ui.pre=null;ui.redo=null;ui.a=null;ui.msg='';strapReady=false;
       if(ui.strapAdd){
-        if(cid)pickStrapMember(cid);
         refreshStrapAdd();
       }else{
         ui.straps=ui.strapEdit?strapMembers(arg).map(c=>c.id):cid?[cid]:[];
@@ -6771,20 +6866,21 @@ function act(name,arg){
       }
       break;
     }
-    case 'strapTarget':
-      if(ui.strapAdd){
-        ui.strapAdd.group=arg||null;ui.msg='';refreshStrapAdd();
-      }
-      break;
+    case 'strapTarget':{
+      const add=ui.strapAdd;
+      if(!add||!arg||strapMembers(arg).length<2)break;
+      if(!add.group||add.group===arg){
+        add.group=add.group?null:arg;add.source=null;
+      }else add.source=add.source===arg?null:arg;
+      add.single=null;ui.msg='';refreshStrapAdd();break;
+    }
     case 'strapJoin':{
       if(!ui.strapAdd||!strapReady||!ui.v3||ui.hideTubes)break;
-      const {single,group}=ui.strapAdd,c=cond(single),members=strapMembers(group);
-      if(!c||strapChoices(c).length||members.length<2)break;
-      c.strap=[group];
-      c.strapJoin={group,order:data.nextId++};
-      const delta=members.find(m=>m.bundleMove?.[group])?.bundleMove[group];
-      if(delta)(c.bundleMove||(c.bundleMove={}))[group]={...delta};
-      ui.straps=null;ui.strapAdd=null;ui.msg='Gaine ajoutée au groupe.';
+      const add=ui.strapAdd,plan=planStrapAddition(add,add.order);
+      if(!plan)break;
+      data.conduits=data.conduits.map(c=>plan.changes.get(c.id)||c);
+      data.nextId=plan.next;
+      ui.straps=null;ui.strapAdd=null;ui.msg=add.source?'Groupes fusionnés.':'Gaine ajoutée au groupe.';
       save();render();break;
     }
     case 'strapCancel':ui.straps=null;ui.strapAdd=null;ui.strapEdit=null;ui.msg='';render();break;
@@ -7391,7 +7487,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.139';let busy=false,reg;
+(()=>{const VERSION='1.1.140';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
