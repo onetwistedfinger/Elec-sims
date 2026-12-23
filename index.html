@@ -1,4 +1,128 @@
-<!doctype html><html lang="fr"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}.daMenus{display:flex;gap:4px;max-width:100%;flex:1 1 270px;min-width:0}.daMenus select{min-width:0;padding:0 2px!important;font-size:13px!important;flex:1 1 30%}.daMenus select:first-child{flex-basis:45%}#wSwkBox:has(.daMenus){width:100%}</style><title>Elec Simulator</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#F4F1EA"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="apple-touch-icon" href="icon-180.png"><style>
+<!doctype html><html lang="fr"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}.daMenus{display:flex;gap:4px;max-width:100%;flex:1 1 270px;min-width:0}.daMenus select{min-width:0;padding:0 2px!important;font-size:13px!important;flex:1 1 30%}.daMenus select:first-child{flex-basis:45%}#wSwkBox:has(.daMenus){width:100%}#hdr{align-items:center;gap:5px;width:100%;padding:5px 8px;background:var(--surface);border-radius:16px;box-shadow:0 2px 6px #30291010}
+#hdr>div:first-child{min-width:0;flex:1}
+#hdr h1{font-size:19px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hdr .hbtns{flex:none;gap:2px;flex-wrap:nowrap}
+#hdr .hbtns button,#hdr #versionBtn{width:39px;height:42px;padding:5px!important;border:none;background:transparent;color:var(--ink);font-size:21px}
+#hdr svg,.expand svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+#hdr .sub{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hdr .sub button{min-height:23px;padding:0;background:none;color:inherit;border:0;text-align:left;font-size:13px}
+#view>.lvb{display:none}
+#view>.lvb.show{display:flex;position:fixed;top:calc(68px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(94vw,540px);background:var(--surface);padding:12px;border-radius:16px;box-shadow:0 8px 40px #18273038;z-index:49}
+body:has(.studio){padding-block:max(5px,env(safe-area-inset-top)) 0;overflow:hidden}
+body>.app:has(.studio){height:calc(100dvh - max(5px,env(safe-area-inset-top)) - var(--navH,70px));gap:4px}
+#view.studio{flex:1;width:100%;min-height:0;gap:0;position:relative}
+.studio>.scene{flex:1;min-height:0;margin-inline:-16px;overflow:hidden;position:relative;border:0;border-radius:0;padding:0}
+.studio .scene .v3d,.studio .scene .planClip,.studio #planSvg{height:100%!important;width:100%;margin:0;max-height:none!important}
+.studio .scene .planClip{padding:42px 0 46px;box-sizing:border-box}
+.studio>.seg,.expand,.floating{position:absolute;z-index:8;top:6px;box-shadow:0 2px 9px #13293917;border-radius:24px;background:var(--surface)}
+.studio>.seg{left:50%;transform:translateX(-50%);width:132px;padding:3px}
+.studio>.seg button{min-height:34px;border-radius:20px;padding:0}
+.expand{right:0;width:41px;height:41px;padding:7px;border:0;color:var(--ink)}
+.floating{left:0;display:flex;overflow:hidden}
+.floating button{width:36px;padding:0;min-height:40px;font-size:21px;border:none}
+.toolSheet{height:min(31dvh,268px);margin:0 -16px;background:var(--surface);border-radius:22px 22px 0 0;box-shadow:0 -3px 16px #232b3519;position:relative;z-index:9;max-height:calc(100% - 115px)}
+.toolSheet[data-size="0"]{height:48px}
+.toolSheet[data-size="2"]{height:65dvh}
+.grip{position:relative;display:flex;align-items:center;justify-content:space-between;width:100%;background:transparent;color:var(--ink);border:0;font-size:16px;font-weight:700;touch-action:none;padding:11px 16px 0;height:48px}
+.grip:before{content:'';position:absolute;top:6px;left:calc(50% - 19px);width:38px;height:4px;background:#b9c3c9;border-radius:5px}
+.scroller{height:calc(100% - 48px);overflow:auto;overscroll-behavior:contain;padding:0 14px;display:flex;flex-direction:column;gap:9px}
+.scroller>*{flex:none}
+.scroller .card{padding:8px}
+.scroller #strapBar{position:static;margin:0;padding:4px}
+.scroller .tbar2{margin:0}
+.scroller [data-act=addWire]{background:var(--accent);color:white;width:100%}
+.scroller .seg{background:var(--bg)}
+.scroller .cprow button{min-width:0}
+.scroller .wire select{min-width:0}
+body:has(.uxWide) :is(#hdr,.bnav,.toolSheet),.uxWide>.seg{display:none!important}
+body>.app:has(.uxWide){height:calc(100dvh - max(5px,env(safe-area-inset-top)) - env(safe-area-inset-bottom))}
+#view .expand{display:grid;place-items:center}
+#view .bnav button{padding-inline:0;font-size:clamp(10px,2.85vw,12px)}
+.hero{text-align:center}
+.hero>svg{width:100%;height:185px}
+.hero h3{font-size:21px;margin:0}
+.hero .primary,.nextDevice{width:100%;min-height:46px}
+.shortcuts,.saved{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.saved .card{min-width:0;overflow-wrap:anywhere;padding:10px}
+.saved svg{width:100%;height:94px}
+.saved summary{cursor:pointer;padding:7px}
+.saved button{width:100%}
+.meter{display:flex;align-items:center;gap:18px;font-size:17px}
+.uxRing{width:86px;height:86px;display:grid;place-items:center;border-radius:50%;flex:none;background:radial-gradient(circle,var(--surface) 56%,transparent 58%),conic-gradient(#049990 var(--pct),#d6eeeb 0)}
+.warnbox{border-color:#edb665;background:#fff3dc;color:#56390d}
+.warnbox button{width:100%;text-align:left;margin-top:5px}
+#view .wireProgress{width:100%;accent-color:var(--accent);height:10px}
+#view:has(#wireSvg) .expand{position:static;flex:none}
+#view.zoomWire .bnav,#view.zoomWire .hint,body:has(.zoomWire) #hdr{display:none}
+#view.zoomWire #bxScroll{max-height:90dvh!important}
+@media(max-width:365px){#hdr .hbtns button,#hdr #versionBtn{width:33px}#hdr h1{font-size:16px}.studio>.seg{width:108px}.floating button{width:31px}}
+#appSettings:not([open]){display:none}
+html:has(.studio){padding-block:0}
+.studio .scene.draw{padding:0}
+.studio .scene .planClip{padding:44px 0 42px}
+.studio .toolSheet[data-size="0"] .scroller{display:none}
+.studio .toolSheet{overflow:hidden}
+.studio .toolSheet[data-size="2"]{height:min(57dvh,520px)}
+.studio .scroller .seg button{min-height:38px}
+#view .expand{margin:0}
+#view .hero img{width:100%;height:210px;object-fit:cover;border-radius:12px}
+#view .hero .row{justify-content:center}
+#view .hero .sum{margin:3px 0 8px!important}
+#view .hero h3{margin-top:5px}
+#view .scroller .card:has(.cprow){border:0;padding:0}
+#view .scroller .cprow button{min-height:64px}
+#view .scroller .sec{margin:0}
+#view .scroller .tbar2:empty,#view .scroller #nearUndo:empty{display:none}
+#view .scroller .tbar2{justify-content:center}
+#view .scroller #planTb{order:0}
+#view .studio .grip{color:var(--ink)}
+#view .uxRing{font-size:19px}
+#view .scroller .wire{max-width:100%}
+#view .scroller .cprow .primary{font-size:13px}
+#view .scroller .card .row{flex-wrap:wrap}
+#view .scene .v3ov button{min-height:31px}
+@media(max-height:570px){.toolSheet{height:115px}.studio .toolSheet[data-size="2"]{max-height:calc(100% - 48px)}}
+.toolSheet .newPipe{position:absolute;top:7px;right:13px;border-radius:12px;min-height:36px;width:38px;font-size:23px;padding:0}
+.studio .toolSheet.editing[data-size="1"]{height:min(41dvh,350px)}
+.scroller .cprow .cpre{flex:1}
+.scroller details summary,.card details summary{cursor:pointer;font-weight:600;padding:9px 3px;color:var(--muted)}
+.scroller details .slr{margin:8px 0 16px}
+#view .boxTools{justify-content:center!important;gap:7px}
+#view .boxTools button{min-height:40px}
+#view .card:has(#bxScroll){gap:7px!important}
+#view .scroller .tbar2:has(>.ugrp:empty){margin:0}
+.studio .toolSheet.editing .scroller>.seg{position:sticky;top:0;z-index:3}
+#view .scroller>.seg{flex:none}
+.studio .toolSheet.editing .card:has(#cname[hidden]){padding:0 6px 6px;border:none}
+#view .scroller .wire{margin:4px 0}
+.studio .toolSheet.editing .card:has(#cname[hidden]) select{height:36px;min-height:36px}
+.studio .toolSheet.editing .card:has(#cname[hidden]) button{min-height:36px}
+.studio .scene.v3wrap:not(.showTools) :is(.v3ov2,.shot3,.v3ov){display:none}
+.scene .more3{position:absolute;bottom:9px;right:9px;z-index:7;border-radius:20px;padding:6px 12px;min-height:38px;box-shadow:0 2px 6px #0001}
+.scene.showTools .more3{bottom:105px}
+.studio .toolSheet.quick[data-size="1"]{height:144px}
+.toolSheet.quick[data-size="1"] .scroller{padding-bottom:10px}
+.toolSheet.quick .secrow{margin-top:13px}
+.studio .toolSheet.quick .cpre{height:74px}
+.studio .toolSheet .grip{padding-right:17px}
+#view .material .item span{display:flex;align-items:center;gap:12px}
+#view .material .item{padding:10px 0}
+#view .material .item svg{width:37px;height:34px}
+#view .material .item{font-size:15px}
+#view .scroller .grip{touch-action:none}
+#view .hero img{object-fit:contain;background:var(--room)}
+body:has(.studio) #hdr{flex-shrink:0}
+#view .studio{overscroll-behavior:none}
+.studio .toolSheet.quick .scroller>.card:first-child{padding-bottom:8px}
+.studio .toolSheet .grip>span{font-size:17px}
+#view:has(#wtray) .v3d{height:calc(100dvh - 295px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+#view:has(#wtray) .v3leg{display:none}
+.toolSheet.quick[data-size="1"]{height:134px}
+.toolSheet.quick .secrow{margin-top:19px}
+#view .material .item:first-child{padding-top:2px}
+#view .material .item:last-child{padding-bottom:2px}
+#view .scroller .tbar2 .slr{display:none}
+</style><title>Elec Simulator</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#F4F1EA"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="apple-touch-icon" href="icon-180.png"><style>
 body:has(#wtray){padding-bottom:calc(144px + env(safe-area-inset-bottom))}
 #hdr #versionBtn{display:block;color:var(--accent);font-weight:600;background:transparent;border:0;padding:2px 0!important;min-height:26px;font-size:12px;white-space:nowrap}
 #appSettings[open]{position:fixed;top:max(14px,env(safe-area-inset-top));left:12px;right:12px;z-index:9999;margin:0 auto;max-height:75dvh;overflow:auto;box-shadow:0 6px 32px #0004;border:1px solid var(--line)}
@@ -4439,7 +4563,8 @@ function statHtml(){
   const row=(a,b)=>'<div class="item" style="justify-content:space-between"><span>'+a+'</span><b>'+b+'</b></div>';
   const sum=o=>Object.keys(o).reduce((t,k)=>t+o[k],0);
   const nsw=sum(S.sw), swd=Object.keys(S.sw).map(k=>(SWK[k]||k).toLowerCase()+' : '+S.sw[k]).join(' · ');
-  let h='<div class="card"><h3>Maison</h3>'+row('Étages',S.lvls)+row('Pièces',S.rooms)+row('Surface au sol',S.area.toFixed(1).replace('.',',')+' m²')+'</div>';
+  let h='<div class="card material">'+row('<svg viewBox="0 0 42 36"><path d="M5 31Q6 10 34 8" stroke="#698093" fill="none" stroke-width="12"/><path d="M5 31Q6 10 34 8" stroke="#364b60" fill="none" stroke-width="13" stroke-dasharray="2 3"/></svg>Gaines',m(sum(S.len)))+row('<svg viewBox="0 0 42 36">'+['#0979d6','#e8573c','#24a665'].map((c,i)=>'<ellipse cx="20" cy="'+(24-i*6)+'" rx="16" ry="7" stroke="'+c+'" stroke-width="4" fill="none"/>').join('')+'</svg>Fils',m(sum(S.fil)))+row('<svg viewBox="0 0 120 109"><image href="'+wagoThreeImage+'" width="120" height="109"/></svg>Wagos',S.wago)+'</div>';
+  h+='<div class="card"><h3>Maison</h3>'+row('Étages',S.lvls)+row('Pièces',S.rooms)+row('Surface au sol',S.area.toFixed(1).replace('.',',')+' m²')+'</div>';
   h+='<div class="card"><h3>Appareils posés</h3>'+row('Prises',S.prise)+row('Interrupteurs',nsw)+(swd?'<p class="hint" style="margin:0">'+esc(swd)+'</p>':'')+row('Lumières murales',S.applique)+row('DCL (plafond)',S.dcl)+row('Boîtes de dérivation',S.bd)+row('Tableaux',S.tableau)+(S.tele?row('Télérupteurs',S.tele):'')+row('Wagos',S.wago)+'</div>';
   const dk=Object.keys(S.len).sort((a,b)=>a-b), fk=SECTIONS.filter(k=>S.fil[k]);
   h+='<div class="card"><h3>Gaines</h3>'+row('Nombre',S.cn)+row('Longueur totale',m(sum(S.len)))+dk.map(d=>row('Ø'+d,m(S.len[d]))).join('')+'</div>';
@@ -4819,7 +4944,7 @@ function redrawWall(){
 }
 function bnavHtml(M){
   const NAVI={rooms:'<path d="M4 4h16v16H4zM4 12h16M12 4v8"/>',syms:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>',cond:'<path d="M4 18c6 0 4-12 10-12h6"/>',"3d":'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',test:'<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>',stat:'<path d="M5 20V11M12 20V4M19 20v-6"/>'};
-  return '<nav class="bnav" aria-label="Étape">'+[['rooms','Plan'],['syms','Traçage'],['cond','Gaines'],['3d','Câblage'],['test','Tester'],['stat','Stat']].map(t=>{const on=t[0]===M||(t[0]==='rooms'&&M==='furn'); return '<button type="button" data-act="mode" data-arg="'+t[0]+'" class="'+(on?'on':'')+'"'+(on?' aria-current="page"':'')+'><span class="ni"><svg viewBox="0 0 24 24" aria-hidden="true">'+NAVI[t[0]]+'</svg></span>'+t[1]+'</button>';}).join('')+'</nav>';
+  return '<nav class="bnav" aria-label="Étape">'+[['rooms','Plan'],['syms','Appareils'],['cond','Gaines'],['3d','Câblage'],['test','Test'],['stat','Bilan']].map(t=>{const on=t[0]===M||(t[0]==='rooms'&&M==='furn'); return '<button type="button" data-act="mode" data-arg="'+t[0]+'" class="'+(on?'on':'')+'"'+(on?' aria-current="page"':'')+'><span class="ni"><svg viewBox="0 0 24 24" aria-hidden="true">'+NAVI[t[0]]+'</svg></span>'+t[1]+'</button>';}).join('')+'</nav>';
 }
 function renderWall(){
   const r=room(ui.room), id=ui.side;
@@ -5933,7 +6058,7 @@ function init3d(){
 
   /* caméra */
   const aspect=(box.clientWidth||320)/(box.clientHeight||420);
-  const fit=H+Math.max((x1-x0+34)/aspect,y1-y0+110)*1.84;
+  const fitFor=a=>H+Math.max((x1-x0+34)/a,y1-y0+110)*1.84;let fit=fitFor(aspect);
   const st=ui.cam3||{yaw:0,pitch:1.28,dist:fit,tx:cx,tz:cz-32};
   ui.cam3=st;
   function placeTag(x,y,w,h,bw,bh,used,anchor){
@@ -6017,7 +6142,7 @@ function init3d(){
       if(r){used.push(r);o.el.style.transform='translate('+r.x+'px,'+r.y+'px)';}
     }
   };
-  const size=function(){const w=box.clientWidth||320, h=box.clientHeight||420; renderer.setSize(w,h,false); renderer.domElement.style.width='100%'; renderer.domElement.style.height='100%'; camera.aspect=w/h; camera.updateProjectionMatrix(); drawNow();};
+  const size=function(){const w=box.clientWidth||320, h=box.clientHeight||420; renderer.setSize(w,h,false); renderer.domElement.style.width='100%'; renderer.domElement.style.height='100%'; camera.aspect=w/h; const targetFit=fitFor(camera.aspect);if(st.lastFit)st.dist*=targetFit/st.lastFit;else if(st.dist===fit)st.dist=targetFit;st.lastFit=fit=targetFit;if(T3)T3.fit=fit;camera.updateProjectionMatrix(); drawNow();};
   const cv=renderer.domElement; cv.style.touchAction='none'; cv.style.display='block';
   const inter=(ui.mode==='syms'||ui.mode==='cond')&&ui.v3;
   const furnMode=ui.mode==='furn'&&ui.v3;
@@ -7432,7 +7557,7 @@ function act(name,arg){
   switch(name){
     case 'startPlan':autoBak();data=buildPlan(arg);lvRestore();histReset();save();resetSel();ui.focus=null;ui.mode='rooms';ui.screen='plan';ui.selRoom=data.rooms[0].id;render();window.scrollTo(0,0);break;
     case 'cont':resetSel();ui.focus=null;ui.mode='rooms';ui.screen='plan';ui.selRoom=data.rooms[0]?data.rooms[0].id:null;render();break;
-    case 'toStart':resetSel();ui.focus=null;ui.screen='start';render();break;
+    case 'toStart':snapshotUX();resetSel();ui.focus=null;ui.screen='start';render();break;
     case 'mode':if(ui.mode==='test'&&arg!=='test'){data.openings.filter(o=>o.shutter).forEach(vrStop);data.placed.filter(isVR).forEach(p=>vrKeys.delete(p));}{const zoom=ui.zv;resetSel();ui.mode=arg;if(zoom)ui.zv={...zoom,k:(ui.focus||'')+'|'+arg};if(arg==='test')ui.v3=true;}ui.cw=false;if(ui.screen==='wall'){ui.screen='plan';ui.tool=null;ui.vb=null;ui.ghost=null;}render();break;
     case 'furnOn':data.furnOn=!data.furnOn;save();render();break;
     case 'rep':data.rep=!data.rep;save();render();break;
@@ -8185,6 +8310,138 @@ async function importPlan(){
     resetSel();ui.focus=null;ui.mode='rooms';ui.screen='plan';ui.selRoom=data.rooms[0].id;render();window.scrollTo(0,0);
   }catch(err){m.className='bad';m.textContent=err&&err.message?err.message:'Import impossible.';}
 }
+const ux={size:1,key:'',tab:0,full:false,wireFull:false};
+function devicesUX(){
+ return data.placed.filter(p=>tmOf(p.id)||['tableau','bd'].includes(p.t)).concat(data.points.filter(p=>['bd','dcl'].includes(p.t))).filter(p=>!motorFor(p.id)&&wirable(p.id));
+}
+function reportUX(){
+ const all=devicesUX(),todo=all.filter(p=>!wireStat(p.id).ok),n=all.length-todo.length,pct=all.length?Math.round(n*100/all.length):0;
+ return '<h1>Bilan du plan</h1><div class="card"><div class="meter"><b class="uxRing" style="--pct:'+pct+'%">'+pct+' %</b><strong>'+(all.length?n+' / '+all.length+' appareils raccordés':'Aucun appareil à câbler')+'</strong></div><small>Étage actif · Suivi des raccordements, sans validation électrique.</small></div>'+
+ (todo.length?'<div class="card warnbox"><b>'+todo.length+' à vérifier</b>'+todo.map(p=>'<button class="ghost" data-jump="'+esc(p.id)+'">'+esc(symLabel(p.id)||TYPES[p.t]||p.t)+'　›</button>').join('')+'</div>':'')+'<h1>Matériel</h1>';
+}
+function previewUX(d){
+ if(!d?.rooms?.length)return '';
+ if(d.rooms.some(r=>![r.x,r.y,r.w,r.h].every(Number.isFinite)))return '';
+ const boxes=d.rooms.map(r=>'<rect x="'+r.x+'" y="'+r.y+'" width="'+r.w+'" height="'+r.h+'" fill="#e8dcc5" stroke="#525961" stroke-width="6"/>').join('');
+ const items=(d.furn||[]).filter(f=>Object.hasOwn(FURN,f.t)&&[f.x,f.y,f.rot||0,fsize(f).w,fsize(f).d].every(Number.isFinite)).map(f=>{
+ const z=fsize(f);return '<g transform="translate('+f.x+' '+f.y+') rotate('+(f.rot||0)+') scale('+z.w/32+' '+z.d/32+') translate(-16 -16)">'+(FICON[f.t]||'')+'</g>'}).join('');
+ return miniPlan(d).split('>')[0]+'><g transform="translate(0 7)" opacity=".35">'+boxes+'</g>'+boxes+items+'</svg>';
+}
+function homeUX(){
+ const auto=view.querySelector('.autoMenu'),blank=view.querySelector('[data-act=startPlan][data-arg=blank]'),imp=view.querySelector('#impCode').closest('.card');
+ const hero=view.querySelector('[data-act=cont]')?.closest('.card');
+ if(hero){hero.classList.add('hero');hero.insertAdjacentHTML('afterbegin',thumbUX());hero.querySelector('button').textContent='▶  Reprendre le plan';hero.querySelector('h3').innerHTML='<span style="color:var(--title-red)">'+esc(data.name||'Mon plan')+'</span>'}
+ const shortcuts=document.createElement('div');shortcuts.className='shortcuts';shortcuts.innerHTML='<button class="primary" data-act="startPlan" data-arg="blank">＋ Nouveau plan</button><button class="ghost">Importer</button>';
+ auto.before(shortcuts);imp.previousElementSibling.remove();shortcuts.after(imp);imp.hidden=true;
+ shortcuts.lastChild.onclick=()=>{imp.hidden=!imp.hidden;if(!imp.hidden)imp.querySelector('textarea').focus()};
+ blank.previousElementSibling.remove();blank.remove();
+ const examples=document.createElement('details');examples.className='autoMenu';examples.innerHTML='<summary class="card">Plans d’exemple</summary>';
+ const list=[...view.querySelectorAll(':scope > [data-act=startPlan]')];list[0]?.previousElementSibling?.remove();examples.append(...list);view.append(examples,auto);
+ const cards=[...view.querySelectorAll(':scope > .card [data-act=openLib]')];if(cards.length){
+ const grid=document.createElement('div');grid.className='saved';cards[0].closest('.card').before(grid);
+ const entries=libLoad();for(const btn of cards){const card=btn.closest('.card'),entry=entries.find(x=>String(x.id)===btn.dataset.arg);grid.append(card);
+ card.insertAdjacentHTML('afterbegin',previewUX(entry?.d));const menu=document.createElement('details');menu.innerHTML='<summary>Options ···</summary>';menu.append(...card.querySelectorAll('[data-act=shareLib],[data-act=delLib]'));card.append(menu)}
+ }
+}
+function uxIcon(path){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'}
+function layoutUX(){
+ const q=s=>view.querySelector(s),M=ui.mode,nav=q('.bnav'),lv=q('.lvb');
+ view.className='app';$('#ttl').textContent=ui.screen==='start'?'Elec Sims':data.name||'Mon plan';
+ for(const [id,title,path] of [['saveBtn','Enregistrer','M4 3H16L21 8V21H3V3Z M8 3V9H16V3 M7 21V13H17V21'],['plansBtn','Plans','M3 5H10L12 8H21V20H3Z'],['learnBtn','Apprendre','M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21']]){
+ const el=$('#'+id);el.setAttribute('aria-label',title);el.title=title;el.innerHTML=uxIcon(path)}
+ if(ui.screen==='start'){homeUX();ux.key='';ux.full=false;return}
+ if(!nav)return;
+ if(lastMode!==M)window.scrollTo(0,0);
+ if(lv&&!$('#hdr').hidden){$('#sub').innerHTML='<button type="button" aria-expanded="false">'+esc(data.levels[data.cur]?.n||'Étage')+' ▾</button>';$('#sub').firstChild.onclick=e=>e.currentTarget.setAttribute('aria-expanded',lv.classList.toggle('show'))}
+ else if(lv)lv.style.cssText='display:flex;position:static';
+ if(M==='stat'){
+ const first=q('.card');first.insertAdjacentHTML('beforebegin',reportUX());
+ const rest=document.createElement('details');rest.className='autoMenu';rest.innerHTML='<summary class="card">Détails du plan et des longueurs</summary>';
+ for(let el=first.nextElementSibling;el;){const next=el.nextElementSibling;rest.append(el);el=next}view.append(rest);
+ }
+ const expand=document.createElement('button');expand.className='expand';expand.innerHTML=uxIcon('M4 10V4H10 M14 4H20V10 M20 14V20H14 M10 20H4V14');expand.setAttribute('aria-label','Plein écran');
+ if(M==='3d'&&ui.wire&&q('#wireSvg')){
+ const sid=ui.wire.sym,st=wireStat(sid),list=devicesUX(),i=list.findIndex(p=>p.id===sid);
+ const back=q('[data-act=wireBack]');if(!back)return;
+ back.textContent='← Retour';
+ const help=q('.card>.hint');
+ if(help&&!ui.wmsg){const hint=document.createElement('details');hint.innerHTML='<summary>Aide au câblage</summary>';help.before(hint);hint.append(help)}
+ const box=q('#bxScroll');
+ if(box){const bar=q('.tbar2'), undo=q('#nearUndo');if(bar&&undo){box.after(bar,undo);bar.classList.add('boxTools');undo.classList.add('boxTools');}}
+ 
+ back.parentNode.append(expand);view.classList.toggle('zoomWire',ux.wireFull);
+ expand.onclick=()=>ux.wireFull=view.classList.toggle('zoomWire');
+ back.parentNode.insertAdjacentHTML('beforebegin','<progress class="wireProgress" aria-label="Fils raccordés" value="'+st.done+'" max="'+(st.tot||1)+'"></progress>');
+ if(list.length>1&&i>=0){const next=list[(i+1)%list.length];let host=q('#bxScroll')||q('#pzwrap')||q('#wireSvg').closest('.draw')||q('#wireSvg');if(box&&q('#nearUndo'))host=q('#nearUndo');host.insertAdjacentHTML('afterend','<button class="primary nextDevice" data-jump="'+esc(next.id)+'">Appareil suivant · '+esc(symLabel(next.id)||TYPES[next.t]||next.t)+' →</button>')}
+ return}
+ ux.wireFull=false;
+ const scene=q(':scope > #planBox,:scope > .v3wrap');
+ if(!scene||!['rooms','furn','syms','cond'].includes(M)||ui.focus){ux.key='';ux.full=false;return}
+ const selected=M==='cond'&&ui.selC&&cond(ui.selC),key=[M,ui.stage,selected?.id,ui.straps?'group':'',ui.selF,ui.selS,ui.selO].join('/');
+ if(ux.key!==key){ux.key=key;ux.tab=ui.straps?2:selected?1:0;ux.size=ui.stage==='spec'?2:1;ux.scroll=0}
+ view.classList.add('studio');scene.classList.add('scene');view.classList.toggle('uxWide',ux.full);
+ document.documentElement.style.setProperty('--navH',(nav.offsetHeight||70)+'px');
+ if(scene.matches('.v3wrap')){
+ const more=document.createElement('button');more.className='ghost more3';more.textContent='Vue ···';scene.append(more);
+ const show=v=>{scene.classList.toggle('showTools',v);more.setAttribute('aria-expanded',v);more.textContent=v?'Fermer ×':'Vue ···'};
+ show(!!ux.tools);more.onclick=()=>show(ux.tools=!ux.tools)
+ }
+ const toggle=q('[aria-label="Affichage"]');toggle?.querySelectorAll('button').forEach(b=>b.textContent=b.dataset.arg.toUpperCase());
+ const sheet=document.createElement('section');sheet.className='toolSheet';sheet.dataset.size=ux.size;
+ const title=selected?'Gaine '+(selected.name||selected.id):({rooms:'Plan',syms:'Appareils',cond:'Gaines',furn:'Meubles'})[M];
+ sheet.innerHTML='<button class="grip">'+esc(title)+'<span>↕</span></button><div class="scroller"></div>';
+ const sc=sheet.lastChild,grip=sheet.firstChild;
+ if(selected){
+ sheet.classList.add('editing');const close=document.createElement('button');close.className='ghost newPipe';close.textContent='×';close.dataset.act='deselC';close.setAttribute('aria-label','Fermer la gaine');sheet.append(close);grip.lastChild.textContent='';
+ }
+ grip.setAttribute('aria-expanded',ux.size>0);
+ 
+ const nodes=[...view.children].filter(el=>![nav,lv,toggle,scene].includes(el));
+ sc.append(...nodes);view.append(sheet,expand);
+ const legend=q('.v3leg');if(legend){const more=document.createElement('details');more.innerHTML='<summary>Aide à la vue 3D</summary>';more.append(legend);sc.append(more)}
+ const clear=q('.slr');if(clear){const more=document.createElement('details');more.innerHTML='<summary>Supprimer tout…</summary>';more.append(clear);sc.append(more)}
+ const choice=q('.selc');if(choice)sc.prepend(choice);
+ if(!selected&&M==='cond'&&q('.cprow')&&!ui.straps){
+ const add=q('[data-act=newConduit]');if(add){if(ui.stage==='idle'&&!ui.msg)sheet.classList.add('quick');const plus=document.createElement('button');plus.className='primary newPipe';plus.textContent='+';plus.setAttribute('aria-label','Gaine sur mesure');plus.onclick=()=>add.click();sheet.append(plus);grip.lastChild.textContent='';add.hidden=true}
+ }
+ 
+ expand.onclick=()=>{ux.full=view.classList.toggle('uxWide');expand.setAttribute('aria-pressed',ux.full)};
+ const undo=q('[data-act=undo]'),redo=q('[data-act=redo]');
+ if(undo&&redo){const float=document.createElement('div');float.className='floating';undo.textContent='↶';redo.textContent='↷';float.append(undo,redo);view.append(float)}
+ if(M==='cond'){
+ const strap=q('#strapBar'),edit=q('#cname')?.closest('.card');
+ if(ui.straps&&strap)sc.prepend(strap);
+ else if(edit&&strap){
+ const tabs=document.createElement('div');tabs.className='seg sm';tabs.innerHTML='<button>Gaine</button><button>Fils</button><button>Feuillards</button>';
+ const newRow=q('.cprow')?.closest('.card');if(newRow){const more=document.createElement('details');more.innerHTML='<summary>Ajouter une autre gaine</summary>';newRow.before(more);more.append(newRow)}
+ const fields=[...edit.children],start=fields.findIndex(e=>e.textContent==='Contenu'),wire=fields.slice(start,start+3);
+ const apply=i=>{ux.tab=i;[...tabs.children].forEach((b,j)=>b.classList.toggle('on',j===i));fields.forEach(el=>{if(el.id!=='cwarn')el.hidden=wire.includes(el)?i!==1:i!==0});if(i===1&&start>=0)fields[start].hidden=true;edit.hidden=i===2;strap.hidden=i!==2;sc.scrollTop=0};
+ [...tabs.children].forEach((b,i)=>b.onclick=()=>apply(i));sc.prepend(tabs,edit,strap);apply(ux.tab)
+ }}
+ function resize(n){ux.size=Math.max(0,Math.min(2,n));sheet.dataset.size=ux.size;grip.setAttribute('aria-expanded',ux.size>0);if(!ux.size)sc.scrollTop=0}
+ let y=0;grip.onpointerdown=e=>{y=e.clientY;grip.setPointerCapture(e.pointerId)};
+ grip.onpointermove=e=>{if(grip.hasPointerCapture(e.pointerId))sheet.style.height=Math.max(48,Math.min(innerHeight*.65,sheet.getBoundingClientRect().bottom-e.clientY+22))+'px'};
+ grip.onpointercancel=()=>sheet.style.height='';
+ grip.onpointerup=e=>{const dy=y-e.clientY;sheet.style.height='';resize(Math.abs(dy)>18?ux.size+Math.sign(dy):(ux.size===2?0:ux.size+1))};
+ grip.onclick=e=>{if(!e.detail&&!e.pointerType)resize((ux.size+1)%3)};
+ sc.scrollTop=ux.scroll||0;sc.onscroll=()=>{if(sc.isConnected)ux.scroll=sc.scrollTop};
+}
+view.addEventListener('click',e=>{const jump=e.target.closest('[data-jump]');if(jump){if(ui.mode!=='3d')resetSel();ui.mode='3d';act('wireOpen',jump.dataset.jump)}});
+function snapshotUX(){
+ const canvas=T3?.renderer?.domElement;
+ if(!canvas?.width||!canvas.height)return;
+ try{
+ const out=document.createElement('canvas');out.width=700;out.height=Math.round(700*canvas.height/canvas.width);
+ out.getContext('2d').drawImage(canvas,0,0,out.width,out.height);
+ const record={stamp:JSON.stringify([data.rooms,data.furn,data.openings,data.placed,data.conduits]),url:out.toDataURL('image/jpeg',.84)};
+ sessionStorage.setItem('elec-room-preview',JSON.stringify(record))
+ }catch{}
+}
+function thumbUX(){
+ try{const r=JSON.parse(sessionStorage.getItem('elec-room-preview'));if(r?.stamp===JSON.stringify([data.rooms,data.furn,data.openings,data.placed,data.conduits])&&/^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(r.url))return '<img alt="Aperçu 3D du plan" src="'+r.url+'">'}catch{}
+ return previewUX(data)
+}
+
 function renderStart(){
   const has=data.rooms.length>0;
   let h='';
@@ -8231,9 +8488,10 @@ function render(){
     const host=view.querySelector('#planBox,#cwBox,.v3wrap');
     if(host)host.insertAdjacentHTML('beforebegin',strapBar());
   }
+  layoutUX();
   if(_bs){const nb=view.querySelector('#bxScroll'); if(nb){nb.scrollLeft=_bl; nb.scrollTop=_bt;}}
   {const pz=view.querySelector('#pzoom'); if(pz){if(ui.pzc){pz.scrollLeft=(pz.scrollWidth-pz.clientWidth)/2; ui.pzc=false;}else pz.scrollLeft=_pzl;}}
-  if(!_panel&&!_bs&&_t!==null&&_k===lastKey){const b=view.querySelector('#planBox,#cwBox,#wallBox,.v3wrap,#bxScroll,#wireSvg'); if(b){const dl=b.getBoundingClientRect().top-_t; if(Math.abs(dl)>1)window.scrollBy(0,dl);}}
+  if(!_panel&&!_bs&&_t!==null&&_k===lastKey&&lastMode===ui.mode){const b=view.querySelector('#planBox,#cwBox,#wallBox,.v3wrap,#bxScroll,#wireSvg'); if(b){const dl=b.getBoundingClientRect().top-_t; if(Math.abs(dl)>1)window.scrollBy(0,dl);}}
   lastKey=_k; lastMode=ui.mode;
   if(_bs&&ui.wire&&wkind(ui.wire.sym)==='box'){const b=view.querySelector('#wireSvg');if(b&&_t!==null){window.scrollBy(0,b.getBoundingClientRect().top-_t);requestAnimationFrame(()=>{if(b.isConnected)window.scrollBy(0,b.getBoundingClientRect().top-_t);});}}else if(_panel&&ui.wire&&wkind(ui.wire.sym)==='panel'){const b=view.querySelector('#wireSvg');if(b&&_t!==null){const y=window.scrollY+b.getBoundingClientRect().top-_t;window.scrollTo(0,y);requestAnimationFrame(()=>{if(b.isConnected)window.scrollBy(0,b.getBoundingClientRect().top-_t);});}}else if(_keep){window.scrollTo(0,_sy); requestAnimationFrame(function(){window.scrollTo(0,_sy);});}
 }
@@ -8305,14 +8563,14 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.150';let busy=false,reg;
+(()=>{const VERSION='1.1.151';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
 const updates=document.createElement('button');
 updates.type='button';updates.id='versionBtn';updates.textContent='↻ '+VERSION;
 updates.setAttribute('aria-label','Rechercher une mise à jour, version '+VERSION);
-document.getElementById('sub').after(updates);
+updates.textContent='⚙';document.querySelector('#hdr .hbtns').append(updates);
 updates.onclick=()=>{panel.open=true;check(true);};
 panel.querySelector('summary').textContent='⚙ Mises à jour et paramètres';
 panel.ontoggle=()=>{updates.setAttribute('aria-expanded',String(panel.open));if(panel.open)panel.scrollTop=0;};
