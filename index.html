@@ -812,27 +812,37 @@ function autoRoutes(pitchOf){
     const flip=B.w*1000+count.get(c.b)>A.w*1000+count.get(c.a);
     jobs.push({c,from:flip?B:A,to:flip?A:B,flip,pitch:pitchOf(c)});
   }
-  const hubs=new Set(jobs.map(j=>j.from.id)),arrive=new Map();
-  for(const j of jobs){const k=j.to.id+'|'+j.to.x+'|'+j.to.y;if(!arrive.has(k))arrive.set(k,[]);arrive.get(k).push(j);}
-  for(const [,l] of arrive){
-    const extra=hubs.has(l[0].to.id)?1:0;
-    l.forEach((j,i)=>{const d=(i+extra-(l.length-1+extra)/2)*j.pitch*(extra?2:1);j.to={...j.to,x:j.to.x-j.to.n.y*d,y:j.to.y+j.to.n.x*d};});
-  }
   const key=JSON.stringify([jobs.map(j=>[j.c.id,j.from,j.to,j.pitch]),data.rooms,data.openings]);
   if(key===autoMemo.key)return autoMemo.val;
   const G=10,x0=Math.min(...data.rooms.map(r=>r.x))-G,y0=Math.min(...data.rooms.map(r=>r.y))-G;
   const W=Math.ceil((Math.max(...data.rooms.map(r=>r.x+r.w))-x0)/G)+2,H2=Math.ceil((Math.max(...data.rooms.map(r=>r.y+r.h))-y0)/G)+2;
   const doors=data.openings.filter(o=>o.t!=='window'&&o.t!=='fenetre'&&!(o.sill>0)).map(o=>{const r=room(o.r);if(!r)return null;const a=w2p(r,o.s,o.x,0),b=w2p(r,o.s,o.x+o.w,0);
-    return {x0:Math.min(a.x,b.x)-14,x1:Math.max(a.x,b.x)+14,y0:Math.min(a.y,b.y)-14,y1:Math.max(a.y,b.y)+14};}).filter(Boolean);
-  const where=new Int16Array(W*H2),base=new Float32Array(W*H2);
-  for(let j=0;j<H2;j++)for(let i=0;i<W;i++){
-    const x=x0+i*G,y=y0+j*G,k=j*W+i,r=data.rooms.findIndex(r=>x>r.x&&x<r.x+r.w&&y>r.y&&y<r.y+r.h);
-    where[k]=r;
-    if(r<0){base[k]=doors.some(d=>x>=d.x0&&x<=d.x1&&y>=d.y0&&y<=d.y1)?1:40;continue;}
-    const q=data.rooms[r],m=Math.min(x-q.x,q.x+q.w-x,y-q.y,q.y+q.h-y);
-    base[k]=m<15?4:m<=60?1:1.2;
+    const h=Math.abs(a.y-b.y)<.5;return {x0:Math.min(a.x,b.x)+(h?4:-14),x1:Math.max(a.x,b.x)+(h?-4:14),y0:Math.min(a.y,b.y)+(h?-14:4),y1:Math.max(a.y,b.y)+(h?14:-4)};}).filter(Boolean);
+  const walls=[];
+  for(const r of data.rooms)for(const sd of SIDES)for(const [u,v] of exposedIv(r,sd)){
+    const p=w2p(r,sd,u,0),q=w2p(r,sd,v,0),h=Math.abs(p.y-q.y)<.5;
+    walls.push({h,c:h?p.y:p.x,lo:Math.min(h?p.x:p.y,h?q.x:q.y),hi:Math.max(h?p.x:p.y,h?q.x:q.y)});
   }
-  const atDoor=k=>{const x=x0+(k%W)*G,y=y0+Math.floor(k/W)*G;return doors.some(d=>x>=d.x0&&x<=d.x1&&y>=d.y0&&y<=d.y1);};
+  const inDoor=(x,y)=>doors.some(d=>x>=d.x0&&x<=d.x1&&y>=d.y0&&y<=d.y1);
+  const base=new Float32Array(W*H2);
+  for(let j=0;j<H2;j++)for(let i=0;i<W;i++){
+    const x=x0+i*G,y=y0+j*G,k=j*W+i;
+    if(!data.rooms.some(r=>x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h)){base[k]=inDoor(x,y)?1:200;continue;}
+    let m=1e9;
+    for(const w of walls){const t=w.h?x:y;m=Math.min(m,Math.hypot((w.h?y:x)-w.c,t<w.lo?w.lo-t:t>w.hi?t-w.hi:0));}
+    base[k]=m<15?(inDoor(x,y)?1.2:12):m<=60?1:1.2;
+  }
+  const wallMemo=new Map();
+  const throughWall=(k,nk)=>{
+    const id=k*W*H2+nk;let v=wallMemo.get(id);
+    if(v===undefined){
+      const ax=x0+(k%W)*G,ay=y0+Math.floor(k/W)*G,bx=x0+(nk%W)*G,by=y0+Math.floor(nk/W)*G;
+      v=walls.some(w=>{const p=w.h?ay:ax,q=w.h?by:bx,t=w.h?ax:ay;
+        return (p<w.c)!==(q<w.c)&&t>=w.lo&&t<=w.hi&&!inDoor(w.h?t:w.c,w.h?w.c:t);});
+      wallMemo.set(id,v);
+    }
+    return v;
+  };
   const D=[[1,0],[0,1],[-1,0],[0,-1]],dirOf=n=>D.findIndex(d=>d[0]===n.x&&d[1]===n.y);
   const cellOf=(x,y)=>clamp(Math.round((y-y0)/G),0,H2-1)*W+clamp(Math.round((x-x0)/G),0,W-1);
   const used=new Map(); // arête -> Set des points de départ
@@ -840,7 +850,7 @@ function autoRoutes(pitchOf){
   const far=j=>Math.abs(j.to.x-j.from.x)+Math.abs(j.to.y-j.from.y);
   jobs.sort((a,b)=>String(a.from.id).localeCompare(String(b.from.id))||far(b)-far(a));
   for(const job of jobs){
-    const {from,to}=job,start=cellOf(from.x+from.n.x*22,from.y+from.n.y*22),goal=cellOf(to.x+to.n.x*22,to.y+to.n.y*22);
+    const {from,to}=job,sf=from.w?40:22,st2=to.w?40:22,start=cellOf(from.x+from.n.x*sf,from.y+from.n.y*sf),goal=cellOf(to.x+to.n.x*st2,to.y+to.n.y*st2);
     const dist=new Float64Array(W*H2*4).fill(Infinity),prev=new Int32Array(W*H2*4).fill(-1),heap=[];
     const push=(d,s)=>{heap.push([d,s]);let i=heap.length-1;while(i){const p=(i-1)>>1;if(heap[p][0]<=d)break;[heap[i],heap[p]]=[heap[p],heap[i]];i=p;}};
     const pop=()=>{const top=heap[0],last=heap.pop();if(heap.length){heap[0]=last;let i=0;for(;;){let m=i;const l=2*i+1,r=l+1;if(l<heap.length&&heap[l][0]<heap[m][0])m=l;if(r<heap.length&&heap[r][0]<heap[m][0])m=r;if(m===i)break;[heap[i],heap[m]]=[heap[m],heap[i]];i=m;}}return top;};
@@ -855,7 +865,7 @@ function autoRoutes(pitchOf){
         const i=k%W+D[nd][0],j=Math.floor(k/W)+D[nd][1];if(i<0||j<0||i>=W||j>=H2)continue;
         const nk=j*W+i,owners=used.get(eKey(k,nk));
         let cost=base[nk]*(owners?(owners.has(from.id)?.4:3):1);
-        if(where[k]>=0&&where[nk]>=0&&where[k]!==where[nk]&&!(atDoor(k)&&atDoor(nk)))cost+=60;
+        if(throughWall(k,nk))cost+=2000;
         if(nd!==dir)cost+=8;
         const ns=nk*4+nd;if(d+cost<dist[ns]){dist[ns]=d+cost;prev[ns]=st;push(d+cost,ns);}
       }
@@ -863,6 +873,22 @@ function autoRoutes(pitchOf){
     const cells=[];for(let st=end;st>=0;st=prev[st])if(cells.at(-1)!==st>>2)cells.push(st>>2);
     job.cells=cells.reverse();
     for(let i=1;i<cells.length;i++){const k=eKey(cells[i-1],cells[i]);if(!used.has(k))used.set(k,new Set());used.get(k).add(from.id);}
+  }
+  // Arrivées côte à côte, rangées selon le côté et la distance du premier virage : elles ne se croisent pas.
+  const ports=new Map();
+  for(const job of jobs)for(const end of ['from','to']){
+    const e=job[end],cells=end==='from'?job.cells:[...job.cells].reverse();
+    let side=0,dist=cells.length,px=e.n.x,py=e.n.y;
+    for(let i=1;i<cells.length;i++){
+      const dx=(cells[i]%W)-(cells[i-1]%W),dy=Math.floor(cells[i]/W)-Math.floor(cells[i-1]/W),t=px*dy-py*dx;
+      if(t){side=Math.sign(t);dist=i;break;}px=dx;py=dy;
+    }
+    const k=e.id+'|'+e.x+'|'+e.y;if(!ports.has(k))ports.set(k,[]);
+    ports.get(k).push({job,end,key:side<0?-1e5+dist:side>0?1e5-dist:0});
+  }
+  for(const l of ports.values()){
+    l.sort((a,b)=>a.key-b.key||String(a.job.c.id).localeCompare(String(b.job.c.id)));
+    l.forEach((p,i)=>{const e=p.job[p.end],d=(i-(l.length-1)/2)*p.job.pitch;p.job[p.end+'Port']={x:e.x-e.n.y*d,y:e.y+e.n.x*d};});
   }
   // Ordre des gaines dans un tronc : celui des séparations (gauche, tout droit, droite), donc sans croisement.
   const turn=(job,i)=>{const c=job.cells,dx=i?(c[i]%W)-(c[i-1]%W):job.from.n.x,dy=i?Math.floor(c[i]/W)-Math.floor(c[i-1]/W):job.from.n.y;
@@ -895,8 +921,9 @@ function autoRoutes(pitchOf){
         if(a.k!=null&&b.k!=null){run.c=h?b.y:b.x;for(const m of edges.get(eKey(a.k,b.k))||[])run.members.add(m);}
       }
       if(!runs.length)return;
+      const A=job.fromPort,B=job.toPort;
       runs[0].c=runs[0].h?from.y:from.x;
-      const tail=runs.at(-1),want=tail.h?to.y:to.x;
+      const tail=runs.at(-1),want=tail.h?B.y:B.x;
       if(runs.length===1&&Math.abs(tail.c-want)>.5){
         const mid=(tail.a+tail.b)/2;
         runs.push({h:!tail.h,sg:Math.sign(want-tail.c),c:mid,members:new Set([rank])},{h:tail.h,sg:tail.sg,c:want,members:new Set([rank])});
@@ -908,15 +935,16 @@ function autoRoutes(pitchOf){
         run.n=m.length;
         run.pos=run.c+(run.h?run.sg:-run.sg)*run.off;
       }
-      // Le dernier segment arrive exactement sur l'appareil.
+      // Le premier et le dernier segment arrivent sur leur place attitrée.
+      runs[0].pos=runs[0].h?A.y:A.x;
       runs.at(-1).pos=want;
       const corners=[];
       for(let i=1;i<runs.length;i++){
         const a=runs[i-1],b=runs[i];
         corners.push(a.h?{x:b.pos,y:a.pos}:{x:a.pos,y:b.pos});
       }
-      const first=runs[0].h?{x:from.x,y:runs[0].pos}:{x:runs[0].pos,y:from.y};
-      const end=runs.at(-1).h?{x:to.x,y:runs.at(-1).pos}:{x:runs.at(-1).pos,y:to.y};
+      const first=runs[0].h?{x:A.x,y:runs[0].pos}:{x:runs[0].pos,y:A.y};
+      const end=runs.at(-1).h?{x:B.x,y:runs.at(-1).pos}:{x:runs.at(-1).pos,y:B.y};
       const V=[first,...corners,end],path=[V[0]];
       for(let i=1;i<V.length-1;i++){
         const A=V[i-1],B=V[i],C=V[i+1],la=Math.hypot(B.x-A.x,B.y-A.y),lb=Math.hypot(C.x-B.x,C.y-B.y);
@@ -938,6 +966,16 @@ function autoRoutes(pitchOf){
   return out;
 }
 /* Feuillards du tracé Auto : uniquement sur les parties droites d'un tronc, jamais l'un sur l'autre. */
+/* Amène le premier tronçon droit (et son virage) sur l'entrée réelle de la boîte. */
+function autoSnap(pts,foot){
+  if(pts.length<2)return pts;
+  const a=pts[0],l=Math.hypot(pts[1].x-a.x,pts[1].y-a.y)||1,n={x:(pts[1].x-a.x)/l,y:(pts[1].y-a.y)/l},d=(foot.x-a.x)*-n.y+(foot.y-a.y)*n.x;
+  let k=1;
+  return pts.map((p,i)=>{
+    if(i&&k>.001){const q=pts[i-1],m=Math.hypot(p.x-q.x,p.y-q.y)||1,c=((p.x-q.x)*n.x+(p.y-q.y)*n.y)/m;k=c>.999?k:Math.max(0,c);}
+    return {x:p.x-n.y*d*k,y:p.y+n.x*d*k};
+  });
+}
 function autoStraps(routes){
   const segs=[];
   for(const {id,pts,rad} of routes)for(let i=1;i<pts.length;i++){
@@ -5459,6 +5497,7 @@ function init3d(){
       return l;
     };
     /* boîte de dérivation posée sur un mur : gaines du tableau au centre du haut ; les autres montent à côté, à gauche et à droite, et entrent par le côté en L */
+    const auto3=autoRoutes(c=>2*((c.diam||20)/20*1.7)+1.4), shown3=new Map(auto3);
     const wbd={};
     data.placed.filter(function(p){return p.t==='bd';}).forEach(function(p){
       const r=room(p.r); if(!r)return;
@@ -5466,7 +5505,8 @@ function init3d(){
       data.conduits.filter(function(c){return c.a===p.id||c.b===p.id;}).forEach(function(c){
         const oid=c.a===p.id?c.b:c.a, op=sym(oid), o=ptPos(oid);
         if(op&&op.t==='tableau'&&op.r===p.r&&op.s===p.s&&Math.abs(op.x-p.x)<=60){top.push({c:c,k:tlist(oid).indexOf(c)});return;}
-        side.push({c:c,d:o?p2w(r,p.s,o.x,o.y).x-p.x:0});
+        const route=auto3.get(c.id), at=route&&(c.a===p.id?route[0]:route.at(-1));
+        side.push({c:c,d:at?p2w(r,p.s,at.x,at.y).x-p.x:o?p2w(r,p.s,o.x,o.y).x-p.x:0});
       });
       top.sort(function(a,b){return a.k-b.k;}).forEach(function(e,i){wbd[p.id+'|'+e.c.id]={k:'T',i:i,n:top.length};});
       side.sort(function(a,b){return a.d-b.d;});
@@ -5479,7 +5519,6 @@ function init3d(){
       });
     });
     const tubes=[], draws=[];
-    const auto3=autoRoutes(c=>2*((c.diam||20)/20*1.7)+1.4);
     cpaths().forEach(function(cp){
       const rad=(cp.c.diam||20)/20*1.7, fy=rad+.4;
       // Seules les gaines qui arrivent par le bas se partagent cette entrée.
@@ -5570,8 +5609,14 @@ function init3d(){
         }
       }else{
       ea=end(cp.c.a,cp.c), eb=end(cp.c.b,cp.c); if(!ea||!eb)return;
-      const fl=cp.auto&&auto3.get(cp.c.id);
-      if(fl)[[ea,fl[0]],[eb,fl.at(-1)]].forEach(([e,q])=>e.slice(-2).forEach(v=>{v.x=q.x;v.z=q.y;}));
+      let fl=cp.auto&&auto3.get(cp.c.id);
+      if(fl){
+        const box=id=>(sym(id)||ptOf(id))?.t==='bd';
+        if(box(cp.c.a))fl=autoSnap(fl,{x:ea.at(-1).x,y:ea.at(-1).z});
+        if(box(cp.c.b))fl=autoSnap([...fl].reverse(),{x:eb.at(-1).x,y:eb.at(-1).z}).reverse();
+        [[cp.c.a,ea,fl[0]],[cp.c.b,eb,fl.at(-1)]].forEach(([id,e,q])=>{if(!box(id))e.slice(-2).forEach(v=>{v.x=q.x;v.z=q.y;});});
+        shown3.set(cp.c.id,fl);
+      }
       Fa=ea[ea.length-1], Fb=eb[eb.length-1];
       /* sol : une seule courbe de Bézier entre les deux pieds, qui passe exactement par la poignée rouge */
       const Mh=new V((cp.auto?cp.base:cp.pts)[20][0],fy,(cp.auto?cp.base:cp.pts)[20][1]);
@@ -5867,7 +5912,7 @@ function init3d(){
         condG.add(g);
       }
     }
-    for(const q of autoStraps([...auto3].map(([id,pts])=>({id,pts,rad:(cond(id).diam||20)/20*1.7})))){
+    for(const q of autoStraps([...shown3].map(([id,pts])=>({id,pts,rad:(cond(id).diam||20)/20*1.7})))){
       const g=new THREE.Group(),mat=M(0xdad7ca,.54);
       g.position.set(q.x,0,q.z);g.rotation.y=-Math.atan2(q.v,q.u);
       const strip=(y,z,h,w)=>{const mesh=new THREE.Mesh(new THREE.BoxGeometry(3.2,h,w),mat);mesh.position.set(0,y,z);sh(mesh);g.add(mesh);};
