@@ -353,6 +353,9 @@ textarea{font:12px/1.35 var(--font-mono);color:var(--ink);background:var(--surfa
 #strapBar>div:first-child{display:flex;gap:6px}
 #strapBar button{flex:auto;min-height:40px;padding:6px 5px;font-size:13px;font-weight:600}
 #strapBar .primary:disabled[data-act=strapStart]{opacity:1}
+.laneTools{display:flex;align-items:center;gap:5px;margin-top:3px}
+.laneTools b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:45%;margin-right:auto}
+#strapBar .laneTools button{min-width:44px;min-height:36px;flex:0 0 auto;padding:4px 9px;background:var(--surface)}
 #strapBar .hint{padding:4px 0 0;font-size:12px}
 .v3wrap{position:relative}
 .test-overlay{position:absolute;top:8px;right:0;z-index:8;max-width:min(180px,48%);max-height:65%;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;background:#fffffff0;border:1px solid var(--line);border-radius:10px;padding:5px;box-shadow:0 2px 8px #0002}.test-overlay{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;background:transparent;border:0;box-shadow:none;padding:2px}.test-overlay{flex-flow:column nowrap;align-items:center;justify-content:flex-start}.test-name{background:#fffffff0;color:#252525;padding:2px 8px;border-radius:7px;font:600 14px system-ui;max-width:120px;overflow-wrap:anywhere}.test-overlay:empty{display:none}.test-face{position:relative;width:108px;flex:0 0 108px}.test-face img{display:block;width:100%;height:auto;pointer-events:none}.test-face button{position:absolute;inset:0;width:100%;height:100%;min-height:0;border:0;background:transparent;box-shadow:none;padding:0;touch-action:manipulation}.test-overlay .row{gap:4px;flex-wrap:wrap;justify-content:flex-end}.test-overlay .ghost{min-height:30px;padding:4px 7px;font-size:12px}.test-overlay .card{padding:5px;margin:4px 0 0;gap:4px}.test-overlay .sum{font-size:11px}.test-overlay .swimg img,.test-overlay .swdbl img{height:68px;width:auto}.test-overlay .tgl{gap:2px}
@@ -365,6 +368,7 @@ textarea{font:12px/1.35 var(--font-mono);color:var(--ink);background:var(--surfa
 .v3ov .ghost{background:var(--surface);padding:6px 10px;font-size:12px;min-height:0}
 .v3d{position:relative;width:calc(100% + 32px);margin-inline:-16px;height:min(74vh,560px);background:var(--room);border-block:1px solid var(--line);overflow:hidden}
 .v3d canvas{display:block;width:100%;height:100%}
+.joinDot{position:absolute;transform:translate(-50%,-50%);width:42px;height:42px;border:7px solid transparent;background:#087ba5 padding-box;box-shadow:none;padding:0;border-radius:50%;font:600 22px/28px system-ui;color:white;pointer-events:auto;z-index:3;filter:drop-shadow(0 0 2px white);touch-action:manipulation}
 .v3dl{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .dl{position:absolute;left:0;top:0;font:600 11px var(--font-mono);background:var(--accent);color:#fff;padding:1px 6px;border-radius:7px;white-space:nowrap;display:none}
 .dl.dim{background:none;color:#E8590C;padding:0;font-size:12px;font-weight:700;text-shadow:0 0 3px var(--surface),0 0 3px var(--surface),0 0 3px var(--surface)}
@@ -936,7 +940,7 @@ function joinOrder(c,id){return strapJoins(c).find(j=>j.group===id)?.order;}
 function planStrapAddition({group,source,single},order=[]){
   if(!group||group===source||(!source&&!single))return;
   const members=strapMembers(group),incoming=source?strapMembers(source):[cond(single)];
-  if(members.length<2||(source?incoming.length<2:!incoming[0]||strapChoices(incoming[0]).length))return;
+  if(members.length<2||(source?incoming.length<2:!incoming[0]||strapIds(incoming[0]).includes(group)))return;
   const shift=members.find(c=>c.bundleMove?.[group])?.bundleMove[group];
   const changes=new Map();
   let next=data.nextId;
@@ -946,6 +950,7 @@ function planStrapAddition({group,source,single},order=[]){
     const joins=strapJoins(old).filter(j=>j.group!==source);
     const moves={...old.bundleMove};
     if(source)delete moves[source];
+    if(source&&old.laneRank){c.laneRank={...old.laneRank};delete c.laneRank[source];}
     if(!c.strap.includes(group)){
       c.strap.push(group);
       joins.push({group,order:next++});
@@ -965,6 +970,7 @@ function setStrapGroup(oldId,ids){
     const groups=strapIds(c).filter(id=>id!==oldId);
     if(oldId&&c.strapJoin)setStrapJoins(c,strapJoins(c).filter(j=>j.group!==oldId));
     if(oldId&&c.bundleMove)delete c.bundleMove[oldId];
+    if(oldId&&c.laneRank)delete c.laneRank[oldId];
     if(next&&shift&&ids.includes(c.id))(c.bundleMove||(c.bundleMove={}))[next]=shift;
     if(next&&ids.includes(c.id))groups.push(next);
     if(groups.length)c.strap=groups;else delete c.strap;
@@ -1095,6 +1101,126 @@ function laneTrial(row,other,first,last,k,move,reach,swapEnds){
   }
   return out;
 }
+// Look past the first bend. A whole branch can need to change sides even
+// when no single exchange of neighbouring tubes reduces the crossings.
+function orderBranches(order,first,last,delta,tubes){
+  const members=new Set(order.map(e=>e.r));
+  function crossings(paths,limit=Infinity){
+    let n=0;
+    for(let i=0;i<paths.length;i++){
+      for(let j=0;j<i;j++)n+=floorCrossings(paths[i],paths[j]);
+      if(n>=limit)return n;
+    }
+    return n;
+  }
+  const original=order.map(e=>e.r.dn);
+  let score=crossings(original);
+  if(!score)return;
+  function branch({r,k},q,dir,reach){
+    const pts=r.dn,j=Math.round(q.hits[k].j),a=pts[j-1],b=pts[j+1];
+    const step=dir*((b.x-a.x)*q.u+(b.z-a.z)*q.v>=0?1:-1);
+    let end=j,dist=0;
+    for(let i=j+step;i>0&&i<pts.length-1;i+=step){
+      if(pts[i].y>r.fy+30)break;
+      dist+=pts[i].distanceTo(pts[end]);end=i;
+      if(dist>=reach||r.pins.some(h=>h.band&&h.band.group!==q.group&&Math.abs(h.j-i)<2))break;
+    }
+    const p=pts[end],dx=p.x-q.x-delta.x,dz=p.z-q.z-delta.z;
+    return {j,end,step,dist,q,dir,angle:Math.atan2(dz*q.u-dx*q.v,Math.max(1,dir*(dx*q.u+dz*q.v)))};
+  }
+  // Rebuild every lane from the same centreline. The initial centreline
+  // can be offset if additional tubes widened only one side of the group.
+  function pack(pts,k,offset){
+    const path=first.run||[first,last],origin=path[0];
+    const shift=(first.z-origin.z)*first.u-(first.x-origin.x)*first.v;
+    const start=Math.round(first.hits[k].j),finish=Math.round(last.hits[k].j);
+    const step=Math.sign(finish-start)||1;
+    let m=1;
+    for(let i=start;;i+=step){
+      const t=finish===start?0:(i-start)/(finish-start);
+      const s=first.s+t*(last.s-first.s);
+      while(m<path.length-1&&path[m].s<s)m++;
+      const a=path[m-1],b=path[m]||a;
+      const f=b.s>a.s?(s-a.s)/(b.s-a.s):t;
+      const x=a.x+(b.x-a.x)*f,z=a.z+(b.z-a.z)*f;
+      const u=a.u+(b.u-a.u)*f,v=a.v+(b.v-a.v)*f;
+      pts[i].x=x+delta.x-v*(offset+shift);
+      pts[i].z=z+delta.z+u*(offset+shift);
+      if(i===finish)break;
+    }
+  }
+  function connect(pts,tail){
+    const {j,end,step,q,dir}=tail;
+    if(Math.abs(j-end)<4)return;
+    const a=pts[j],b=pts[end],len=Math.hypot(b.x-a.x,b.z-a.z);
+    const next=pts[end+step],dx=next.x-b.x,dz=next.z-b.z;
+    const h=Math.min(len*.35,28),tangent=b.y>a.y+2?0:h/(Math.hypot(dx,dz)||1);
+    for(let i=j+step;i!==end;i+=step){
+      const t=(i-j)/(end-j),s=1-t;
+      pts[i].x=a.x+(b.x-a.x)*t*t*(3-2*t)+3*s*t*(s*dir*q.u*h-t*dx*tangent);
+      pts[i].z=a.z+(b.z-a.z)*t*t*(3-2*t)+3*s*t*(s*dir*q.v*h-t*dz*tangent);
+    }
+  }
+  let best=null,bestLength=Infinity;
+  const outside=tubes.filter(r=>!members.has(r));
+  const width=order.reduce((w,e)=>w+2*e.r.rad+.45,0);
+  for(const reach of [55,105,170]){
+    const tails=order.map(e=>[branch(e,first,-1,reach),branch(e,last,1,reach)]);
+    const indices=order.map((_,i)=>i);
+    for(const side of [-1,0,1,2]){
+      const weight=i=>side===2?tails[i][0].angle+tails[i][1].angle:tails[i][side].angle;
+      const sorted=side===-1?indices:[...indices].sort((a,b)=>weight(a)-weight(b));
+      const paths=[];
+      let edge=-width/2;
+      for(const i of sorted){
+        const {r,k,d}=order[i],offset=edge+r.rad+.225;
+        edge+=2*r.rad+.45;
+        const move=offset-d;
+        const pts=Math.abs(move)<.7?r.dn.map(p=>p.clone()):laneTrial(r,r,first,last,k,move,reach,false);
+        pack(pts,k,offset);
+        for(const tail of tails[i])connect(pts,tail);
+        paths[i]=pts;
+      }
+      const n=crossings(paths,score+1);
+      if(n>score||(!best&&n===score))continue;
+      let length=0;
+      for(const path of paths)for(let i=1;i<path.length;i++)length+=path[i].distanceTo(path[i-1]);
+      if(n===score&&length>=bestLength)continue;
+      if(outside.some(r=>paths.reduce((sum,p,i)=>sum+floorCrossings(p,r.dn)-floorCrossings(original[i],r.dn),0)>0))continue;
+      best=paths;score=n;bestLength=length;
+    }
+    if(!score)break;
+  }
+  if(best)best.forEach((pts,i)=>pts.forEach((p,j)=>original[i][j].copy(p)));
+}
+// Manual lane choices belong to this group only. Recompute the actual
+// widths from the conduit diameters, preserving the group's centreline.
+function arrangeLanes(layout,selected){
+  const controls=[];
+  for(const [id,{rows,bands,delta}] of layout){
+    if(!id||!bands.length)continue;
+    const first=bands[0],last=bands.at(-1),q=bands[Math.floor(bands.length/2)];
+    const lanes=rows.map((r,k)=>{
+      const p=r.dn[Math.round(q.hits[k].j)];
+      return {k,r,d:(p.z-q.z-delta.z)*q.u-(p.x-q.x-delta.x)*q.v};
+    }).sort((a,b)=>a.d-b.d);
+    const manual=lanes.some(({r})=>Number.isInteger(r.c.laneRank?.[id]));
+    if(manual){
+      lanes.sort((a,b)=>(a.r.c.laneRank?.[id]??Infinity)-(b.r.c.laneRank?.[id]??Infinity));
+      let edge=-q.width/2;
+      for(const {k,r,d} of lanes){
+        const move=edge+r.rad+.225-d;
+        edge+=2*r.rad+.45;
+        if(Math.abs(move)<.65)continue;
+        const path=laneTrial(r,r,first,last,k,move,65,false);
+        path.forEach((p,j)=>r.dn[j].copy(p));
+      }
+    }
+    const ids=lanes.map(e=>e.r.c.id),index=ids.indexOf(selected);
+    if(index>=0)controls.push({id,ids,index,manual});
+  }
+  return controls;
+}
 function untangleBands(layout,tubes){
   for(const {rows,bands,delta} of layout.values()){
     if(!bands.length)continue;
@@ -1127,6 +1253,13 @@ function untangleBands(layout,tubes){
         }
       }
       if(!improved)break;
+    }
+    if(rows.length>=2){
+      for(const e of order){
+        const p=e.r.dn[Math.round(first.hits[e.k].j)];
+        e.d=(p.z-first.z-delta.z)*first.u-(p.x-first.x-delta.x)*first.v;
+      }
+      orderBranches(order,first,last,delta,tubes);
     }
   }
 }
@@ -3841,7 +3974,7 @@ function strapChoices(c){
 function pickStrapMember(cid){
   const add=ui.strapAdd;
   if(!add.group)ui.msg='Choisis d’abord le groupe en touchant un feuillard.';
-  else if(strapChoices(cond(cid)).length)ui.msg='Pour fusionner deux groupes, touche le feuillard du second.';
+  else if(strapIds(cond(cid)).includes(add.group))ui.msg='Cette gaine fait déjà partie du groupe vert.';
   else{
     ui.msg='';
     add.source=null;
@@ -3866,13 +3999,20 @@ function strapBar(){
   let controls=btn('strapStart','Feuillards',active&&!add,active&&!add),hint='';
   if(!active){
     controls+=btn('strapAdd','Rajouter au groupe',false,!groups.length);
+    if(ui.v3&&ui.selC&&!ui.clock)for(const [i,lane] of (T3?.lanes()||[]).entries()){
+      const {ids,index,manual}=lane;
+      const change=(step,title,disabled)=>'<button class="ghost" data-act="laneStep" data-arg="'+i+'|'+step+'" '+(disabled?'disabled':'')+'>'+title+'</button>';
+      const title=T3.lanes().length>1?'Groupe '+(i+1):label(cond(ui.selC));
+      hint+='<div class="laneTools"><b>'+title+' · rang '+(index+1)+'/'+ids.length+'</b>'+
+        change(-1,'− 1',!index)+change(1,'+ 1',index===ids.length-1)+change(0,'Auto',!manual)+'</div>';
+    }
   }else{
     controls+=btn('strapCancel','Annuler');
     if(add){
       const target=add.group,merge=!!add.source,chosen=merge||add.single;
       controls+=btn('strapJoin','Valider',true,!target||!chosen||!strapReady);
       hint=ui.msg?esc(ui.msg):!target?'Touche un feuillard du groupe à conserver.':
-        !chosen?'Touche une gaine ou un autre feuillard.':
+        !chosen?'Touche une gaine, son + ou un autre feuillard.':
         !strapReady?'Tracés incompatibles. Choisis une autre gaine ou un autre groupe.':
         merge?'Le groupe orange rejoindra le vert · '+ui.straps.length+' gaines au total.':
         label(cond(add.single))+' en orange · Vérifie le tracé puis appuie sur Valider.';
@@ -4925,7 +5065,7 @@ function init3d(){
   /* gaines : descente droite le long du mur, parcours au sol (courbe du plan 2D), remontée droite */
   const condG=new THREE.Group(); scene.add(condG);
   let bandPick=[], condPick=[], condHandles=[], condWH=[], condEnds=[];
-  let groupDrag=null;
+  let groupDrag=null,laneControls=[];
   const cpaths=function(){const U0=U; U=1.2; let r=[]; try{r=conduitPaths(SK);}catch(e){} U=U0; return r;};
 
   const tubeInk=document.createElement('canvas');
@@ -5260,7 +5400,7 @@ function init3d(){
       draws.push(()=>{
       const chosen=ui.straps?.includes(cp.c.id),sel=ui.selC===cp.c.id;
       const incoming=add&&chosen&&!strapIds(cp.c).includes(add.group);
-      const dimmed=(!add&&(ui.straps?.length?!chosen:ui.selC&&!sel))||pickPh;
+      const dimmed=(add?add.group&&strapIds(cp.c).includes(add.group):ui.straps?.length?!chosen:ui.selC&&!sel)||pickPh;
       const col=incoming?0xf59e0b:chosen&&!add?0x16b981:sel?0x4DABF7:0x1C7ED6;
       const runs=[{pts:dn,ins:false}];
 
@@ -5359,7 +5499,8 @@ function init3d(){
     let layout;
     if(add?.group&&(add.single||add.source)){
       const trial=tubes.map(r=>({...r,dn:r.dn.map(p=>p.clone())}));
-      if(add.source){
+      const shared=add.single&&strapChoices(cond(add.single)).length;
+      if(add.source||shared){
         // Keep both original sets of bands selectable until confirmation.
         layout=layoutStraps(tubes);
         const target=layout.get(add.group),source=layout.get(add.source);
@@ -5373,14 +5514,16 @@ function init3d(){
       if(plan){
         for(const r of trial)r.c=plan.changes.get(r.c.id)||r.c;
         const result=layoutStraps(trial),merged=result.get(add.group);
-        strapReady=!!merged?.bands.length&&merged.rows.length===ui.straps.length;
-        if(add.source){
+        strapReady=!!merged?.bands.length&&(add.source?merged.rows.length===ui.straps.length:
+          merged.rows.some(r=>r.c.id===add.single));
+        if(add.source||shared){
           // Do not lose attachments shared with a third group.
           for(const [id,before] of layout)if(id!==add.source&&before.bands.length){
             const after=result.get(id);
             if(!after?.bands.length||before.rows.some(r=>!after.rows.some(t=>t.c.id===r.c.id)))strapReady=false;
           }
-        }else if(strapReady){
+        }
+        if(!add.source&&strapReady){
           layout=result;
           const originals=new Map(tubes.map(r=>[r.c.id,r]));
           for(const item of layout.values())item.rows=item.rows.map(r=>originals.get(r.c.id));
@@ -5393,6 +5536,7 @@ function init3d(){
     alignSwitchDrops(tubes);
     for(const [id,{bands}] of layout)for(const q of bands)q.group=id||ui.strapEdit||'preview';
     untangleBands(layout,tubes);
+    laneControls=arrangeLanes(layout,ui.selC);
     for(const r of tubes)if(r.pins)r.stops=r.pins.filter(p=>p.band).map(p=>({j:p.j,group:p.band.group}));
     for(const [id,{rows,bands,delta}] of layout){
       if(bands.length&&id&&inter3&&rows.some(r=>r.c.id===ui.selC)){
@@ -5486,6 +5630,7 @@ function init3d(){
     renderer.render(scene,camera);
     const bw=box.clientWidth, bh=box.clientHeight, v3=new THREE.Vector3();
     drawTubeName(bw,bh);
+    positionJoinButtons(bw,bh);
     const pending=[],used=[];
     const panel=box.parentElement?.querySelector('.test-overlay');
     if(panel&&panel.offsetWidth){
@@ -5523,6 +5668,37 @@ function init3d(){
   const inter=(ui.mode==='syms'||ui.mode==='cond')&&ui.v3;
   const furnMode=ui.mode==='furn'&&ui.v3;
   const ov=document.createElement('div'); ov.className='v3dl'; box.appendChild(ov);
+  // One direct touch target on each unstrapped route. Keep the buttons
+  // on the projected tube while zooming and clear of bands and controls.
+  const joinButtons=new Map();
+  function positionJoinButtons(w,h){
+    const add=ui.strapAdd;
+    if(!add?.group||add.single||add.source||ui.hideTubes)return;
+    const project=p=>{const q=p.clone().project(camera);return {x:(q.x+1)*w/2,y:(1-q.y)*h/2,z:q.z};};
+    const occupied=bandPick.filter(m=>m===m.parent.children[0]).map(m=>project(m.getWorldPosition(new THREE.Vector3())));
+    for(const mesh of condPick){
+      const id=mesh.userData.cid,c=cond(id);
+      if(!c||strapChoices(c).length)continue;
+      let btn=joinButtons.get(id);
+      if(!btn){
+        btn=document.createElement('button');btn.type='button';btn.className='joinDot';
+        btn.setAttribute('aria-label','Sélectionner la gaine '+(c.name||id));btn.textContent='+';
+        btn.onclick=e=>{e.stopPropagation();act('selC',id);};
+        ov.appendChild(btn);joinButtons.set(id,btn);
+      }
+      let best=null,score=-Infinity;
+      const pts=mesh.userData.crv.points;
+      for(let j=2;j<pts.length-2;j++){
+        const p=project(pts[j]);
+        if(Math.abs(p.z)>1||p.x<21||p.x>w-21||p.y<25||p.y>h-116)continue;
+        if(occupied.some(o=>Math.hypot(p.x-o.x,p.y-o.y)<43))continue;
+        const value=-Math.abs(p.y-h*.45)-Math.abs(j/pts.length-.5)*60;
+        if(value>score){best=p;score=value;}
+      }
+      btn.hidden=!best;
+      if(best){occupied.push(best);btn.style.left=best.x+'px';btn.style.top=best.y+'px';}
+    }
+  }
   const hud=document.createElement('div'); hud.className='v3hud'; hud.hidden=true; box.appendChild(hud);
   const lbls=[];
   const mkLbl=function(text,cls,pos){const el=document.createElement('div'); el.className='dl '+(cls||''); el.textContent=text; ov.appendChild(el); const o={el:el,p:pos}; lbls.push(o); return o;};
@@ -5722,7 +5898,7 @@ function init3d(){
     mode='cam'; tapBand=null; tapC=null; tapS=null; sx0=e.clientX; sy0=e.clientY;
     if(shutterActive())return;
     if(furnMode&&ui.tool&&ui.tool.c==='furn'){mode='place'; updPlace(e); drawNow(); return;}
-    if(personG&&!(ui.tool)&&ui.stage!=='pickA'&&ui.stage!=='pickB'){aim(e,true); if(ray.intersectObject(personG,true).length){mode='person'; return;}}
+    if(!ui.straps&&personG&&!(ui.tool)&&ui.stage!=='pickA'&&ui.stage!=='pickB'){aim(e,true); if(ray.intersectObject(personG,true).length){mode='person'; return;}}
     if(furnMode){
       aim(e,true); const fh=ray.intersectObjects(Object.keys(furnG).map(function(k){return furnG[k];}),true);
       if(fh.length){let o=fh[0].object; while(o&&!o.userData.fid)o=o.parent;
@@ -5747,12 +5923,12 @@ function init3d(){
       }
       const th=ray.intersectObjects(condPick,false); tapC=th.length?th[0].object.userData.cid:null;
       if(condPick.length){const bb=cv.getBoundingClientRect(); let best=26, bv=new THREE.Vector3();
-        // A grouped tube cannot be added individually. Only its band
-        // selects the group, leaving nearby free tubes easy to tap.
+        // A tap on another band merges its group. A tap on the tube
+        // selects that tube alone, even if it is strapped elsewhere.
         const adding=ui.strapAdd?.group;
         if(adding)tapC=null;
         condPick.forEach(ph=>{
-          if(adding&&strapChoices(cond(ph.userData.cid)).length)return;
+          if(adding&&strapIds(cond(ph.userData.cid)).includes(adding))return;
           const cr=ph.userData.crv;if(!cr)return;
           let prev=null;
           for(const p of cr.points){
@@ -5817,6 +5993,7 @@ function init3d(){
     if(mode==='drh'){const c=data.conduits.find(function(x){return x.id===viaId;}); if(verticalRouteGesture(c,e.clientX-sx0,e.clientY-viaY0)){mode='drsw';buildCond();drawNow();return;}if(c&&viaHd&&e.clientY-viaY0>=50&&e.clientY>=scrY(viaHd.Fa,viaHd.Fb)){c.dr=false; mode='drsw'; buildCond(); drawNow();} return;}
     if(mode==='via'){const c0=data.conduits.find(function(x){return x.id===viaId;}); if(verticalRouteGesture(c0,e.clientX-sx0,e.clientY-viaY0)){mode='drsw';buildCond();drawNow();return;}if(c0&&switchLightPair(c0)&&viaY0>e.clientY&&viaY0-e.clientY>Math.abs(e.clientX-sx0)*1.2)return;if(c0&&viaHd&&viaY0-e.clientY>=50&&e.clientY<=scrY(viaHd.ea0,viaHd.eb0,true)){c0.dr=true; mode='drsw'; buildCond(); drawNow(); return;}}
     if(mode==='via'){const q=floorHit(e), c=data.conduits.find(function(x){return x.id===viaId;}); if(q&&c){if(switchLightPair(c)&&Math.hypot(e.clientX-sx0,e.clientY-viaY0)<7)return;setVia(c,viaVi,q.x-viaOff[0],q.y-viaOff[1]); buildCond(); drawNow();} return;}
+    if(mode==='cam'&&ui.strapAdd&&!moved&&(tapBand||tapC)&&Object.keys(ptrs).length===1&&Math.hypot(e.clientX-sx0,e.clientY-sy0)<13)return;
     if(mode==='cam'&&Math.hypot(e.clientX-sx0,e.clientY-sy0)>8)moved=true;
     if(mode==='move'){
       if(!moved&&Math.hypot(e.clientX-p.x,e.clientY-p.y)<6)return;
@@ -5863,7 +6040,7 @@ function init3d(){
   };
   cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up);
   cv.addEventListener('wheel',function(e){e.preventDefault(); st.dist=clamp(st.dist*(1+e.deltaY*.001),span*.35,Math.max(span*4,fit*1.3)); drawNow();},{passive:false});
-  T3={hands:function(){return condHandles.map(function(q){return {cid:q.cid,vi:q.vi,p:q.hit.position.clone(),ea:q.ea0,eb:q.eb0,fa:q.Fa,fb:q.Fb};});},hpos:function(){return condHandle?condHandle.hit.position:null;},sp:function(id){return symG[id]?symG[id].getWorldPosition(new THREE.Vector3()):null;},ends:function(){return condEnds.map(function(q){return {cid:q.cid,end:q.end,p:q.hit.position.clone()};});},renderer:renderer,scene:scene,draw:drawNow,st:st,fit:fit,span:span,cx:cx,cz:cz,proj:function(x,y,z){const v=new THREE.Vector3(x,y,z).project(camera), b=cv.getBoundingClientRect(); return {x:b.left+(v.x*.5+.5)*b.width,y:b.top+(-v.y*.5+.5)*b.height};}};
+  T3={lanes:()=>laneControls,hands:function(){return condHandles.map(function(q){return {cid:q.cid,vi:q.vi,p:q.hit.position.clone(),ea:q.ea0,eb:q.eb0,fa:q.Fa,fb:q.Fb};});},hpos:function(){return condHandle?condHandle.hit.position:null;},sp:function(id){return symG[id]?symG[id].getWorldPosition(new THREE.Vector3()):null;},ends:function(){return condEnds.map(function(q){return {cid:q.cid,end:q.end,p:q.hit.position.clone()};});},renderer:renderer,scene:scene,draw:drawNow,st:st,fit:fit,span:span,cx:cx,cz:cz,proj:function(x,y,z){const v=new THREE.Vector3(x,y,z).project(camera), b=cv.getBoundingClientRect(); return {x:b.left+(v.x*.5+.5)*b.width,y:b.top+(-v.y*.5+.5)*b.height};}};
   if(window.ResizeObserver){T3.ro=new ResizeObserver(size); T3.ro.observe(box);}
   size();
   if(TST&&shutterViews.length){
@@ -7125,6 +7302,18 @@ function act(name,arg){
       }
       break;
     }
+    case 'laneStep':{
+      const [i,step]=arg.split('|').map(Number),lane=T3?.lanes()[i];
+      if(!lane||ui.clock||!ui.v3||ui.straps)break;
+      const {id,index,ids}=lane,order=ids.slice(),j=index+step;
+      if(ids[index]!==ui.selC||!ids[j])break;
+      [order[index],order[j]]=[order[j],order[index]];
+      for(const c of strapMembers(id)){
+        if(step&&order.includes(c.id))(c.laneRank||(c.laneRank={}))[id]=order.indexOf(c.id);
+        else if(c.laneRank){delete c.laneRank[id];if(!Object.keys(c.laneRank).length)delete c.laneRank;}
+      }
+      save();render();break;
+    }
     case 'strapTarget':{
       const add=ui.strapAdd;
       if(!add||!arg||strapMembers(arg).length<2)break;
@@ -7746,7 +7935,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.143';let busy=false,reg;
+(()=>{const VERSION='1.1.144';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
