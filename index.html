@@ -765,9 +765,214 @@ function condBase(c,a,b,n){
   }
   return sampleCurve(a,c.via||defVia(a,b),b,n);
 }
+/* Tracé « Auto » : troncs communs en lignes droites, départs perpendiculaires, virages concentriques.
+   Renvoie pour chaque gaine c.auto ses points au sol, du point A au point B. */
+/* Même choix du mur de descente que la vue 3D pour les points au plafond. */
+function autoWall(c,id){
+  const feet=pid=>{
+    const p=sym(pid);
+    if(p){const r=room(p.r);if(!r)return null;const P=w2p(r,p.s,p.x,7);return {pos:P,c:[{r,s:p.s,x:p.x,P}]};}
+    const q=ptOf(pid);if(!q)return null;
+    const inside=data.rooms.filter(r=>q.x>=r.x&&q.x<=r.x+r.w&&q.y>=r.y&&q.y<=r.y+r.h),list=[];
+    for(const r of inside.length?inside:data.rooms)for(const s of SIDES){
+      const al=clamp(p2w(r,s,q.x,q.y).x,0,wallLen(r,s));
+      if(openIv(r,s).some(i=>al>i[0]-20&&al<i[1]+20)||data.openings.some(o=>o.r===r.id&&o.s===s&&al>o.x-30&&al<o.x+o.w+30)||((r.gp&&r.gp[s])||[]).some(g=>al>g[0]-30&&al<g[1]+30))continue;
+      list.push({r,s,x:al,P:w2p(r,s,al,7)});
+    }
+    // Ne pas choisir une face de mur que la gaine devrait atteindre par derrière.
+    const far=ptPos(pid===c.a?c.b:c.a),front=list.filter(k=>{const n=w2p(k.r,k.s,k.x,30);return (n.x-k.P.x)*(far.x-k.P.x)+(n.y-k.P.y)*(far.y-k.P.y)>0;});
+    return {pos:{x:q.x,y:q.y},c:front.length?front:list};
+  };
+  const A=feet(c.a),B=feet(c.b);if(!A||!B||!A.c.length||!B.c.length)return null;
+  const d=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y);
+  let best=null;
+  for(const a of A.c)for(const b of B.c){const cost=d(A.pos,a.P)+d(a.P,b.P)+d(b.P,B.pos);if(!best||cost<best.cost-1e-6)best={cost,a,b};}
+  return id===c.a?best.a:best.b;
+}
+function autoFoot(id,c){
+  const p=sym(id);
+  if(p){const r=room(p.r);if(!r)return null;const k=p.o?-1:1,a=w2p(r,p.s,p.x,k*6.8),b=w2p(r,p.s,p.x,k*30);
+    return {id,x:a.x,y:a.y,n:{x:Math.sign(Math.round(b.x-a.x)),y:Math.sign(Math.round(b.y-a.y))},w:p.t==='tableau'?3:p.t==='bd'?2:0};}
+  const q=ptOf(id);if(!q)return null;
+  const nw=autoWall(c,id)||nearestWall(q.x,q.y,1e9,true);if(!nw)return null;
+  const a=w2p(nw.r,nw.s,nw.x,6.8),b=w2p(nw.r,nw.s,nw.x,30);
+  return {id,x:a.x,y:a.y,n:{x:Math.sign(Math.round(b.x-a.x)),y:Math.sign(Math.round(b.y-a.y))},w:q.t==='bd'?2:0};
+}
+let autoMemo={key:'',val:null};
+function autoRoutes(pitchOf){
+  const list=data.conduits.filter(c=>c.auto&&!c.dr);
+  if(!list.length||!data.rooms.length)return new Map();
+  const count=new Map();
+  for(const c of list)for(const id of [c.a,c.b])count.set(id,(count.get(id)||0)+1);
+  const jobs=[];
+  for(const c of list){
+    const A=autoFoot(c.a,c),B=autoFoot(c.b,c);if(!A||!B)continue;
+    // Deux descentes côte à côte sur le même mur : pas de parcours au sol à tracer.
+    if(A.n.x===B.n.x&&A.n.y===B.n.y&&Math.hypot(A.x-B.x,A.y-B.y)<44)continue;
+    const flip=B.w*1000+count.get(c.b)>A.w*1000+count.get(c.a);
+    jobs.push({c,from:flip?B:A,to:flip?A:B,flip,pitch:pitchOf(c)});
+  }
+  const hubs=new Set(jobs.map(j=>j.from.id)),arrive=new Map();
+  for(const j of jobs){const k=j.to.id+'|'+j.to.x+'|'+j.to.y;if(!arrive.has(k))arrive.set(k,[]);arrive.get(k).push(j);}
+  for(const [,l] of arrive){
+    const extra=hubs.has(l[0].to.id)?1:0;
+    l.forEach((j,i)=>{const d=(i+extra-(l.length-1+extra)/2)*j.pitch*(extra?2:1);j.to={...j.to,x:j.to.x-j.to.n.y*d,y:j.to.y+j.to.n.x*d};});
+  }
+  const key=JSON.stringify([jobs.map(j=>[j.c.id,j.from,j.to,j.pitch]),data.rooms,data.openings]);
+  if(key===autoMemo.key)return autoMemo.val;
+  const G=10,x0=Math.min(...data.rooms.map(r=>r.x))-G,y0=Math.min(...data.rooms.map(r=>r.y))-G;
+  const W=Math.ceil((Math.max(...data.rooms.map(r=>r.x+r.w))-x0)/G)+2,H2=Math.ceil((Math.max(...data.rooms.map(r=>r.y+r.h))-y0)/G)+2;
+  const doors=data.openings.filter(o=>o.t!=='window'&&o.t!=='fenetre'&&!(o.sill>0)).map(o=>{const r=room(o.r);if(!r)return null;const a=w2p(r,o.s,o.x,0),b=w2p(r,o.s,o.x+o.w,0);
+    return {x0:Math.min(a.x,b.x)-14,x1:Math.max(a.x,b.x)+14,y0:Math.min(a.y,b.y)-14,y1:Math.max(a.y,b.y)+14};}).filter(Boolean);
+  const where=new Int16Array(W*H2),base=new Float32Array(W*H2);
+  for(let j=0;j<H2;j++)for(let i=0;i<W;i++){
+    const x=x0+i*G,y=y0+j*G,k=j*W+i,r=data.rooms.findIndex(r=>x>r.x&&x<r.x+r.w&&y>r.y&&y<r.y+r.h);
+    where[k]=r;
+    if(r<0){base[k]=doors.some(d=>x>=d.x0&&x<=d.x1&&y>=d.y0&&y<=d.y1)?1:40;continue;}
+    const q=data.rooms[r],m=Math.min(x-q.x,q.x+q.w-x,y-q.y,q.y+q.h-y);
+    base[k]=m<15?4:m<=60?1:1.2;
+  }
+  const atDoor=k=>{const x=x0+(k%W)*G,y=y0+Math.floor(k/W)*G;return doors.some(d=>x>=d.x0&&x<=d.x1&&y>=d.y0&&y<=d.y1);};
+  const D=[[1,0],[0,1],[-1,0],[0,-1]],dirOf=n=>D.findIndex(d=>d[0]===n.x&&d[1]===n.y);
+  const cellOf=(x,y)=>clamp(Math.round((y-y0)/G),0,H2-1)*W+clamp(Math.round((x-x0)/G),0,W-1);
+  const used=new Map(); // arête -> Set des points de départ
+  const eKey=(a,b)=>a<b?a+':'+b:b+':'+a;
+  const far=j=>Math.abs(j.to.x-j.from.x)+Math.abs(j.to.y-j.from.y);
+  jobs.sort((a,b)=>String(a.from.id).localeCompare(String(b.from.id))||far(b)-far(a));
+  for(const job of jobs){
+    const {from,to}=job,start=cellOf(from.x+from.n.x*22,from.y+from.n.y*22),goal=cellOf(to.x+to.n.x*22,to.y+to.n.y*22);
+    const dist=new Float64Array(W*H2*4).fill(Infinity),prev=new Int32Array(W*H2*4).fill(-1),heap=[];
+    const push=(d,s)=>{heap.push([d,s]);let i=heap.length-1;while(i){const p=(i-1)>>1;if(heap[p][0]<=d)break;[heap[i],heap[p]]=[heap[p],heap[i]];i=p;}};
+    const pop=()=>{const top=heap[0],last=heap.pop();if(heap.length){heap[0]=last;let i=0;for(;;){let m=i;const l=2*i+1,r=l+1;if(l<heap.length&&heap[l][0]<heap[m][0])m=l;if(r<heap.length&&heap[r][0]<heap[m][0])m=r;if(m===i)break;[heap[i],heap[m]]=[heap[m],heap[i]];i=m;}}return top;};
+    const s0=start*4+Math.max(0,dirOf(from.n));dist[s0]=0;push(0,s0);
+    const last=(dirOf(to.n)+2)%4;let end=-1,best=Infinity;
+    while(heap.length){
+      const [d,st]=pop();if(d>=best)break;if(d>dist[st])continue;
+      const k=st>>2,dir=st&3;
+      if(k===goal){const total=d+(dir===last?0:(dir+2)%4===last?40:8);if(total<best){best=total;end=st;}continue;}
+      for(let nd=0;nd<4;nd++){
+        if((nd+2)%4===dir)continue;
+        const i=k%W+D[nd][0],j=Math.floor(k/W)+D[nd][1];if(i<0||j<0||i>=W||j>=H2)continue;
+        const nk=j*W+i,owners=used.get(eKey(k,nk));
+        let cost=base[nk]*(owners?(owners.has(from.id)?.4:3):1);
+        if(where[k]>=0&&where[nk]>=0&&where[k]!==where[nk]&&!(atDoor(k)&&atDoor(nk)))cost+=60;
+        if(nd!==dir)cost+=8;
+        const ns=nk*4+nd;if(d+cost<dist[ns]){dist[ns]=d+cost;prev[ns]=st;push(d+cost,ns);}
+      }
+    }
+    const cells=[];for(let st=end;st>=0;st=prev[st])if(cells.at(-1)!==st>>2)cells.push(st>>2);
+    job.cells=cells.reverse();
+    for(let i=1;i<cells.length;i++){const k=eKey(cells[i-1],cells[i]);if(!used.has(k))used.set(k,new Set());used.get(k).add(from.id);}
+  }
+  // Ordre des gaines dans un tronc : celui des séparations (gauche, tout droit, droite), donc sans croisement.
+  const turn=(job,i)=>{const c=job.cells,dx=i?(c[i]%W)-(c[i-1]%W):job.from.n.x,dy=i?Math.floor(c[i]/W)-Math.floor(c[i-1]/W):job.from.n.y;
+    let ex,ey;if(i+1<c.length){ex=(c[i+1]%W)-(c[i]%W);ey=Math.floor(c[i+1]/W)-Math.floor(c[i]/W);}else{ex=-job.to.n.x;ey=-job.to.n.y;}
+    return Math.sign(dx*ey-dy*ex);};
+  const cmp=(a,b)=>{const n=Math.min(a.cells.length,b.cells.length);
+    for(let i=0;i<n;i++){if(a.cells[i]!==b.cells[i])break;const d=turn(a,i)-turn(b,i);if(d)return d;}
+    return String(a.c.id).localeCompare(String(b.c.id));};
+  const groups=new Map();
+  for(const j of jobs){if(!groups.has(j.from.id))groups.set(j.from.id,[]);groups.get(j.from.id).push(j);}
+  const out=new Map();
+  for(const g of groups.values()){
+    g.sort(cmp);
+    const edges=new Map();
+    g.forEach((job,rank)=>{for(let i=1;i<job.cells.length;i++){const k=eKey(job.cells[i-1],job.cells[i]);if(!edges.has(k))edges.set(k,[]);edges.get(k).push(rank);}});
+    g.forEach((job,rank)=>{
+      const {from,to,cells,pitch}=job;
+      const pts=[{x:from.x,y:from.y},...cells.map(k=>({x:x0+(k%W)*G,y:y0+Math.floor(k/W)*G,k})),{x:to.x,y:to.y}];
+      // Segments droits (h : horizontal).
+      const runs=[];
+      for(let i=1;i<pts.length;i++){
+        const a=pts[i-1],b=pts[i];
+        let dx=b.x-a.x,dy=b.y-a.y;
+        if(i===1){dx=from.n.x;dy=from.n.y;}else if(i===pts.length-1){dx=-to.n.x;dy=-to.n.y;}
+        if(Math.abs(dx)<.01&&Math.abs(dy)<.01)continue;
+        const h=Math.abs(dx)>Math.abs(dy),sg=Math.sign(h?dx:dy);
+        let run=runs.at(-1);
+        if(!run||run.h!==h){run={h,sg,c:h?b.y:b.x,members:new Set([rank]),a:h?a.x:a.y};runs.push(run);}
+        run.b=h?b.x:b.y;
+        if(a.k!=null&&b.k!=null){run.c=h?b.y:b.x;for(const m of edges.get(eKey(a.k,b.k))||[])run.members.add(m);}
+      }
+      if(!runs.length)return;
+      runs[0].c=runs[0].h?from.y:from.x;
+      const tail=runs.at(-1),want=tail.h?to.y:to.x;
+      if(runs.length===1&&Math.abs(tail.c-want)>.5){
+        const mid=(tail.a+tail.b)/2;
+        runs.push({h:!tail.h,sg:Math.sign(want-tail.c),c:mid,members:new Set([rank])},{h:tail.h,sg:tail.sg,c:want,members:new Set([rank])});
+      }else tail.c=want;
+      for(const run of runs){
+        const m=[...run.members].sort((a,b)=>a-b);
+        // Décalage perpendiculaire : positif à droite du sens de la marche.
+        run.off=(m.indexOf(rank)-(m.length-1)/2)*pitch;
+        run.n=m.length;
+        run.pos=run.c+(run.h?run.sg:-run.sg)*run.off;
+      }
+      // Le dernier segment arrive exactement sur l'appareil.
+      runs.at(-1).pos=want;
+      const corners=[];
+      for(let i=1;i<runs.length;i++){
+        const a=runs[i-1],b=runs[i];
+        corners.push(a.h?{x:b.pos,y:a.pos}:{x:a.pos,y:b.pos});
+      }
+      const first=runs[0].h?{x:from.x,y:runs[0].pos}:{x:runs[0].pos,y:from.y};
+      const end=runs.at(-1).h?{x:to.x,y:runs.at(-1).pos}:{x:runs.at(-1).pos,y:to.y};
+      const V=[first,...corners,end],path=[V[0]];
+      for(let i=1;i<V.length-1;i++){
+        const A=V[i-1],B=V[i],C=V[i+1],la=Math.hypot(B.x-A.x,B.y-A.y),lb=Math.hypot(C.x-B.x,C.y-B.y);
+        if(la<.1||lb<.1)continue;
+        const u={x:(B.x-A.x)/la,y:(B.y-A.y)/la},v={x:(C.x-B.x)/lb,y:(C.y-B.y)/lb},cross=u.x*v.y-u.y*v.x;
+        if(Math.abs(cross)<.5){path.push(B);continue;}
+        const half=(Math.max(runs[i-1]?.n||1,runs[i]?.n||1)-1)*pitch/2;
+        const rad=Math.min(Math.max(8,24+half-Math.sign(cross)*(runs[i]?.off||0)),i>1?la*.5:la*.9,i<V.length-2?lb*.5:lb*.9);
+        const p={x:B.x-u.x*rad,y:B.y-u.y*rad},o={x:p.x+v.x*rad,y:p.y+v.y*rad};
+        for(let q=0;q<=10;q++){const t=q/10*Math.PI/2;path.push({x:o.x-v.x*rad*Math.cos(t)+u.x*rad*Math.sin(t),y:o.y-v.y*rad*Math.cos(t)+u.y*rad*Math.sin(t)});}
+      }
+      path.push(V.at(-1));
+      const clean=path.filter((p,i)=>!i||Math.hypot(p.x-path[i-1].x,p.y-path[i-1].y)>.05);
+      if(job.flip)clean.reverse();
+      out.set(job.c.id,clean);
+    });
+  }
+  autoMemo={key,val:out};
+  return out;
+}
+/* Feuillards du tracé Auto : uniquement sur les parties droites d'un tronc, jamais l'un sur l'autre. */
+function autoStraps(routes){
+  const segs=[];
+  for(const {id,pts,rad} of routes)for(let i=1;i<pts.length;i++){
+    const a=pts[i-1],b=pts[i],h=Math.abs(a.y-b.y)<.05,v=Math.abs(a.x-b.x)<.05;
+    if((!h&&!v)||Math.hypot(b.x-a.x,b.y-a.y)<30)continue;
+    segs.push({id,rad,h,c:h?a.y:a.x,lo:Math.min(h?a.x:a.y,h?b.x:b.y),hi:Math.max(h?a.x:a.y,h?b.x:b.y)});
+  }
+  const placed=[],out=[];
+  for(const h of [true,false]){
+    const list=segs.filter(s=>s.h===h);
+    const marks=[...new Set(list.flatMap(s=>[s.lo,s.hi]))].sort((a,b)=>a-b);
+    for(let t=(marks[0]||0)+14;t<(marks.at(-1)||0)-10;t+=6){
+      const here=list.filter(s=>s.lo+10<=t&&s.hi-10>=t).sort((a,b)=>a.c-b.c);
+      for(let i=0,j=1;j<=here.length;j++){
+        if(j<here.length&&here[j].c-here[j-1].c<=here[j].rad+here[j-1].rad+4)continue;
+        const g=here.slice(i,j);i=j;
+        if(g.length<2)continue;
+        const lo=g[0].c-g[0].rad,hi=g.at(-1).c+g.at(-1).rad,w=hi-lo+.45,mid=(lo+hi)/2;
+        const x=h?t:mid,y=h?mid:t,hx=h?1.6:w/2+2.5,hy=h?w/2+2.5:1.6;
+        // 70 cm minimum entre deux feuillards d'un même tronc, et aucun recouvrement.
+        if(placed.some(p=>(p.h===h&&Math.abs(p.mid-mid)<(p.w+w)/2&&Math.abs(p.t-t)<70)||(Math.abs(p.x-x)<p.hx+hx+8&&Math.abs(p.y-y)<p.hy+hy+8)))continue;
+        const ids=new Set(g.map(s=>s.id));
+        if(routes.some(r=>!ids.has(r.id)&&r.pts.some((q,k)=>{if(!k)return false;const a=r.pts[k-1];
+          return Math.max(a.x,q.x)>=x-hx&&Math.min(a.x,q.x)<=x+hx&&Math.max(a.y,q.y)>=y-hy&&Math.min(a.y,q.y)<=y+hy;})))continue;
+        placed.push({x,y,hx,hy,h,mid,t,w});
+        out.push({x,z:y,u:h?1:0,v:h?0:1,width:w,height:Math.max(...g.map(s=>2*s.rad+.4))+.35});
+      }
+    }
+  }
+  return out;
+}
 function condLong(c){const a=ptPos(c.a), b=ptPos(c.b); return !!(c.vs||(a&&b&&Math.hypot(a.x-b.x,a.y-b.y)>=300));}
 function viaIdx(vi){return vi===1?12:vi===2?28:20;}
 function setVia(c,vi,x,y){
+  delete c.auto;
   if(!vi){c.via={x:x,y:y};return;}
   if(!c.vs){const a=ptPos(c.a), b=ptPos(c.b), bs=condBase(c,a,b,40); c.vs=[{x:bs[12][0],y:bs[12][1]},{x:bs[28][0],y:bs[28][1]}];}
   c.vs[vi-1]={x:x,y:y};
@@ -947,6 +1152,7 @@ function planStrapAddition({group,source,single},order=[]){
   incoming.sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
   for(const old of incoming){
     const c={...old,strap:strapIds(old).filter(id=>id!==source)};
+    delete c.auto;
     const joins=strapJoins(old).filter(j=>j.group!==source);
     const moves={...old.bundleMove};
     if(source)delete moves[source];
@@ -974,6 +1180,7 @@ function setStrapGroup(oldId,ids){
     if(next&&shift&&ids.includes(c.id))(c.bundleMove||(c.bundleMove={}))[next]=shift;
     if(next&&ids.includes(c.id))groups.push(next);
     if(groups.length)c.strap=groups;else delete c.strap;
+    if(ids.includes(c.id))delete c.auto;
   }
 }
 // Interpolate the motion of the fixed sections, keeping both terminals stationary.
@@ -1643,11 +1850,23 @@ let strapReady=false;
 function conduitPaths(scale=1){
   const out=[], placed=[], N=40;
   const maxW=Math.max.apply(null,[3.6].concat(data.conduits.map(c=>WPX[c.diam]||3.6)));
+  const auto=autoRoutes(c=>((WPX[c.diam]||3.6)+1)*U*scale);
   data.conduits.forEach(c=>{
     const a=ptPos(c.a), b=ptPos(c.b); if(!a||!b)return;
     const upper=upperRoute(c,scale);
     if(upper){const pts=[[a.x,a.y],[b.x,b.y]];out.push({c,pts,base:pts,a,b,route:upper,upper:true});return;}
     const route=shutterRoute(c,scale);
+    if(!route&&auto.has(c.id)){
+      const pts=auto.get(c.id).map(p=>[p.x,p.y]),len=polyLen(pts),spots=[];
+      for(let i=0,k=1,done=0;i<=N;i++){
+        const at=len*i/N;
+        while(k<pts.length-1&&done+Math.hypot(pts[k][0]-pts[k-1][0],pts[k][1]-pts[k-1][1])<at){done+=Math.hypot(pts[k][0]-pts[k-1][0],pts[k][1]-pts[k-1][1]);k++;}
+        const p=pts[k-1],q=pts[k],l=Math.hypot(q[0]-p[0],q[1]-p[1])||1,t=clamp((at-done)/l,0,1);
+        spots.push([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t]);
+      }
+      placed.push({pts:spots,w:(WPX[c.diam]||3.6)*U});
+      out.push({c,pts,base:spots,a,b,auto:true});return;
+    }
     if(route){
       const from=sym(c.a),to=sym(c.b);
       const pts=from.r===to.r&&from.s===to.s?[[a.x,a.y],[b.x,b.y]]:
@@ -3505,7 +3724,7 @@ function planSVG(){
     });
     s+='<path class="chit" data-cid="'+c.id+'" d="'+d+'"/></g>';
     if(true){
-      const k=Math.max(1,Math.floor(o.pts.length/2)),q=o.route?[(o.pts[k-1][0]+o.pts[k][0])/2,(o.pts[k-1][1]+o.pts[k][1])/2]:o.pts[Math.round(40*(0.3+0.2*(idx%4)))], nm=c.name||('G'+(idx+1)), tw=nm.length*6.4*U+10*U;
+      const k=Math.max(1,Math.floor(o.pts.length/2)),q=o.route?[(o.pts[k-1][0]+o.pts[k][0])/2,(o.pts[k-1][1]+o.pts[k][1])/2]:(o.auto?o.base:o.pts)[Math.round(40*(0.3+0.2*(idx%4)))], nm=c.name||('G'+(idx+1)), tw=nm.length*6.4*U+10*U;
       s+='<g class="ctag" opacity="'+(dim?0.4:1)+'"><text x="'+q[0]+'" y="'+(q[1]+u(4))+'" style="'+fs(11)+'">'+esc(nm)+'</text></g>';
     }
   });
@@ -4004,7 +4223,7 @@ function strapBar(){
       const change=(step,title,disabled)=>'<button class="ghost" data-act="laneStep" data-arg="'+i+'|'+step+'" '+(disabled?'disabled':'')+'>'+title+'</button>';
       const title=T3.lanes().length>1?'Groupe '+(i+1):label(cond(ui.selC));
       hint+='<div class="laneTools"><b>'+title+' · rang '+(index+1)+'/'+ids.length+'</b>'+
-        change(-1,'− 1',!index)+change(1,'+ 1',index===ids.length-1)+change(0,'Auto',!manual)+'</div>';
+        change(-1,'− 1',!index)+change(1,'+ 1',index===ids.length-1)+'</div>';
     }
   }else{
     controls+=btn('strapCancel','Annuler');
@@ -4022,6 +4241,7 @@ function strapBar(){
       hint=esc(ui.msg)||(n<2?'Sélectionne au moins deux gaines au sol.':'Vérifie l’aperçu puis appuie sur Poser.');
     }
   }
+  if(!active)controls+=btn('autoAll','Auto',false,!data.conduits.length);
   return '<div id="strapBar"><div>'+controls+'</div>'+(hint?'<div class="hint" role="status">'+hint+'</div>':'')+'</div>';
 }
 function condPanel(){
@@ -5187,6 +5407,7 @@ function init3d(){
       });
     });
     const tubes=[], draws=[];
+    const auto3=autoRoutes(c=>2*((c.diam||20)/20*1.7)+1.4);
     cpaths().forEach(function(cp){
       const rad=(cp.c.diam||20)/20*1.7, fy=rad+.4;
       // Seules les gaines qui arrivent par le bas se partagent cette entrée.
@@ -5277,9 +5498,11 @@ function init3d(){
         }
       }else{
       ea=end(cp.c.a,cp.c), eb=end(cp.c.b,cp.c); if(!ea||!eb)return;
+      const fl=cp.auto&&auto3.get(cp.c.id);
+      if(fl)[[ea,fl[0]],[eb,fl.at(-1)]].forEach(([e,q])=>e.slice(-2).forEach(v=>{v.x=q.x;v.z=q.y;}));
       Fa=ea[ea.length-1], Fb=eb[eb.length-1];
       /* sol : une seule courbe de Bézier entre les deux pieds, qui passe exactement par la poignée rouge */
-      const Mh=new V(cp.pts[20][0],fy,cp.pts[20][1]);
+      const Mh=new V((cp.auto?cp.base:cp.pts)[20][0],fy,(cp.auto?cp.base:cp.pts)[20][1]);
       const endsPair=switchLightPair(cp.c);
       if(((endsPair&&(endsPair.p.o||endsPair.q.o))||exteriorLamps.length)&&!cp.c.via&&!cp.c.vs){
         Mh.set((Fa.x+Fb.x)/2,fy,(Fa.z+Fb.z)/2);
@@ -5298,6 +5521,11 @@ function init3d(){
         const kk=cubicCtrl({x:Fa.x,y:Fa.z},{x:cp.pts[12][0],y:cp.pts[12][1]},{x:cp.pts[28][0],y:cp.pts[28][1]},{x:Fb.x,y:Fb.z});
         bez=new THREE.CubicBezierCurve3(Fa.clone(),new V(kk[0].x,fy,kk[0].y),new V(kk[1].x,fy,kk[1].y),Fb.clone());
       }else bez=new THREE.QuadraticBezierCurve3(Fa.clone(),new V(2*Mh.x-(Fa.x+Fb.x)/2,fy,2*Mh.z-(Fa.z+Fb.z)/2),Fb.clone());
+      if(fl){
+        const arc=[0];for(let i=1;i<fl.length;i++)arc.push(arc[i-1]+Math.hypot(fl[i].x-fl[i-1].x,fl[i].y-fl[i-1].y));
+        bez=new THREE.Curve();bez.arcLengthDivisions=1500;
+        bez.getPoint=(t,out=new V())=>{const d=clamp(t,0,1)*arc.at(-1);let i=1;while(i<fl.length-1&&arc[i]<d)i++;const k=clamp((d-arc[i-1])/(arc[i]-arc[i-1]||1),0,1);return out.set(fl[i-1].x+(fl[i].x-fl[i-1].x)*k,fy,fl[i-1].y+(fl[i].y-fl[i-1].y)*k);};
+      }
       const blen=Math.max(bez.getLength(),1);
       /* descente : courbe cubique tangente à la verticale puis à la courbe du sol (aucun angle) */
       const dropEnd=function(F,yTop,atStart){
@@ -5312,12 +5540,12 @@ function init3d(){
         return {D:D,cv:cv,P3:P3,r:r,u:u};
       };
       const dpa=dropEnd(Fa,ea[ea.length-2].y,true), dpb=dropEnd(Fb,eb[eb.length-2].y,false);
-      const nf=Math.max(6,Math.ceil(blen*Math.max(.05,dpb.u-dpa.u)/6)), floorS=[];
+      const nf=Math.max(6,Math.ceil(blen*Math.max(.05,dpb.u-dpa.u)/(fl?3:6))), floorS=[];
       for(let q=0;q<=nf;q++)floorS.push(bez.getPointAt(dpa.u+(dpb.u-dpa.u)*q/nf));
       /* les gaines ne traversent pas une ouverture de porte : elles passent à côté, dans le mur */
       (function(arr){
         const n=arr.length, ds=blen*Math.max(.05,dpb.u-dpa.u)/nf; if(n<4)return;
-        data.openings.forEach(function(o){
+        if(!fl)data.openings.forEach(function(o){
           const r=room(o.r); if(!r)return;
           const A=w2p(r,o.s,0,0), B=w2p(r,o.s,1,0), ux=B.x-A.x, uz=B.y-A.y, nx=-uz, nz=ux, marg=14;
           const nd=function(v){return (v.x-A.x)*nx+(v.z-A.y)*nz;}, al=function(v){return (v.x-A.x)*ux+(v.z-A.y)*uz;};
@@ -5334,7 +5562,7 @@ function init3d(){
       if(outside.length)floorS.forEach(guardFloor);
       const topA=rnd(ea.slice(0,-1).concat([dpa.D])), topB=rnd(eb.slice(0,-1).concat([dpb.D])).reverse();
       let raw=[].concat(topA,dpa.cv.slice(1),floorS.slice(1),dpb.cv.slice().reverse().slice(1),topB.slice(1));
-      if(!cp.c.via&&!cp.c.vs&&Math.hypot(Fa.x-Fb.x,Fa.z-Fb.z)<44){
+      if(!fl&&!cp.c.via&&!cp.c.vs&&Math.hypot(Fa.x-Fb.x,Fa.z-Fb.z)<44){
         const kU=Math.max(6,Math.min(34,(Math.min(ea[ea.length-2].y,eb[eb.length-2].y)-fy)*.8)), yU=fy+.75*kU, UA=new V(Fa.x,yU,Fa.z), UB=new V(Fb.x,yU,Fb.z);
         const uc=new THREE.CubicBezierCurve3(UA,new V(UA.x,yU-kU,UA.z),new V(UB.x,yU-kU,UB.z),UB), ucp=[]; for(let q=0;q<=16;q++)ucp.push(uc.getPoint(q/16));
         raw=[].concat(rnd(ea.slice(0,-1).concat([UA])),ucp.slice(1),rnd(eb.slice(0,-1).concat([UB])).reverse().slice(1));
@@ -5344,6 +5572,7 @@ function init3d(){
       dn.forEach(function(v){if(v.y<fy)v.y=fy;});
       const pa0=sym(cp.c.a), pb0=sym(cp.c.b); const extLamp=[pa0,pb0].find(p=>rearFeed(cp.c,p));
       direct=!!(!extLamp&&!switchLightPair(cp.c)&&pa0&&pb0&&pa0.r===pb0.r&&pa0.s===pb0.s&&Math.abs(pa0.x-pb0.x)<=60), drOn=!extLamp&&!!cp.c.dr&&!direct;
+      if(fl)direct=drOn=false;
       if(direct&&pa0.t!=='bd'&&pb0.t!=='bd'){
         /* deux appareils sur le même mur : gaine en L, qui s'arrête au bord de l'appareil sans le recouvrir */
         const r0=room(pa0.r), dep=TH/2+rad+1.5, gp=rad*1.4+1.2;
@@ -5428,7 +5657,7 @@ function init3d(){
       }
       if(!tube.pins&&sel&&inter3&&!direct&&!drOn){
         (pair&&!cp.c.via&&!cp.c.vs&&Math.hypot(Fa.x-Fb.x,Fa.z-Fb.z)<44?[0]:condLong(cp.c)?[1,2]:[0]).forEach(function(vi){
-          const m=cp.pts[viaIdx(vi)], hv=new THREE.Mesh(new THREE.SphereGeometry(6.5,28,20),new THREE.MeshBasicMaterial({color:0xE8590C,depthTest:false}));
+          const m=(cp.auto?cp.base:cp.pts)[viaIdx(vi)], hv=new THREE.Mesh(new THREE.SphereGeometry(6.5,28,20),new THREE.MeshBasicMaterial({color:0xE8590C,depthTest:false}));
           hv.renderOrder=30; if(pair||exteriorLamps.length){const score=v=>Math.hypot(v.x-m[0],v.z-m[1],v.y-fy);hv.position.copy(dn.reduce((best,v)=>score(v)<score(best)?v:best));}else hv.position.set(m[0],fy+4,m[1]); condG.add(hv);
           const hh=new THREE.Mesh(new THREE.SphereGeometry(15,8,6),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));
           hh.position.copy(hv.position); condG.add(hh); condHandles.push({cid:cp.c.id,vi:vi,hit:hh,ea0:ea[0].clone(),eb0:eb[0].clone(),Fa:Fa.clone(),Fb:Fb.clone()});
@@ -5565,6 +5794,14 @@ function init3d(){
         }
         condG.add(g);
       }
+    }
+    for(const q of autoStraps([...auto3].map(([id,pts])=>({id,pts,rad:(cond(id).diam||20)/20*1.7})))){
+      const g=new THREE.Group(),mat=M(0xdad7ca,.54);
+      g.position.set(q.x,0,q.z);g.rotation.y=-Math.atan2(q.v,q.u);
+      const strip=(y,z,h,w)=>{const mesh=new THREE.Mesh(new THREE.BoxGeometry(3.2,h,w),mat);mesh.position.set(0,y,z);sh(mesh);g.add(mesh);};
+      strip(q.height,0,.55,q.width+1);
+      for(const sign of [-1,1]){strip(q.height/2,sign*(q.width/2+.24),q.height,.5);strip(.3,sign*(q.width/2+1.25),.5,2.5);}
+      condG.add(g);
     }
     for(const r of tubes)for(const h of freeFloorHandles(r)){
       if(!inter3||r.c.id!==ui.selC)continue;
@@ -7302,6 +7539,15 @@ function act(name,arg){
       }
       break;
     }
+    case 'autoAll':{
+      if(ui.clock||ui.straps||!data.conduits.length)break;
+      for(const c of data.conduits){
+        if(c.dr)continue;
+        for(const k of ['via','vs','wo','strap','strapJoin','bundleMove','laneRank','freeMove'])delete c[k];
+        c.auto=1;
+      }
+      ui.selC=null;ui.msg='';save();render();break;
+    }
     case 'laneStep':{
       const [i,step]=arg.split('|').map(Number),lane=T3?.lanes()[i];
       if(!lane||ui.clock||!ui.v3||ui.straps)break;
@@ -7935,7 +8181,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.144';let busy=false,reg;
+(()=>{const VERSION='1.1.145';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
