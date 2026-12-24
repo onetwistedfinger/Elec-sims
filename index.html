@@ -8683,7 +8683,7 @@ function render(){
   nearUndo();
   if(ui.screen==='plan'&&ui.mode==='cond'){
     const host=view.querySelector('#planBox,#cwBox,.v3wrap');
-    if(host)host.insertAdjacentHTML('beforebegin',strapBar());
+    if(host&&(ui.straps||view.querySelector('#cname')))host.insertAdjacentHTML('beforebegin',strapBar());
   }
   layoutUX();
   if(_bs){const nb=view.querySelector('#bxScroll'); if(nb){nb.scrollLeft=_bl; nb.scrollTop=_bt;}}
@@ -8760,7 +8760,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.159';let busy=false,reg;
+(()=>{const VERSION='1.1.160';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
