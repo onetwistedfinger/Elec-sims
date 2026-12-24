@@ -547,6 +547,31 @@ body:has(#view #wireSvg){padding-top:max(5px,env(safe-area-inset-top))}
 body>.app:has(#view #wireSvg){gap:5px}
 body>.app:has(#view.workMap #wireMap){gap:4px}
 #view.workMap:has(#wireMap) .viewportBar{top:7px}
+
+#hdr .hbtns,#hdr:has(+ #view #wireMap) .hbtns{display:flex;align-items:center;gap:0}
+#hdr .hbtns button,#hdr #versionBtn{
+ display:grid;place-items:center;box-sizing:border-box;line-height:1;
+ padding:0!important;min-width:0;width:clamp(34px,10.5vw,44px);height:44px;min-height:44px;
+ margin:0;border:0;color:var(--ink);background:none
+}
+#hdr .hbtns svg{display:block;width:23px;height:23px;margin:0}
+#view .viewportBar .editActions{
+ position:absolute;right:0;top:0;display:flex;align-items:center;
+ height:41px;overflow:hidden;background:var(--surface)
+}
+#view .viewportBar .editActions button{
+ position:static;display:grid;place-items:center;min-width:0;width:clamp(33px,9.7vw,44px);
+ min-height:41px;height:41px;padding:0;border:none;border-radius:0;box-shadow:none
+}
+#view .viewportBar .editActions button+button{border-left:1px solid var(--line)}
+#view .viewportBar .editActions .danger{color:#c12b30!important;background:var(--surface)!important}
+#view .viewportBar .editActions .danger:disabled{opacity:.4}
+#view .viewportBar .editActions .danger:active:not(:disabled){background:#ffe5e5!important}
+#view .viewportBar .editActions svg{width:20px;height:20px}
+#view .viewportBar .seg{width:clamp(96px,calc(41vw - 42px),132px)}
+#view .viewportBar .seg button{padding-inline:0}
+#view .scroller .tbar2:not(:has(button)){display:none}
+@media(max-width:344px){#view .viewportBar:has(.editActions) .seg{transform:translateX(-11px)}}
 </style>
 
 <div class="app">
@@ -8475,7 +8500,15 @@ function viewportBar(expand,detail=false){
  }
  const state=()=>{const on=!!(detail?ux.wireFull:ux.full);expand.setAttribute('aria-pressed',on);expand.setAttribute('aria-label',on?'Quitter le plein écran':'Plein écran')};
  expand.onclick=()=>{if(detail)ux.wireFull=view.classList.toggle('zoomWire');else ux.full=view.classList.toggle('uxWide');state()};
- state();bar.append(pair,toggle,expand);view.prepend(bar);
+ state();bar.append(pair,toggle);
+ const trash=find('[data-act=delPlan]'),lock=find('[data-act=flock],[data-act=lock],[data-act=wlock],[data-act=clock]');
+ if(trash||lock){
+   const actions=document.createElement('div');actions.className='editActions';
+   if(trash)actions.append(trash);
+   if(lock)actions.append(lock);
+   actions.append(expand);bar.append(actions);
+ }else bar.append(expand);
+ view.prepend(bar);
 }
 function workViewport(scene,expand,nav){
  const q=s=>view.querySelector(s),testing=ui.mode==='test';
@@ -8713,14 +8746,14 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.155';let busy=false,reg;
+(()=>{const VERSION='1.1.156';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
 const updates=document.createElement('button');
 updates.type='button';updates.id='versionBtn';updates.textContent='↻ '+VERSION;
 updates.setAttribute('aria-label','Rechercher une mise à jour, version '+VERSION);
-updates.textContent='⚙';document.querySelector('#hdr .hbtns').append(updates);
+updates.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.6 2.5 2 .9 2.3-1.2 2.8 3-1.4 2.2.7 2.1 2 1-.7 3.8-2.6.1-1.4 1.8.4 2.4-3.5 1.6-1.8-1.9h-2.8l-1.8 1.9-3.5-1.6.4-2.4-1.4-1.8-2.6-.1L1 12.5l2-1 .7-2.1-1.4-2.2 2.8-3 2.3 1.2 2-.9Z"/><circle cx="12" cy="12" r="3.6"/></svg>';document.querySelector('#hdr .hbtns').append(updates);
 updates.onclick=()=>{panel.open=true;check(true);};
 panel.querySelector('summary').textContent='⚙ Mises à jour et paramètres';
 panel.ontoggle=()=>{updates.setAttribute('aria-expanded',String(panel.open));if(panel.open)panel.scrollTop=0;};
