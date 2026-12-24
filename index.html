@@ -13,7 +13,7 @@ body>.app:has(.studio){height:calc(100dvh - max(5px,env(safe-area-inset-top)) - 
 #view.studio{flex:1;width:100%;min-height:0;gap:0;position:relative}
 .studio>.scene{flex:1;min-height:0;margin-inline:-16px;overflow:hidden;position:relative;border:0;border-radius:0;padding:0}
 .studio .scene .v3d,.studio .scene .planClip,.studio #planSvg{height:100%!important;width:100%;margin:0;max-height:none!important}
-.studio .scene .planClip{padding:42px 0 46px;box-sizing:border-box}
+.studio .scene .planClip{padding:0;box-sizing:border-box}
 .studio>.seg,.expand,.floating{position:absolute;z-index:8;top:6px;box-shadow:0 2px 9px #13293917;border-radius:24px;background:var(--surface)}
 .studio>.seg{left:50%;transform:translateX(-50%);width:132px;padding:3px}
 .studio>.seg button{min-height:34px;border-radius:20px;padding:0}
@@ -59,7 +59,8 @@ body>.app:has(.uxWide){height:calc(100dvh - max(5px,env(safe-area-inset-top)) - 
 #appSettings:not([open]){display:none}
 html:has(.studio){padding-block:0}
 .studio .scene.draw{padding:0}
-.studio .scene .planClip{padding:44px 0 42px}
+#view.studio>.scene,#view.studio>.toolSheet{max-width:none;width:calc(100% + 32px)}
+#view.studio .scene.draw.ptp{padding:0}
 .studio .toolSheet[data-size="0"] .scroller{display:none}
 .studio .toolSheet{overflow:hidden}
 .studio .toolSheet[data-size="2"]{height:min(57dvh,520px)}
@@ -535,13 +536,12 @@ textarea{font:12px/1.35 var(--font-mono);color:var(--ink);background:var(--surfa
 #view.workMap.uxWide #wtray{display:none}
 body>.app:has(.workMap:not(.uxWide)){height:calc(100dvh - max(5px,env(safe-area-inset-top)) - var(--navH,70px));gap:4px}
 #view.workMap .test-overlay{top:56px;right:9px}
-#view.workMap .scene .v3ov2{display:flex}
-#view.workMap .scene :is(.v3ov,.shot3){display:flex}
+
 .workMap .testerKey,.workMap .wbar{position:absolute;left:8px;top:52px;z-index:9}
 .workMap .wbar details div{left:0;right:auto;width:min(320px,90vw)}
 .workMap .wbar summary{background:var(--surface);border-radius:20px}
 .workMap .meterArea{max-height:37dvh;overflow:auto;flex:none}
-#view.workMap #wireMap .planClip{padding:52px 0}
+#view.workMap #wireMap .planClip{padding:0}
 #view.workMap #nearUndo:has(>span:only-child:empty){display:none}
 #view .viewportBar button{touch-action:manipulation}
 #view .viewportBar .seg button.on{background:var(--accent)}
@@ -8574,17 +8574,17 @@ function layoutUX(){
  return}
  ux.wireFull=false;
  const scene=q(':scope > #planBox,:scope > .v3wrap,:scope > #wireMap');
+ if(scene?.matches('.v3wrap')){
+ const more=document.createElement('button');more.className='ghost more3';more.textContent='Vue ···';scene.append(more);
+ const show=v=>{scene.classList.toggle('showTools',v);more.setAttribute('aria-expanded',v);more.textContent=v?'Fermer ×':'Vue ···'};
+ show(!!ux.tools);more.onclick=()=>show(ux.tools=!ux.tools)
+ }
  if(scene&&(M==='test'||M==='3d')){ux.key='';workViewport(scene,expand,nav);return}
  if(!scene||!['rooms','furn','syms','cond'].includes(M)||ui.focus){ux.key='';ux.full=false;return}
  const selected=M==='cond'&&ui.selC&&cond(ui.selC),key=[M,ui.stage,selected?.id,ui.straps?'group':'',ui.selF,ui.selS,ui.selO].join('/');
  if(ux.key!==key){ux.key=key;ux.tab=ui.straps?2:selected?1:0;ux.size=ui.stage==='spec'?2:1;ux.scroll=0}
  view.classList.add('studio');scene.classList.add('scene');view.classList.toggle('uxWide',ux.full);
  document.documentElement.style.setProperty('--navH',(nav.offsetHeight||70)+'px');
- if(scene.matches('.v3wrap')){
- const more=document.createElement('button');more.className='ghost more3';more.textContent='Vue ···';scene.append(more);
- const show=v=>{scene.classList.toggle('showTools',v);more.setAttribute('aria-expanded',v);more.textContent=v?'Fermer ×':'Vue ···'};
- show(!!ux.tools);more.onclick=()=>show(ux.tools=!ux.tools)
- }
  const toggle=q('[aria-label="Affichage"]');toggle?.querySelectorAll('button').forEach(b=>b.textContent=b.dataset.arg.toUpperCase());
  const sheet=document.createElement('section');sheet.className='toolSheet';sheet.dataset.size=ux.size;
  const title=selected?'Gaine '+(selected.name||selected.id):({rooms:'Plan',syms:'Appareils',cond:'Gaines',furn:'Meubles'})[M];
@@ -8760,7 +8760,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.160';let busy=false,reg;
+(()=>{const VERSION='1.1.161';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
