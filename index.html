@@ -6000,24 +6000,40 @@ function init3d(){
       const incoming=add&&chosen&&!strapIds(cp.c).includes(add.group);
       const dimmed=(add?add.group&&strapIds(cp.c).includes(add.group):ui.straps?.length?!chosen:ui.selC&&!sel)||pickPh;
       const col=incoming?0xf59e0b:chosen&&!add?0x16b981:sel?0x4DABF7:0x1C7ED6;
-      const runs=[{pts:dn,ins:false}];
-
-
-
-
-
-      runs.forEach(function(rn){
-        if(rn.pts.length<2)return;
-        const crv=new THREE.CatmullRomCurve3(rn.pts,false,'centripetal'), op=(dimmed||rn.ins)?.3:1;
-        const mt=M(col,.4), mo=new THREE.MeshBasicMaterial({color:0x1b1b1b,side:THREE.BackSide});
-        {const tx=ridgeTex(); if(tx){const tc=tx.clone(); tc.needsUpdate=true; tc.repeat.set(Math.max(1,crv.getLength()/(2.08*rad)),1); mt.map=tc; mt.needsUpdate=true;}}
-        if(op<1){mt.transparent=true;mt.opacity=op;mt.depthWrite=false;mo.transparent=true;mo.opacity=op;mo.depthWrite=false;}
-        const tSeg=Math.max(condLow?8:12,Math.round(rn.pts.length*(condLow?.6:1.2))), tRad=condLow?6:10;
-        condG.add(new THREE.Mesh(new THREE.TubeGeometry(crv,tSeg,rad*1.4,condLow?6:8,false),mo));
-        condG.add(new THREE.Mesh(new THREE.TubeGeometry(crv,tSeg,rad,tRad,false),mt));
-      });
       const all=new THREE.CatmullRomCurve3(dn,false,'centripetal');
-      const ph=new THREE.Mesh(new THREE.TubeGeometry(all,condLow?Math.max(8,dn.length>>1):dn.length,Math.max(rad*3.4,7),condLow?4:6,false),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));
+      // Keep the original sampling at bends, merge nearly straight spans.
+      const steps=Math.max(condLow?8:12,Math.round(dn.length*(condLow?.6:1.2)));
+      const points=all.getSpacedPoints(steps), rings=[0];
+      const chord=new THREE.Line3(), near=new THREE.Vector3();
+      const tolerance=rad*(condLow?.16:.06);
+      const spans=[[0,steps]];
+      while(spans.length){
+        const [a,b]=spans.pop();
+        chord.set(points[a],points[b]);
+        let split=-1, max=tolerance*tolerance;
+        for(let i=a+1;i<b;i++){
+          const d=chord.closestPointToPoint(points[i],true,near).distanceToSquared(points[i]);
+          if(d>max){split=i;max=d;}
+        }
+        if(split<0)rings.push(b/steps);
+        else spans.push([split,b],[a,split]);
+      }
+      const n=rings.length-1, path=Object.create(all);
+      // TubeGeometry samples both positions and tangents at ring boundaries.
+      path.getPointAt=(u,v)=>all.getPointAt(rings[Math.round(u*n)],v);
+      path.getTangentAt=(u,v)=>all.getTangentAt(rings[Math.round(u*n)],v);
+      const op=dimmed?.3:1;
+      const mt=M(col,.4), mo=new THREE.MeshBasicMaterial({color:0x1b1b1b,side:THREE.BackSide});
+      const tx=ridgeTex();
+      if(tx){const tc=tx.clone(); tc.needsUpdate=true; tc.repeat.set(Math.max(1,all.getLength()/(2.08*rad)),1); mt.map=tc; mt.needsUpdate=true;}
+      if(op<1){mt.transparent=true;mt.opacity=op;mt.depthWrite=false;mo.transparent=true;mo.opacity=op;mo.depthWrite=false;}
+      const sides=condLow?6:8;
+      const skin=new THREE.TubeGeometry(path,n,rad,sides,false);
+      // Preserve ridge spacing along the original arc length.
+      for(let i=0;i<=n;i++)for(let j=0;j<=sides;j++)skin.attributes.uv.setX(i*(sides+1)+j,rings[i]);
+      condG.add(new THREE.Mesh(new THREE.TubeGeometry(path,n,rad*1.4,6,false),mo));
+      condG.add(new THREE.Mesh(skin,mt));
+      const ph=new THREE.Mesh(new THREE.TubeGeometry(path,n,Math.max(rad*3.4,7),condLow?4:5,false),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));
       ph.userData.cid=cp.c.id; ph.userData.crv=all; condG.add(ph); condPick.push(ph);
       if(sel&&inter3&&drOn){
         const mp=cp.upper?(()=>{const pair=switchLightPair(cp.c),start=pair.p.id===cp.c.a?dn[0]:dn[dn.length-1],y=(start.y+cp.route[pair.p.id===cp.c.a?1:cp.route.length-2].h)/2;return dn.reduce((best,v)=>Math.abs(v.y-y)<Math.abs(best.y-y)?v:best,start);})():dn[Math.floor(dn.length/2)], hv=new THREE.Mesh(new THREE.SphereGeometry(6.5,28,20),new THREE.MeshBasicMaterial({color:0xE8590C,depthTest:false}));
@@ -8802,7 +8818,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.164';let busy=false,reg;
+(()=>{const VERSION='1.1.165';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
