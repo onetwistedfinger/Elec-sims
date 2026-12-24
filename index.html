@@ -515,6 +515,38 @@ textarea{font:12px/1.35 var(--font-mono);color:var(--ink);background:var(--surfa
 .wcond{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:13px}
 .wcond:first-child{border-top:0}
 .wdone{display:inline-flex;align-items:center;gap:6px;color:#2B8A3E;font-weight:600}
+#view .viewportBar{position:absolute;inset:6px 0 auto;z-index:18;height:42px;pointer-events:none;display:flex;align-items:center;justify-content:center}
+#view .viewportBar>*{pointer-events:auto;box-shadow:0 2px 9px #13293917;background:var(--surface);border-radius:24px}
+#view .viewportBar .floating,#view .viewportBar .expand{position:absolute;top:0;margin:0}
+#view .viewportBar .expand{right:0}
+#view .viewportBar .seg{width:clamp(100px,33vw,132px);padding:3px;margin:0;display:grid}
+#view .viewportBar .seg button{min-height:34px;border-radius:20px;padding:0}
+#view .viewportBar .floating button{font-size:22px;line-height:1;min-height:41px;width:clamp(31px,9.5vw,39px)}
+#view:has(#wireSvg) .viewportBar{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);height:52px;padding-block:5px;flex-shrink:0}
+#view:has(#wireSvg) .viewportBar :is(.floating,.expand){top:5px}
+#view.workMap .scene{margin-block:0;min-height:0}
+#view.workMap:has(#wtray):not(.uxWide){padding-bottom:48px}
+#view.workMap.uxWide #wtray{display:none}
+body>.app:has(.workMap:not(.uxWide)){height:calc(100dvh - max(5px,env(safe-area-inset-top)) - var(--navH,70px));gap:4px}
+#view.workMap .test-overlay{top:56px;right:9px}
+#view.workMap .scene .v3ov2{display:flex}
+#view.workMap .scene :is(.v3ov,.shot3){display:flex}
+.workMap .testerKey,.workMap .wbar{position:absolute;left:8px;top:52px;z-index:9}
+.workMap .wbar details div{left:0;right:auto;width:min(320px,90vw)}
+.workMap .wbar summary{background:var(--surface);border-radius:20px}
+.workMap .meterArea{max-height:37dvh;overflow:auto;flex:none}
+#view.workMap #wireMap .planClip{padding:52px 0}
+#view.workMap #nearUndo:has(>span:only-child:empty){display:none}
+#view .viewportBar button{touch-action:manipulation}
+#view .viewportBar .seg button.on{background:var(--accent)}
+#view .viewportBar .seg button:not(.on){color:var(--ink)}
+#view .scene .test-overlay:empty{display:none}
+#view:has(#wireSvg) .viewportBar .expand{position:absolute;right:0} #view.workMap #planBox.scene{width:calc(100% + 32px);max-width:none} #view .viewportBar .floating button{min-width:0} #view .viewportBar .seg button{min-width:0}
+html:has(#view #wireSvg){padding-block:0}
+body:has(#view #wireSvg){padding-top:max(5px,env(safe-area-inset-top))}
+body>.app:has(#view #wireSvg){gap:5px}
+body>.app:has(#view.workMap #wireMap){gap:4px}
+#view.workMap:has(#wireMap) .viewportBar{top:7px}
 </style>
 
 <div class="app">
@@ -3871,7 +3903,7 @@ function planSVG(){
   const b=planBox(); U=b.U;
   const u=n=>n*U, fs=n=>'font-size:'+(n*U).toFixed(2)+'px', hs=';stroke-width:'+u(3).toFixed(2)+'px';
   const M=ui.mode, cm=M==='cond', pick=cm&&(ui.stage==='pickA'||ui.stage==='pickB'), sm=M==='syms', fr=ui.focus&&M!=='3d'&&M!=='test'?room(ui.focus):null, g=ui.ghost;
-  let s='<svg id="planSvg" class="'+(M==='3d'?'wirem ':'')+(pick?'pick ':'')+((cm&&!pick)?'condm ':'')+(sm?'symm':'')+'" viewBox="'+[b.x,b.y,b.w,b.h].map(v=>v.toFixed(1)).join(' ')+'" role="img" aria-label="Plan vu de dessus">';
+  let s='<svg id="planSvg" class="'+(M==='3d'||M==='test'?'wirem ':'')+(pick?'pick ':'')+((cm&&!pick)?'condm ':'')+(sm?'symm':'')+'" viewBox="'+[b.x,b.y,b.w,b.h].map(v=>v.toFixed(1)).join(' ')+'" role="img" aria-label="Plan vu de dessus">';
   const selR=room(ui.selRoom);
   data.rooms.forEach(r=>{
     s+='<rect class="room'+((M==='rooms'&&selR&&gid(selR)===gid(r))?' rsel':'')+'" data-room="'+r.id+'" x="'+r.x+'" y="'+r.y+'" width="'+r.w+'" height="'+r.h+'"/>';
@@ -3952,7 +3984,7 @@ function planSVG(){
       s+='<g class="ctag" opacity="'+(dim?0.4:1)+'"><text x="'+q[0]+'" y="'+(q[1]+u(4))+'" style="'+fs(11)+'">'+esc(nm)+'</text></g>';
     }
   });
-  const pts=[];
+  const litPlan=testLit(),pts=[];
   data.placed.concat(cm||M==='3d'?motors():[]).forEach(p=>{const q=ptPos(p.id); if(q)pts.push({id:p.id,x:q.x,y:q.y,kind:p.t,sk:p.k});});
   data.points.forEach(p=>pts.push({id:p.id,x:p.x,y:p.y,kind:p.t}));
   pts.forEach(p=>{
@@ -3960,7 +3992,9 @@ function planSVG(){
     if(p.kind==='dcl')icon=shapes('dcl',u(9))+'<text class="lbl" y="'+u(22)+'" style="'+fs(10)+'">Plafond</text>';
     else if(p.kind==='bd')icon='<rect class="sb" x="'+u(-10)+'" y="'+u(-10)+'" width="'+u(20)+'" height="'+u(20)+'" rx="'+u(3)+'"/><text class="bdt" y="'+u(4)+'" style="'+fs(10)+'">BD</text><text class="lbl" y="'+u(23)+'" style="'+fs(10)+'">Dérivation</text>';
     else icon=shapes(p.kind,u(7),p.sk);
-    const isA=ui.a===p.id, ps=sm&&ui.selS===p.id;
+    const isA=ui.a===p.id, ps=sm&&ui.selS===p.id||M==='test'&&(ui.tsw===p.id||ui.mm&&ui.mmS===p.id);
+    if(M==='test'&&litPlan[p.id])icon='<circle r="'+u(20)+'" fill="#ffda40" opacity=".8"/>'+icon;
+    if(M==='test'&&p.kind==='interrupteur')icon='<circle r="'+u(16)+'" fill="transparent"/>'+icon;
     s+='<g class="pt'+(isA?' isA':'')+(ps?' psel':'')+'" data-pt="'+p.id+'" transform="translate('+p.x+' '+p.y+')"><circle class="ring" r="'+u(17)+'"/>'+icon;
     if(isA)s+='<circle class="tag" cy="'+u(-26)+'" r="'+u(10)+'"/><text class="tagt" y="'+u(-22)+'" style="'+fs(12)+'">A</text>';
     {const lb=symLabel(p.id); if(lb)s+='<text class="pn" x="'+u(15)+'" y="'+u(4)+'" style="'+fs(11)+'">'+lb+'</text>';}
@@ -4602,7 +4636,13 @@ function renderPlan(){
       +(data.placed.some(function(p){return p.t==='tele';})?'<p class="hint">'+data.placed.filter(function(p){return p.t==='tele';}).map(function(p){return esc(symLabel(p.id))+' : contact '+(ui.tele&&ui.tele[p.id]?'fermé':'ouvert');}).join(' · ')+'</p>':'')
       +(ui.mm?mmCard():'')
       +'<div class="v3wrap"><div class="v3d" id="v3d" role="img" aria-label="Maquette 3D du test"></div>'+v3tools()+'<div class="test-overlay">'+(testControls?'<span class="test-name">'+esc(symLabel(ui.tsw))+'</span>':'')+testControls+'</div></div>';
-    init3d(); return;
+    if(ui.v3)init3d();
+    else{
+      const wrapper=view.querySelector('.v3wrap'),overlay=wrapper.querySelector('.test-overlay');
+      wrapper.className='draw big';wrapper.id='planBox';
+      wrapper.innerHTML='<div class="planClip">'+planSVG()+'</div>';wrapper.append(overlay);
+    }
+    return;
   }
   if(M==='3d'){
     ui.wire=null;
@@ -7563,7 +7603,7 @@ function act(name,arg){
     case 'startPlan':autoBak();data=buildPlan(arg);lvRestore();histReset();save();resetSel();ui.focus=null;ui.mode='rooms';ui.screen='plan';ui.selRoom=data.rooms[0].id;render();window.scrollTo(0,0);break;
     case 'cont':resetSel();ui.focus=null;ui.mode='rooms';ui.screen='plan';ui.selRoom=data.rooms[0]?data.rooms[0].id:null;render();break;
     case 'toStart':snapshotUX();resetSel();ui.focus=null;ui.screen='start';render();break;
-    case 'mode':if(ui.mode==='test'&&arg!=='test'){data.openings.filter(o=>o.shutter).forEach(vrStop);data.placed.filter(isVR).forEach(p=>vrKeys.delete(p));}{const zoom=ui.zv;resetSel();ui.mode=arg;if(zoom)ui.zv={...zoom,k:(ui.focus||'')+'|'+arg};if(arg==='test')ui.v3=true;}ui.cw=false;if(ui.screen==='wall'){ui.screen='plan';ui.tool=null;ui.vb=null;ui.ghost=null;}render();break;
+    case 'mode':if(ui.mode==='test'&&arg!=='test'){data.openings.filter(o=>o.shutter).forEach(vrStop);data.placed.filter(isVR).forEach(p=>vrKeys.delete(p));}{const zoom=ui.zv;resetSel();ui.mode=arg;if(zoom)ui.zv={...zoom,k:(ui.focus||'')+'|'+arg};}ui.cw=false;if(ui.screen==='wall'){ui.screen='plan';ui.tool=null;ui.vb=null;ui.ghost=null;}render();break;
     case 'furnOn':data.furnOn=!data.furnOn;save();render();break;
     case 'rep':data.rep=!data.rep;save();render();break;
     case 'focus':ui.zv=null;ui.focus=ui.selRoom&&room(ui.selRoom)?ui.selRoom:data.rooms[0].id;ui.selRoom=ui.focus;ui.vb=null;render();centerOn('#planBox');break;
@@ -7614,7 +7654,7 @@ function act(name,arg){
     case 'cw':ui.cw=arg==='1';render();centerOn(ui.cw?'#cwBox':'#planBox');break;
     case 'cwR':ui.cwr=arg;ui.cws=null;{const p=data.placed.find(q=>q.r===arg); ui.cws=p?p.s:'top';}render();break;
     case 'cwS':ui.cws=arg;render();break;
-    case 'cv':ui.v3=arg==='3d';ui.wire=null;ui.wmsg='';render();break;
+    case 'cv':ui.bxIsoSid=null;ui.bxMulti=false;ux.wireFull=false;ui.v3=arg==='3d';ui.wire=null;ui.wmsg='';render();break;
     case 'vrTarget':{const p=sym(ui.tsw);if(isVR(p)&&opn(arg)?.shutter){vrStop(vrOptions(p).target);p.vrTarget=arg;vrKeys.delete(p);ui.tmsg='';save();render();}break;}
     case 'vrPress':vrPress(sym(ui.tsw),arg);render();break;
     case 'testFace':{const p=sym(arg);if(!p)break;ui.tsw=arg;if(p.k==='bp')testPress(arg);else{const on=p.k==='voy'?!ui.on?.[arg]:(ui.tp||{})[arg]!=='on';(ui.tp=ui.tp||{})[arg]=on?'on':'off';testSet(arg,on);}render();break;}
@@ -7908,6 +7948,7 @@ view.addEventListener('click',function(e){
   }
   if(ui.screen!=='plan')return;
   let el;
+  if(ui.mode==='test'&&!ui.v3&&(el=t.closest('[data-pt]'))){act('testTog',el.dataset.pt);return;}
   if(ui.mode==='3d'&&!ui.v3&&(el=t.closest('[data-pt]'))){const id=el.dataset.pt; if(wirable(id)){ui.wire={sym:id,w:null}; ui.wmsg=''; render(); window.scrollTo(0,0);} return;}
   if((el=t.closest('[data-pt]'))&&ui.mode==='cond'&&(ui.stage==='pickA'||ui.stage==='pickB')){
     const pt=svgPt('#planSvg',e,0), c0=ptPos(el.dataset.pt);
@@ -8349,6 +8390,41 @@ function homeUX(){
  }
 }
 function uxIcon(path){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'}
+function viewportBar(expand,detail=false){
+ const find=s=>view.querySelector(s);
+ const bar=document.createElement('div');bar.className='viewportBar';
+ const pair=document.createElement('div');pair.className='floating';
+ const undo=find('[data-act=undo]'),redo=find('[data-act=redo]');
+ if(undo&&redo){undo.textContent='↶';redo.textContent='↷';pair.append(undo,redo)}
+ else pair.innerHTML=undoBtns().replace('↶ Annuler','↶').replace('↷ Rétablir','↷');
+ let toggle=find('[aria-label="Affichage"],[aria-label="Affichage du câblage"]');
+ if(!toggle){toggle=document.createElement('div');toggle.className='seg';toggle.setAttribute('role','group');toggle.setAttribute('aria-label','Affichage');toggle.innerHTML='<button data-act="cv" data-arg="2d"></button><button data-act="cv" data-arg="3d"></button>'}
+ for(const b of toggle.querySelectorAll('button')){
+ const label=b.dataset.arg.toUpperCase(),active=!detail&&!!ui.v3===(label==='3D');
+ b.textContent=label;b.classList.toggle('on',active);b.setAttribute('aria-pressed',active);b.setAttribute('aria-label',(detail?'Retour au plan de câblage en ':'Vue ')+label)
+ }
+ const state=()=>{const on=!!(detail?ux.wireFull:ux.full);expand.setAttribute('aria-pressed',on);expand.setAttribute('aria-label',on?'Quitter le plein écran':'Plein écran')};
+ expand.onclick=()=>{if(detail)ux.wireFull=view.classList.toggle('zoomWire');else ux.full=view.classList.toggle('uxWide');state()};
+ state();bar.append(pair,toggle,expand);view.prepend(bar);
+}
+function workViewport(scene,expand,nav){
+ const q=s=>view.querySelector(s),testing=ui.mode==='test';
+ view.classList.add('studio','workMap');scene.classList.add('scene');
+ document.documentElement.style.setProperty('--navH',(nav.offsetHeight||70)+'px');
+ view.classList.toggle('uxWide',ux.full);
+ viewportBar(expand);
+ const tools=q('#nearUndo'),help=q('.wbar');
+ if(testing){
+ const extras=document.createElement('div');extras.className='meterArea';
+ for(const el of [...view.children])if(el.matches('.hint,.card'))extras.append(el);
+ if(extras.childElementCount)view.append(extras);
+ if(tools){scene.append(tools);tools.classList.add('testerKey')}
+ }else{
+ if(help)scene.append(help);
+ const trayEl=q('#wtray');if(trayEl)trayEl.style.bottom='var(--navH)';
+ }
+}
+
 function layoutUX(){
  const q=s=>view.querySelector(s),M=ui.mode,nav=q('.bnav'),lv=q('.lvb');
  view.className='app';$('#ttl').textContent=ui.screen==='start'?'Elec Sims':data.name||'Mon plan';
@@ -8374,13 +8450,14 @@ function layoutUX(){
  const box=q('#bxScroll');
  if(box){const bar=q('.tbar2'), undo=q('#nearUndo');if(bar&&undo){box.after(bar,undo);bar.classList.add('boxTools');undo.classList.add('boxTools');}}
  
- back.parentNode.append(expand);view.classList.toggle('zoomWire',ux.wireFull);
- expand.onclick=()=>ux.wireFull=view.classList.toggle('zoomWire');
+ view.classList.toggle('zoomWire',ux.wireFull);viewportBar(expand,true);
+
  back.parentNode.insertAdjacentHTML('beforebegin','<progress class="wireProgress" aria-label="Fils raccordés" value="'+st.done+'" max="'+(st.tot||1)+'"></progress>');
  if(list.length>1&&i>=0){const next=list[(i+1)%list.length];let host=q('#bxScroll')||q('#pzwrap')||q('#wireSvg').closest('.draw')||q('#wireSvg');if(box&&q('#nearUndo'))host=q('#nearUndo');host.insertAdjacentHTML('afterend','<button class="primary nextDevice" data-jump="'+esc(next.id)+'">Appareil suivant · '+esc(symLabel(next.id)||TYPES[next.t]||next.t)+' →</button>')}
  return}
  ux.wireFull=false;
- const scene=q(':scope > #planBox,:scope > .v3wrap');
+ const scene=q(':scope > #planBox,:scope > .v3wrap,:scope > #wireMap');
+ if(scene&&(M==='test'||M==='3d')){ux.key='';workViewport(scene,expand,nav);return}
  if(!scene||!['rooms','furn','syms','cond'].includes(M)||ui.focus){ux.key='';ux.full=false;return}
  const selected=M==='cond'&&ui.selC&&cond(ui.selC),key=[M,ui.stage,selected?.id,ui.straps?'group':'',ui.selF,ui.selS,ui.selO].join('/');
  if(ux.key!==key){ux.key=key;ux.tab=ui.straps?2:selected?1:0;ux.size=ui.stage==='spec'?2:1;ux.scroll=0}
@@ -8410,9 +8487,7 @@ function layoutUX(){
  const add=q('[data-act=newConduit]');if(add){if(ui.stage==='idle'&&!ui.msg)sheet.classList.add('quick');const plus=document.createElement('button');plus.className='primary newPipe';plus.textContent='+';plus.setAttribute('aria-label','Gaine sur mesure');plus.onclick=()=>add.click();sheet.append(plus);grip.lastChild.textContent='';add.hidden=true}
  }
  
- expand.onclick=()=>{ux.full=view.classList.toggle('uxWide');expand.setAttribute('aria-pressed',ux.full)};
- const undo=q('[data-act=undo]'),redo=q('[data-act=redo]');
- if(undo&&redo){const float=document.createElement('div');float.className='floating';undo.textContent='↶';redo.textContent='↷';float.append(undo,redo);view.append(float)}
+ viewportBar(expand);
  if(M==='cond'){
  const strap=q('#strapBar'),edit=q('#cname')?.closest('.card');
  if(ui.straps&&strap)sc.prepend(strap);
@@ -8480,7 +8555,7 @@ function render(){
   const _a=view.querySelector('#wireSvg')||view.querySelector('#planBox,#cwBox,#wallBox,.v3wrap,#bxScroll'), _t=_a?_a.getBoundingClientRect().top:null, _bs=view.querySelector('#bxScroll'), _bl=_bs?_bs.scrollLeft:0, _bt=_bs?_bs.scrollTop:0, _pzo=view.querySelector('#pzoom'), _pzl=_pzo?_pzo.scrollLeft:0;
   const _panel=!!(ui.wire&&wkind(ui.wire.sym)==='panel'&&view.querySelector('#wireSvg')); const _k=ui.screen, _sy=window.scrollY, _keep=_panel||(ui.screen==='plan'&&ui.mode==='test'&&lastKey==='plan'&&lastMode==='test')||!!ui.keepSc; ui.keepSc=false;
   const st=ui.screen==='start';
-  if(ui.screen!=='plan'||!(ui.mode==='test'||(ui.mode==='3d'&&ui.v3&&!(ui.wire&&wirable(ui.wire.sym)))))stop3d();
+  if(ui.screen!=='plan'||!(ui.mode==='test'&&ui.v3||(ui.mode==='3d'&&ui.v3&&!(ui.wire&&wirable(ui.wire.sym)))))stop3d();
   $('#plansBtn').hidden=st; $('#learnBtn').hidden=st;
   $('#saveBtn').hidden=st;
   $('#undoBtn').hidden=st; updUndo();
@@ -8568,7 +8643,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.152';let busy=false,reg;
+(()=>{const VERSION='1.1.153';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
