@@ -5560,8 +5560,17 @@ function init3d(){
       const gl=new THREE.Mesh(new THREE.SphereGeometry(rad,40,28),(off||!TST)?cm(0xD5D8DB):cm(0xFFF3C4,{emissive:0xFFC85A,emissiveIntensity:.9})); gl.position.z=2+neck+rad*.7; g.add(gl);
       const cap=new THREE.Mesh(new THREE.CylinderGeometry(2.2,2.2,3,24),cm(0xB9BFC5)); cap.rotation.x=Math.PI/2; cap.position.z=2+neck+.5; g.add(cap);
     };
-    if(t==='prise'&&sk==='dbl'){add(15,8,2,0xFAFAFA); [-3.6,3.6].forEach(function(o){add(.9,1.4,1,0x2A2A2A,o-1.4,0,2); add(.9,1.4,1,0x2A2A2A,o+1.4,0,2);});}
-    else if(t==='prise'){add(8,8,2,0xFAFAFA); add(.9,1.4,1,0x2A2A2A,-1.4,0,2); add(.9,1.4,1,0x2A2A2A,1.4,0,2);}
+    if(t==='prise'){
+      const double=sk==='dbl', size=double?7.5:8;
+      add(double?15:8,8,1.5,0xfafafa);
+      const map=new THREE.TextureLoader().load(TRACE_IMG.prise,()=>{if(T3?.scene===scene)T3.draw();});
+      const material=new THREE.MeshBasicMaterial({map,transparent:true,opacity:ghost?.75:1});
+      for(const x of double?[-size/2,size/2]:[0]){
+        const face=new THREE.Mesh(new THREE.PlaneGeometry(size,size),material);
+        face.position.set(x,0,1.53);
+        g.add(face);
+      }
+    }
     else if(t==='interrupteur'&&(sk==='voy'||(sk||'sa')==='sa')){
       const h=8*342/320;
       add(8,h,1.5,0xfafafa);
@@ -8818,7 +8827,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.165';let busy=false,reg;
+(()=>{const VERSION='1.1.166';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
