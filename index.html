@@ -7988,7 +7988,7 @@ function act(name,arg){
       if(ui.clock||ui.straps||!data.conduits.length)break;
       for(const c of data.conduits){
         if(c.dr)continue;
-        for(const k of ['via','vs','wo','drops','strap','strapJoin','bundleMove','laneRank','freeMove'])delete c[k];
+        for(const k of ['via','vs','wo','drops','bundleMove','laneRank','freeMove'])delete c[k];
         c.auto=1;
       }
       ui.selC=null;ui.msg='';save();render();break;
@@ -8802,7 +8802,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.162';let busy=false,reg;
+(()=>{const VERSION='1.1.163';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
