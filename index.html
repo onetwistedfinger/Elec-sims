@@ -8624,7 +8624,7 @@ function layoutUX(){
  if(scene&&(M==='test'||M==='3d')){ux.key='';workViewport(scene,expand,nav);return}
  if(!scene||!['rooms','furn','syms','cond'].includes(M)||ui.focus){ux.key='';ux.full=false;return}
  const selected=M==='cond'&&ui.selC&&cond(ui.selC),key=[M,ui.stage,selected?.id,ui.straps?'group':'',ui.selF,ui.selS,ui.selO].join('/');
- if(ux.key!==key){ux.key=key;ux.tab=ui.straps?2:selected?1:0;ux.size=ui.stage==='spec'?2:1;ux.scroll=0}
+ if(ux.key!==key){if(ui.straps)ux.tab=2;else if(!ux.key||!ux.hadConduit)ux.tab=selected?1:0;ux.hadConduit=!!(selected||ui.straps);ux.key=key;ux.size=ui.stage==='spec'?2:1;ux.scroll=0}
  view.classList.add('studio');scene.classList.add('scene');view.classList.toggle('uxWide',ux.full);
  document.documentElement.style.setProperty('--navH',(nav.offsetHeight||70)+'px');
  const toggle=q('[aria-label="Affichage"]');toggle?.querySelectorAll('button').forEach(b=>b.textContent=b.dataset.arg.toUpperCase());
@@ -8802,7 +8802,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.163';let busy=false,reg;
+(()=>{const VERSION='1.1.164';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
