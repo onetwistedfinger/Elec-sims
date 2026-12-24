@@ -945,13 +945,19 @@ function autoWall(c,id){
   for(const a of A.c)for(const b of B.c){const cost=d(A.pos,a.P)+d(a.P,b.P)+d(b.P,B.pos);if(!best||cost<best.cost-1e-6)best={cost,a,b};}
   return id===c.a?best.a:best.b;
 }
+function manualDrop(c,id){
+  const m=c.drops?.[id],r=m&&room(m.r);
+  if(!r||!SIDES.includes(m.s)||!Number.isFinite(m.x))return null;
+  const x=clamp(m.x,9,Math.max(9,wallLen(r,m.s)-9));
+  return inOpen(r,m.s,x)?null:{r,s:m.s,x};
+}
 function autoFoot(id,c){
   const p=sym(id);
   if(p){const r=room(p.r);if(!r)return null;const k=p.o?-1:1,a=w2p(r,p.s,p.x,k*6.8),b=w2p(r,p.s,p.x,k*30);
     return {id,x:a.x,y:a.y,n:{x:Math.sign(Math.round(b.x-a.x)),y:Math.sign(Math.round(b.y-a.y))},w:p.t==='tableau'?3:p.t==='bd'?2:0};}
   const q=ptOf(id);if(!q)return null;
-  const nw=autoWall(c,id)||nearestWall(q.x,q.y,1e9,true);if(!nw)return null;
-  const x=c.wo?.[id]==null?nw.x:clamp(nw.x+c.wo[id],12,Math.max(12,wallLen(nw.r,nw.s)-12));
+  const fixed=manualDrop(c,id),nw=fixed||autoWall(c,id)||nearestWall(q.x,q.y,1e9,true);if(!nw)return null;
+  const x=fixed||c.wo?.[id]==null?nw.x:clamp(nw.x+c.wo[id],12,Math.max(12,wallLen(nw.r,nw.s)-12));
   const a=w2p(nw.r,nw.s,x,6.8),b=w2p(nw.r,nw.s,x,30);
   return {id,x:a.x,y:a.y,n:{x:Math.sign(Math.round(b.x-a.x)),y:Math.sign(Math.round(b.y-a.y))},w:q.t==='bd'?2:0};
 }
@@ -1271,7 +1277,7 @@ function verticalRouteGesture(c,dx,dy){
 }
 function chooseConduitRoute(c,choice){
  if(!c||!switchLightPair(c))return;
- if(choice==='reset'){c.wo=null;c.via=null;c.vs=null;c.vrManual=null;}
+ if(choice==='reset'){c.wo=null;c.drops=null;c.via=null;c.vs=null;c.vrManual=null;}
  else c.dr=choice==='upper';
 }
 function shutterRoute(c,scale=1,radius=0){
@@ -4011,7 +4017,7 @@ function planSVG(){
   }
   const sc=ui.selC&&cps.find(o=>o.c.id===ui.selC);
   if(sc&&!sc.route&&cm&&ui.stage==='idle'){
-    (condLong(sc.c)?[1,2]:[0]).forEach(vi=>{const m=sc.pts[viaIdx(vi)];
+    (condLong(sc.c)?[1,2]:[0]).forEach(vi=>{const m=(sc.auto?sc.base:sc.pts)[viaIdx(vi)];
       s+='<circle class="via" cx="'+m[0]+'" cy="'+m[1]+'" r="'+u(8)+'"/><circle class="hhit" data-via="'+sc.c.id+'" data-vi="'+vi+'" cx="'+m[0]+'" cy="'+m[1]+'" r="'+u(18)+'" style="cursor:grab"/>';});
   }
   if(fr){
@@ -5726,7 +5732,7 @@ function init3d(){
           if(Math.abs(xd-x0)<1.5)return [new V(P.x,y0,P.y),...descent];
           const C0=w2p(r,p.s,x0,0); return [...(p.t==='interrupteur'||p.t==='applique'?[]:[new V(C0.x,y0,C0.y)]),new V(P.x,y0,P.y),new V(Pd.x,yh,Pd.y),...descent];}
         const q=ptOf(id); if(!q)return null;
-        const yc=q.t==='bd'?BDY:((q.t==='dcl'?H-5:H-9)-tc.i*(rad*2+1.2)), nw=(cc.auto&&autoWall(cc,id))||pickFoot(cc,id)||nearestWall(q.x,q.y,1e9,true);
+        const yc=q.t==='bd'?BDY:((q.t==='dcl'?H-5:H-9)-tc.i*(rad*2+1.2)), fixed=manualDrop(cc,id),nw=fixed||(cc.auto&&autoWall(cc,id))||pickFoot(cc,id)||nearestWall(q.x,q.y,1e9,true);
         let st=[new V(q.x,yc,q.y)];
         if(q.t==='bd'&&bdSides[q.id+'|'+cc.id]){
           const bs=bdSides[q.id+'|'+cc.id], dv=DIRS[bs.k], pxv=-dv[1], pyv=dv[0];
@@ -5734,9 +5740,9 @@ function init3d(){
           st=[att,new V(att.x+dv[0]*12,yc,att.z+dv[1]*12)];
         }
         if(!nw)return st.concat([new V(st[st.length-1].x,fy,st[st.length-1].z)]);
-        const wo=(cc.wo&&cc.wo[id])||0, xw=clamp(nw.x+off+wo,12,Math.max(12,wallLen(nw.r,nw.s)-12));
+        const wo=(cc.wo&&cc.wo[id])||0, xw=fixed?fixed.x:clamp(nw.x+off+wo,12,Math.max(12,wallLen(nw.r,nw.s)-12));
         const P=w2p(nw.r,nw.s,xw,TH/2+rad+1.5), P1=w2p(nw.r,nw.s,xw+1,TH/2+rad+1.5), ul=Math.hypot(P1.x-P.x,P1.y-P.y)||1;
-        whs.push({id:id,x:P.x,z:P.y,y:(yc+fy)/2,ux:(P1.x-P.x)/ul,uz:(P1.y-P.y)/ul,wo:xw-nw.x-off,lo:nw.x+off,max:wallLen(nw.r,nw.s)-12});
+        whs.push({id:id,wall:nw.s,roomId:nw.r.id,inset:TH/2+rad+1.5,high:yc-32,low:fy+38,x:P.x,z:P.y,y:(yc+fy)/2,ux:(P1.x-P.x)/ul,uz:(P1.y-P.y)/ul,wo:xw-nw.x-off,lo:nw.x+off,max:wallLen(nw.r,nw.s)-12});
         return st.concat([new V(P.x,yc,P.y),new V(P.x,fy,P.y)]);
       };
       const rnd=function(arr){
@@ -5770,7 +5776,7 @@ function init3d(){
       let fl=cp.auto&&auto3.get(cp.c.id);
       if(fl){
         // A manual drop owns its wall position. Join the floor path to it.
-        const pinned=id=>(sym(id)||ptOf(id))?.t==='bd'||cp.c.wo?.[id]!=null;
+        const pinned=id=>(sym(id)||ptOf(id))?.t==='bd'||cp.c.wo?.[id]!=null||manualDrop(cp.c,id);
         if(pinned(cp.c.a))fl=autoSnap(fl,{x:ea.at(-1).x,y:ea.at(-1).z});
         if(pinned(cp.c.b))fl=autoSnap([...fl].reverse(),{x:eb.at(-1).x,y:eb.at(-1).z}).reverse();
         [[cp.c.a,ea,fl[0]],[cp.c.b,eb,fl.at(-1)]].forEach(([id,e,q])=>{
@@ -6408,6 +6414,25 @@ function init3d(){
     }else for(const c of strapMembers(d.group))(c.bundleMove||(c.bundleMove={}))[d.group]=delta;
     buildCond();drawNow();
   }
+  // Sample the projected wall once per gesture, including the adjoining
+  // faces. Keep the grab height and offset independent of the camera pitch.
+  function wallTrack(w,rect,grabY){
+    const r=room(w.roomId),idx=SIDES.indexOf(w.wall),samples=[];
+    const xy=(x,z)=>{const v=new THREE.Vector3(x,grabY,z).project(camera);
+      return {x:v.x*rect.width/2,y:-v.y*rect.height/2}};
+    const origin=xy(w.x,w.z),start=p2w(r,w.wall,w.x,w.z).x;
+    for(const k of [0,-1,1]){
+      const side=SIDES[(idx+k+4)%4],len=wallLen(r,side);
+      const gap=k===0?0:k<0?start:wallLen(r,w.wall)-start;
+      if(k&&(inOpen(r,w.wall,k<0?1:wallLen(r,w.wall)-1)||inOpen(r,side,k<0?len-1:1)))continue;
+      for(let x=9;x<=len-9;x+=1){
+        if(inOpen(r,side,x)||data.openings.some(o=>o.r===r.id&&o.s===side&&x>o.x-4&&x<o.x+o.w+4))continue;
+        const p=w2p(r,side,x,w.inset),q=xy(p.x,p.y);
+        samples.push({r:r.id,s:side,x,dx:q.x-origin.x,dy:q.y-origin.y,along:k?gap+(k<0?len-x:x):Math.abs(x-start)});
+      }
+    }
+    return samples;
+  }
   function stopBundle(cancel){
     const d=groupDrag;groupDrag=null;mode='cam';
     if(moved){if(cancel)moveBundle(d,d.delta);else save();}
@@ -6436,12 +6461,18 @@ function init3d(){
         const rect=cv.getBoundingClientRect();
         const project=(w,t)=>{const v=new THREE.Vector3(w.x+t*w.ux,w.y,w.z+t*w.uz).project(camera);
           return {x:rect.left+(1+v.x)*rect.width/2,y:rect.top+(1-v.y)*rect.height/2};};
-        let nearest=23;
+        let nearest=25;
         for(const cw of condWH){
-          const a=project(cw.w,0),d=Math.hypot(a.x-e.clientX,a.y-e.clientY);
+          const a=project(cw.w,0);let d=Math.hypot(a.x-e.clientX,a.y-e.clientY),grabY=cw.w.y;
+          if(cw.w.wall&&d>20){
+            for(let y=cw.w.low;y<=cw.w.high;y+=4){
+              const p=project({...cw.w,y},0),dist=Math.hypot(p.x-e.clientX,p.y-e.clientY)+6;
+              if(dist<d){d=dist;grabY=y}
+            }
+          }
           if(d>=nearest)continue;
           const b=project(cw.w,1);
-          wallAxis={x:b.x-a.x,y:b.y-a.y};nearest=d;
+          wallAxis={x:b.x-a.x,y:b.y-a.y,track:cw.w.wall?wallTrack(cw.w,rect,grabY):null};nearest=d;
           woC=cw.cid;woW=cw.w;wo0=woW.wo;mode='wo';
         }
         if(mode==='wo')return;
@@ -6449,7 +6480,7 @@ function init3d(){
       if(condEnds.length&&!ui.clock){aim(e,true); for(let ei=0;ei<condEnds.length;ei++){const ce=condEnds[ei]; if(ray.intersectObject(ce.hit,false).length){mode='endmv'; endC=ce.cid; endE=ce.end; return;}}}
       if(condHandles.length&&!ui.clock){aim(e,true); for(let hi=0;hi<condHandles.length;hi++){const ch=condHandles[hi]; if(ray.intersectObject(ch.hit,false).length){
         if(ch.group||ch.free){const start=floorHit(e);if(start){groupDrag={...ch,start};mode='group';}return;}
-        viaHd=ch; viaY0=e.clientY; if(ch.vi<0){mode='drh'; viaId=ch.cid; return;} mode='via'; viaId=ch.cid; viaVi=ch.vi; const o=cpaths().find(function(x){return x.c.id===viaId;}), ix=viaIdx(viaVi); const grab=switchLightPair(cond(viaId))&&floorHit(e);viaOff=grab&&o?[grab.x-o.base[ix][0],grab.y-o.base[ix][1]]:o?[o.pts[ix][0]-o.base[ix][0],o.pts[ix][1]-o.base[ix][1]]:[0,0]; return;}}}
+        viaHd=ch; viaY0=e.clientY; if(ch.vi<0){mode='drh'; viaId=ch.cid; return;} mode='via'; viaId=ch.cid; viaVi=ch.vi; const o=cpaths().find(function(x){return x.c.id===viaId;}), ix=viaIdx(viaVi); const grab=switchLightPair(cond(viaId))&&floorHit(e);viaOff=grab&&o?[grab.x-o.base[ix][0],grab.y-o.base[ix][1]]:o&&!o.auto?[o.pts[ix][0]-o.base[ix][0],o.pts[ix][1]-o.base[ix][1]]:[0,0]; return;}}}
       aim(e,true);
       if(ui.strapAdd){
         tapBand=ray.intersectObjects(bandPick,false)[0]?.object.userData.group;
@@ -6528,6 +6559,21 @@ function init3d(){
       if(!moved&&verticalRouteGesture(c,dx,dy)){mode='drsw';buildCond();drawNow();return;}
       if(!moved&&switchLightPair(c)&&Math.abs(dy)>Math.abs(dx)*1.2)return;
       moved=true;
+      if(wallAxis.track){
+        let best=null,score=Infinity;
+        const horizontal=Math.abs(dx)>=Math.abs(dy);
+        for(const t of wallAxis.track){
+          if(horizontal&&t.dx*dx<0)continue;
+          const cost=Math.abs(t.dx-dx)+(horizontal ? .22 : 1)*Math.abs(t.dy-dy)+.012*t.along+(t.s===woW.wall?0:2);
+          if(cost<score){score=cost;best=t}
+        }
+        if(!best||score>=Math.abs(dx)+(horizontal ? .22 : 1)*Math.abs(dy)+3)return;
+        const prev=c.drops?.[woW.id];
+        if(prev&&prev.s===best.s&&prev.x===best.x)return;
+        (c.drops??={})[woW.id]={r:best.r,s:best.s,x:best.x};
+        if(c.wo)delete c.wo[woW.id];
+        buildCond();drawNow();return;
+      }
       const {x,y}=wallAxis,l=Math.hypot(x,y);
       const delta=Math.abs(dx)>Math.abs(dy)&&Math.abs(x)<.35*l?dx*Math.sign(x||1)/Math.max(l,.25):(dx*x+dy*y)/Math.max(l*l,.0625);
       const raw=Math.round(wo0+delta);
@@ -7377,7 +7423,7 @@ function startP(e,info){
   if(info.k==='via'){
     const o=conduitPaths().find(x=>x.c.id===info.id);
     const ix=viaIdx(info.vi||0); pd.vi=info.vi||0;
-    pd.off=o?[o.pts[ix][0]-o.base[ix][0],o.pts[ix][1]-o.base[ix][1]]:[0,0];
+    pd.off=o&&!o.auto?[o.pts[ix][0]-o.base[ix][0],o.pts[ix][1]-o.base[ix][1]]:[0,0];
   }
   if(info.k==='new')updNew(e);
   bindP();
@@ -7606,7 +7652,7 @@ function onPoint(id){
       if(id===(end==='a'?c.b:c.a)){ui.msg='Choisis un autre point que l\'autre bout de la gaine.'; render(); return;}
       const old=c[end], cn=conns(); Object.keys(cn).forEach(k=>{if(k.indexOf(old+'|'+c.id+'|')===0)delete cn[k];});
       (data.wagos||[]).forEach(g=>{g.keys=g.keys.filter(k=>k.indexOf('|'+c.id+'|')<0||k.indexOf(old+'|')!==0);});
-      c[end]=id; c.dr=false; c.via=null; c.vs=null; c.wo=null; save(); ui.selC=c.id; ui.msg='Point '+end.toUpperCase()+' de la gaine modifié.';
+      c[end]=id; c.dr=false; c.via=null; c.vs=null; c.wo=null; c.drops=null; save(); ui.selC=c.id; ui.msg='Point '+end.toUpperCase()+' de la gaine modifié.';
     }
     ui.redo=null; ui.stage='idle'; ui.a=null; render(); return;
   }
@@ -7861,7 +7907,7 @@ function act(name,arg){
       if(ui.clock||ui.straps||!data.conduits.length)break;
       for(const c of data.conduits){
         if(c.dr)continue;
-        for(const k of ['via','vs','wo','strap','strapJoin','bundleMove','laneRank','freeMove'])delete c[k];
+        for(const k of ['via','vs','wo','drops','strap','strapJoin','bundleMove','laneRank','freeMove'])delete c[k];
         c.auto=1;
       }
       ui.selC=null;ui.msg='';save();render();break;
@@ -8667,7 +8713,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.154';let busy=false,reg;
+(()=>{const VERSION='1.1.155';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
