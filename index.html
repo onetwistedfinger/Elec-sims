@@ -5587,6 +5587,7 @@ function init3d(){
       ctx.clearRect((1+p.x)*w/2-11,(1-p.y)*h/2-11,22,22);
     }
   };
+  let condLow=false; /* vrai pendant qu'on glisse une gaine : tubes moins fins, remis à pleine finesse au relâchement */
   const buildCond=function(){
     while(condG.children.length){const o=condG.children.pop(); o.traverse(function(m){if(m.geometry)m.geometry.dispose(); if(m.material)m.material.dispose();});}
     bandPick=[]; condPick=[]; condHandles=[]; condWH=[]; condEnds=[];
@@ -5885,11 +5886,12 @@ function init3d(){
         const mt=M(col,.4), mo=new THREE.MeshBasicMaterial({color:0x1b1b1b,side:THREE.BackSide});
         {const tx=ridgeTex(); if(tx){const tc=tx.clone(); tc.needsUpdate=true; tc.repeat.set(Math.max(1,crv.getLength()/(2.08*rad)),1); mt.map=tc; mt.needsUpdate=true;}}
         if(op<1){mt.transparent=true;mt.opacity=op;mt.depthWrite=false;mo.transparent=true;mo.opacity=op;mo.depthWrite=false;}
-        condG.add(new THREE.Mesh(new THREE.TubeGeometry(crv,rn.pts.length*4,rad*1.4,14,false),mo));
-        condG.add(new THREE.Mesh(new THREE.TubeGeometry(crv,rn.pts.length*4,rad,14,false),mt));
+        const tSeg=Math.max(condLow?8:12,Math.round(rn.pts.length*(condLow?.6:1.2))), tRad=condLow?6:10;
+        condG.add(new THREE.Mesh(new THREE.TubeGeometry(crv,tSeg,rad*1.4,condLow?6:8,false),mo));
+        condG.add(new THREE.Mesh(new THREE.TubeGeometry(crv,tSeg,rad,tRad,false),mt));
       });
       const all=new THREE.CatmullRomCurve3(dn,false,'centripetal');
-      const ph=new THREE.Mesh(new THREE.TubeGeometry(all,dn.length,Math.max(rad*3.4,7),6,false),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));
+      const ph=new THREE.Mesh(new THREE.TubeGeometry(all,condLow?Math.max(8,dn.length>>1):dn.length,Math.max(rad*3.4,7),condLow?4:6,false),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));
       ph.userData.cid=cp.c.id; ph.userData.crv=all; condG.add(ph); condPick.push(ph);
       if(sel&&inter3&&drOn){
         const mp=cp.upper?(()=>{const pair=switchLightPair(cp.c),start=pair.p.id===cp.c.a?dn[0]:dn[dn.length-1],y=(start.y+cp.route[pair.p.id===cp.c.a?1:cp.route.length-2].h)/2;return dn.reduce((best,v)=>Math.abs(v.y-y)<Math.abs(best.y-y)?v:best,start);})():dn[Math.floor(dn.length/2)], hv=new THREE.Mesh(new THREE.SphereGeometry(6.5,28,20),new THREE.MeshBasicMaterial({color:0xE8590C,depthTest:false}));
@@ -6371,7 +6373,8 @@ function init3d(){
     else if(!cancel)ui.selC=null;
   }
   cv.addEventListener('pointerdown',function(e){
-    cv.setPointerCapture&&cv.setPointerCapture(e.pointerId); ptrs[e.pointerId]={x:e.clientX,y:e.clientY}; moved=false;
+    if(e.isPrimary)for(const k in ptrs)delete ptrs[k]; /* un doigt resté « coincé » ne doit plus bloquer zoom et rotation */
+    try{cv.setPointerCapture&&cv.setPointerCapture(e.pointerId);}catch(_){} ptrs[e.pointerId]={x:e.clientX,y:e.clientY}; moved=false;
     const n=Object.keys(ptrs).length;
     if(n>1){if(groupDrag){moved=true;stopBundle(true);}if(tubeDrag)finishTube(true);moved=true;if(mode==='place'){dropGhost();} mode='cam'; return;}
     mode='cam'; tapBand=null; tapC=null; tapS=null; sx0=e.clientX; sy0=e.clientY;
@@ -6450,6 +6453,7 @@ function init3d(){
   });
   cv.addEventListener('pointermove',function(e){
     const p=ptrs[e.pointerId]; if(!p)return;
+    condLow=mode==='via'||mode==='wo'||mode==='drh'||mode==='drsw'||mode==='group'||mode==='tubeSide';
     if(mode==='group'){
       const d=groupDrag,q=floorHit(e);
       if(!q||!d||(!moved&&Math.hypot(e.clientX-sx0,e.clientY-sy0)<5))return;
@@ -6466,7 +6470,7 @@ function init3d(){
     }
     if(mode==='place'){updPlace(e); drawNow(); return;}
     if(mode==='endmv'){const id=pickSym(e); setEndHov(id); drawNow(); return;}
-    if(mode==='wo'){aim(e,true); const c=data.conduits.find(function(x){return x.id===woC;}); if(verticalRouteGesture(c,e.clientX-sx0,e.clientY-sy0)){mode='drsw';buildCond();drawNow();return;}if(c&&switchLightPair(c)&&(Math.abs(e.clientX-sx0)<6||Math.abs(e.clientY-sy0)>Math.abs(e.clientX-sx0)*1.2))return;if(c&&ray.ray.intersectPlane(woPl,woPt)){const h=woPt.x*woW.ux+woPt.z*woW.uz; if(!c.wo)c.wo={}; c.wo[woW.id]=Math.round(wo0+(h-woH0)); if(isVR(sym(woW.id))){if(!c.vrManual)c.vrManual={}; c.vrManual[woW.id]=true;} buildCond(); drawNow();} return;}
+    if(mode==='wo'){aim(e,true); const c=data.conduits.find(function(x){return x.id===woC;}); if(verticalRouteGesture(c,e.clientX-sx0,e.clientY-sy0)){mode='drsw';buildCond();drawNow();return;}if(c&&switchLightPair(c)&&(Math.abs(e.clientX-sx0)<6||(Math.abs(e.clientY-sy0)>Math.abs(e.clientX-sx0)*1.2&&((e.clientY-sy0<0)!==!!c.dr))))return;if(c&&ray.ray.intersectPlane(woPl,woPt)){const h=woPt.x*woW.ux+woPt.z*woW.uz; if(!c.wo)c.wo={}; c.wo[woW.id]=Math.round(wo0+(h-woH0)); if(isVR(sym(woW.id))){if(!c.vrManual)c.vrManual={}; c.vrManual[woW.id]=true;} buildCond(); drawNow();} return;}
     if(mode==='drsw')return;
     const scrY=function(p1,p2,hi){const bb=cv.getBoundingClientRect(), v=new THREE.Vector3(), ys=[p1,p2].map(function(p){v.copy(p).project(camera); return bb.top+(-v.y*.5+.5)*bb.height;}); return hi?Math.min(ys[0],ys[1]):(ys[0]+ys[1])/2;};
     if(mode==='drh'){const c=data.conduits.find(function(x){return x.id===viaId;}); if(verticalRouteGesture(c,e.clientX-sx0,e.clientY-viaY0)){mode='drsw';buildCond();drawNow();return;}if(c&&viaHd&&e.clientY-viaY0>=50&&e.clientY>=scrY(viaHd.Fa,viaHd.Fb)){c.dr=false; mode='drsw'; buildCond(); drawNow();} return;}
@@ -6485,6 +6489,7 @@ function init3d(){
   });
   const up=function(e){
     const had=ptrs[e.pointerId]; delete ptrs[e.pointerId]; if(!had)return;
+    if(condLow){condLow=false;setTimeout(function(){if(T3&&T3.scene===scene){buildCond();drawNow();}},0);}
     if(mode==='group'){stopBundle(e.type!=='pointerup');render();return;}
     if(mode==='tubeSide'){if(e.type==='pointerup')dragTube(e);finishTube(e.type!=='pointerup');return;}
     if(shutterActive()&&!moved&&!Object.keys(ptrs).length&&e.type==='pointerup'){
@@ -6517,7 +6522,7 @@ function init3d(){
     if(mode==='cam'&&tapC&&!moved&&e.type==='pointerup'&&Object.keys(ptrs).length===0){if(ui.straps){const cid=tapC;tapC=null;act('selC',cid);return;}ui.selC=ui.selC===tapC?null:tapC; ui.selS=null; ui.msg=''; tapC=null; render(); return;}
     mode='cam'; if(ghost)dropGhost(); drawNow();
   };
-  cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up);
+  cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up); cv.addEventListener('lostpointercapture',up);
   cv.addEventListener('wheel',function(e){e.preventDefault(); st.dist=clamp(st.dist*(1+e.deltaY*.001),span*.35,Math.max(span*4,fit*1.3)); drawNow();},{passive:false});
   T3={lanes:()=>laneControls,hands:function(){return condHandles.map(function(q){return {cid:q.cid,vi:q.vi,p:q.hit.position.clone(),ea:q.ea0,eb:q.eb0,fa:q.Fa,fb:q.Fb};});},hpos:function(){return condHandle?condHandle.hit.position:null;},sp:function(id){return symG[id]?symG[id].getWorldPosition(new THREE.Vector3()):null;},ends:function(){return condEnds.map(function(q){return {cid:q.cid,end:q.end,p:q.hit.position.clone()};});},renderer:renderer,scene:scene,draw:drawNow,st:st,fit:fit,span:span,cx:cx,cz:cz,proj:function(x,y,z){const v=new THREE.Vector3(x,y,z).project(camera), b=cv.getBoundingClientRect(); return {x:b.left+(v.x*.5+.5)*b.width,y:b.top+(-v.y*.5+.5)*b.height};}};
   if(window.ResizeObserver){T3.ro=new ResizeObserver(size); T3.ro.observe(box);}
@@ -8563,7 +8568,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.151';let busy=false,reg;
+(()=>{const VERSION='1.1.152';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
