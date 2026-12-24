@@ -574,7 +574,7 @@ body>.app:has(#view.workMap #wireMap){gap:4px}
 @media(max-width:344px){#view .viewportBar:has(.editActions) .seg{transform:translateX(-11px)}}
 
 .studio .toolSheet:has(.wallPalette){max-width:none}
-.wallPalette{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.wallPalette{padding-bottom:9px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .wallPalette button.sq{display:grid;place-items:center;min-height:46px;padding:3px;border:1px dashed var(--line);border-radius:12px;background:var(--surface);touch-action:manipulation}
 .wallPalette button.sq.on2{background:var(--accent-soft);border:2px solid var(--accent);padding:2px}
 .wallPalette .wic{width:47px;height:38px;object-fit:contain}
@@ -8754,7 +8754,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.157';let busy=false,reg;
+(()=>{const VERSION='1.1.158';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
