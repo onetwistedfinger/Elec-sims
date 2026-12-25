@@ -1156,6 +1156,10 @@ function autoRoutes(pitchOf){
   const groups=new Map();
   for(const j of jobs){if(!groups.has(j.from.id))groups.set(j.from.id,[]);groups.get(j.from.id).push(j);}
   const out=new Map();
+  // Les virages au même angle sont emboîtés (même centre) : le rayon de base est le plus petit que tous peuvent suivre.
+  const cornerSets=new Map(),baseRad=new Map();
+  for(const pass of [1,2]){
+  if(pass===2)for(const [k,l] of cornerSets)baseRad.set(k,Math.min(...l.map(c=>c.nom),...l.map(c=>c.lim)));
   for(const g of groups.values()){
     g.sort(cmp);
     const edges=new Map();
@@ -1208,15 +1212,20 @@ function autoRoutes(pitchOf){
         const u={x:(B.x-A.x)/la,y:(B.y-A.y)/la},v={x:(C.x-B.x)/lb,y:(C.y-B.y)/lb},cross=u.x*v.y-u.y*v.x;
         if(Math.abs(cross)<.5){path.push(B);continue;}
         const half=(Math.max(runs[i-1]?.n||1,runs[i]?.n||1)-1)*pitch/2;
-        const rad=Math.min(Math.max(8,24+half-Math.sign(cross)*(runs[i]?.off||0)),i>1?la*.5:la*.9,i<V.length-2?lb*.5:lb*.9);
+        const rmax=Math.min(i>1?la*.5:la*.9,i<V.length-2?lb*.5:lb*.9),sgn=Math.sign(cross),off=runs[i]?.off||0;
+        const hr=runs[i-1].h?runs[i-1]:runs[i],vr=runs[i-1].h?runs[i]:runs[i-1];
+        const ck=Math.round(hr.c)+','+Math.round(vr.c)+','+Math.sign(v.x-u.x)+','+Math.sign(v.y-u.y);
+        if(pass===1){if(!cornerSets.has(ck))cornerSets.set(ck,[]);cornerSets.get(ck).push({nom:24+half,lim:rmax+sgn*off});}
+        const rad=Math.min(Math.max(8,(baseRad.has(ck)?baseRad.get(ck):24+half)-sgn*off),rmax);
         const p={x:B.x-u.x*rad,y:B.y-u.y*rad},o={x:p.x+v.x*rad,y:p.y+v.y*rad};
         for(let q=0;q<=10;q++){const t=q/10*Math.PI/2;path.push({x:o.x-v.x*rad*Math.cos(t)+u.x*rad*Math.sin(t),y:o.y-v.y*rad*Math.cos(t)+u.y*rad*Math.sin(t)});}
       }
       path.push(V.at(-1));
       const clean=path.filter((p,i)=>!i||Math.hypot(p.x-path[i-1].x,p.y-path[i-1].y)>.05);
       if(job.flip)clean.reverse();
-      out.set(job.c.id,clean);
+      if(pass===2)out.set(job.c.id,clean);
     });
+  }
   }
   if(autoMemo.views.size>=3)autoMemo.views.delete(autoMemo.views.keys().next().value);
   autoMemo.views.set(pitchKey,out);
@@ -9078,7 +9087,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.171';let busy=false,reg;
+(()=>{const VERSION='1.1.172';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
