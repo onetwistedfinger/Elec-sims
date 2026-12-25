@@ -1027,14 +1027,15 @@ function findRoutes(jobs,G,x0,y0,W,H2,eKey){
     const p=w2p(r,sd,u,0),q=w2p(r,sd,v,0),h=Math.abs(p.y-q.y)<.5;
     walls.push({h,c:h?p.y:p.x,lo:Math.min(h?p.x:p.y,h?q.x:q.y),hi:Math.max(h?p.x:p.y,h?q.x:q.y)});
   }
+  const DOOR_COST=80; // une gaine ne passe sous une porte que s'il n'y a pas d'autre chemin
   const inDoor=(x,y)=>doors.some(d=>x>=d.x0&&x<=d.x1&&y>=d.y0&&y<=d.y1);
   const base=new Float32Array(W*H2);
   for(let j=0;j<H2;j++)for(let i=0;i<W;i++){
     const x=x0+i*G,y=y0+j*G,k=j*W+i;
-    if(!data.rooms.some(r=>x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h)){base[k]=inDoor(x,y)?1:200;continue;}
+    if(!data.rooms.some(r=>x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h)){base[k]=inDoor(x,y)?DOOR_COST:200;continue;}
     let m=1e9;
     for(const w of walls){const t=w.h?x:y;m=Math.min(m,Math.hypot((w.h?y:x)-w.c,t<w.lo?w.lo-t:t>w.hi?t-w.hi:0));}
-    base[k]=m<15?(inDoor(x,y)?1.2:12):m<=60?1:1.2;
+    base[k]=inDoor(x,y)?DOOR_COST:m<15?12:m<=60?1:1.2;
   }
   // Une arête a le même coût dans les deux sens. 0 inconnu, 1 libre, 2 mur.
   const wallMemo=new Uint8Array(2*W*H2);
@@ -1050,6 +1051,8 @@ function findRoutes(jobs,G,x0,y0,W,H2,eKey){
   const D=[[1,0],[0,1],[-1,0],[0,-1]],dirOf=n=>D.findIndex(d=>d[0]===n.x&&d[1]===n.y);
   const cellOf=(x,y)=>clamp(Math.round((y-y0)/G),0,H2-1)*W+clamp(Math.round((x-x0)/G),0,W-1);
   const used=new Map(); // arête -> Set des points de départ
+  const axes=new Map(); // case -> [axe horizontal, axe vertical] -> Set des points de départ
+  const CROSS_COST=200; // croiser une autre gaine coûte autant qu'un détour de plusieurs mètres
   // Réutiliser les tableaux et le tas binaire entre les gaines. À coût égal
   // on garde le même ordre de visite pour ne pas déplacer les tracés.
   const dist=new Float64Array(W*H2*4),prev=new Int32Array(W*H2*4);
@@ -1089,6 +1092,7 @@ function findRoutes(jobs,G,x0,y0,W,H2,eKey){
         const i=k%W+D[nd][0],j=Math.floor(k/W)+D[nd][1];if(i<0||j<0||i>=W||j>=H2)continue;
         const nk=j*W+i,edge=eKey(k,nk),owners=used.get(edge);
         let cost=base[nk]*(owners?(owners.has(from.id)?.4:3):1);
+        const ax=axes.get(nk);if(ax){const o=ax[1-(nd&1)];if(o&&(o.size>1||!o.has(from.id)))cost+=CROSS_COST;}
         if(throughWall(k,nk,edge))cost+=2000;
         if(nd!==dir)cost+=8;
         const ns=nk*4+nd;if(d+cost<dist[ns]){dist[ns]=d+cost;prev[ns]=st;push(d+cost,ns);}
@@ -1096,7 +1100,8 @@ function findRoutes(jobs,G,x0,y0,W,H2,eKey){
     }
     const cells=[];for(let st=end;st>=0;st=prev[st])if(cells.at(-1)!==st>>2)cells.push(st>>2);
     job.cells=cells.reverse();
-    for(let i=1;i<cells.length;i++){const k=eKey(cells[i-1],cells[i]);if(!used.has(k))used.set(k,new Set());used.get(k).add(from.id);}
+    for(let i=1;i<cells.length;i++){const k=eKey(cells[i-1],cells[i]);if(!used.has(k))used.set(k,new Set());used.get(k).add(from.id);
+      const ax=Math.abs(cells[i]-cells[i-1])===1?0:1;for(const c2 of [cells[i-1],cells[i]]){if(!axes.has(c2))axes.set(c2,[new Set(),new Set()]);axes.get(c2)[ax].add(from.id);}}
   }
 }
 let autoMemo={};
@@ -5849,7 +5854,7 @@ function init3d(){
 
   /* gaines : descente droite le long du mur, parcours au sol (courbe du plan 2D), remontée droite */
   const condG=new THREE.Group(); scene.add(condG);
-  let bandPick=[], condPick=[], condHandles=[], condWH=[], condEnds=[];
+  let bandPick=[], condPick=[], condHandles=[], condWH=[], condEnds=[]; const footMemo={};
   let groupDrag=null,laneControls=[];
   const cpaths=function(){const U0=U; U=1.2; let r=[]; try{r=conduitPaths(SK);}catch(e){} U=U0; return r;};
 
@@ -6028,6 +6033,7 @@ function init3d(){
         }
         if(!nw)return st.concat([new V(st[st.length-1].x,fy,st[st.length-1].z)]);
         const wo=(cc.wo&&cc.wo[id])||0, xw=fixed?fixed.x:clamp(nw.x+off+wo,12,Math.max(12,wallLen(nw.r,nw.s)-12));
+        if(!cc.auto&&!fixed)footMemo[cc.id+'|'+id]={r:nw.r.id,s:nw.s,x:xw};
         const P=w2p(nw.r,nw.s,xw,TH/2+rad+1.5), P1=w2p(nw.r,nw.s,xw+1,TH/2+rad+1.5), ul=Math.hypot(P1.x-P.x,P1.y-P.y)||1;
         whs.push({id:id,wall:nw.s,roomId:nw.r.id,inset:TH/2+rad+1.5,high:yc-32,low:fy+38,x:P.x,z:P.y,y:(yc+fy)/2,ux:(P1.x-P.x)/ul,uz:(P1.y-P.y)/ul,wo:xw-nw.x-off,lo:nw.x+off,max:wallLen(nw.r,nw.s)-12});
         return st.concat([new V(P.x,yc,P.y),new V(P.x,fy,P.y)]);
@@ -6952,7 +6958,7 @@ function init3d(){
   };
   cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up); cv.addEventListener('lostpointercapture',up);
   cv.addEventListener('wheel',function(e){e.preventDefault(); st.dist=clamp(st.dist*(1+e.deltaY*.001),span*.35,Math.max(span*4,fit*1.3)); drawNow(false);},{passive:false});
-  T3={lanes:()=>laneControls,hands:function(){return condHandles.map(function(q){return {cid:q.cid,vi:q.vi,p:q.hit.position.clone(),ea:q.ea0,eb:q.eb0,fa:q.Fa,fb:q.Fb};});},hpos:function(){return condHandle?condHandle.hit.position:null;},sp:function(id){return symG[id]?symG[id].getWorldPosition(new THREE.Vector3()):null;},ends:function(){return condEnds.map(function(q){return {cid:q.cid,end:q.end,p:q.hit.position.clone()};});},renderer:renderer,scene:scene,draw:()=>drawNow(false),st:st,fit:fit,span:span,cx:cx,cz:cz,proj:function(x,y,z){const v=new THREE.Vector3(x,y,z).project(camera), b=cv.getBoundingClientRect(); return {x:b.left+(v.x*.5+.5)*b.width,y:b.top+(-v.y*.5+.5)*b.height};}};
+  T3={foot:function(cid,id){return footMemo[cid+'|'+id]||null;},lanes:()=>laneControls,hands:function(){return condHandles.map(function(q){return {cid:q.cid,vi:q.vi,p:q.hit.position.clone(),ea:q.ea0,eb:q.eb0,fa:q.Fa,fb:q.Fb};});},hpos:function(){return condHandle?condHandle.hit.position:null;},sp:function(id){return symG[id]?symG[id].getWorldPosition(new THREE.Vector3()):null;},ends:function(){return condEnds.map(function(q){return {cid:q.cid,end:q.end,p:q.hit.position.clone()};});},renderer:renderer,scene:scene,draw:()=>drawNow(false),st:st,fit:fit,span:span,cx:cx,cz:cz,proj:function(x,y,z){const v=new THREE.Vector3(x,y,z).project(camera), b=cv.getBoundingClientRect(); return {x:b.left+(v.x*.5+.5)*b.width,y:b.top+(-v.y*.5+.5)*b.height};}};
   if(window.ResizeObserver){T3.ro=new ResizeObserver(size); T3.ro.observe(box);}
   size();
   if(TST&&shutterViews.length){
@@ -8236,7 +8242,12 @@ function act(name,arg){
       if(ui.clock||ui.straps||!data.conduits.length)break;
       for(const c of data.conduits){
         if(c.dr)continue;
-        for(const k of ['via','vs','wo','drops','bundleMove','laneRank','freeMove'])delete c[k];
+        // Garde le mur de descente actuel des points au plafond : Auto ne trace que le sol.
+        if(!c.auto)for(const id of [c.a,c.b]){
+          const f=ptOf(id)&&!c.drops?.[id]&&T3?.foot?.(c.id,id);
+          if(f)(c.drops||(c.drops={}))[id]={r:f.r,s:f.s,x:f.x};
+        }
+        for(const k of ['via','vs','wo','bundleMove','laneRank','freeMove'])delete c[k];
         c.auto=1;
       }
       ui.selC=null;ui.msg='';save();render();break;
@@ -9060,7 +9071,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.169';let busy=false,reg;
+(()=>{const VERSION='1.1.170';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
