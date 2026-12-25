@@ -1027,15 +1027,14 @@ function findRoutes(jobs,G,x0,y0,W,H2,eKey){
     const p=w2p(r,sd,u,0),q=w2p(r,sd,v,0),h=Math.abs(p.y-q.y)<.5;
     walls.push({h,c:h?p.y:p.x,lo:Math.min(h?p.x:p.y,h?q.x:q.y),hi:Math.max(h?p.x:p.y,h?q.x:q.y)});
   }
-  const DOOR_COST=80; // une gaine ne passe sous une porte que s'il n'y a pas d'autre chemin
   const inDoor=(x,y)=>doors.some(d=>x>=d.x0&&x<=d.x1&&y>=d.y0&&y<=d.y1);
   const base=new Float32Array(W*H2);
   for(let j=0;j<H2;j++)for(let i=0;i<W;i++){
     const x=x0+i*G,y=y0+j*G,k=j*W+i;
-    if(!data.rooms.some(r=>x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h)){base[k]=inDoor(x,y)?DOOR_COST:200;continue;}
+    if(!data.rooms.some(r=>x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h)){base[k]=inDoor(x,y)?1:200;continue;}
     let m=1e9;
     for(const w of walls){const t=w.h?x:y;m=Math.min(m,Math.hypot((w.h?y:x)-w.c,t<w.lo?w.lo-t:t>w.hi?t-w.hi:0));}
-    base[k]=inDoor(x,y)?DOOR_COST:m<15?12:m<=60?1:1.2;
+    base[k]=m<15?(inDoor(x,y)?1.2:12):m<=60?1:1.2;
   }
   // Une arête a le même coût dans les deux sens. 0 inconnu, 1 libre, 2 mur.
   const wallMemo=new Uint8Array(2*W*H2);
@@ -1051,8 +1050,6 @@ function findRoutes(jobs,G,x0,y0,W,H2,eKey){
   const D=[[1,0],[0,1],[-1,0],[0,-1]],dirOf=n=>D.findIndex(d=>d[0]===n.x&&d[1]===n.y);
   const cellOf=(x,y)=>clamp(Math.round((y-y0)/G),0,H2-1)*W+clamp(Math.round((x-x0)/G),0,W-1);
   const used=new Map(); // arête -> Set des points de départ
-  const axes=new Map(); // case -> [axe horizontal, axe vertical] -> Set des points de départ
-  const CROSS_COST=200; // croiser une autre gaine coûte autant qu'un détour de plusieurs mètres
   // Réutiliser les tableaux et le tas binaire entre les gaines. À coût égal
   // on garde le même ordre de visite pour ne pas déplacer les tracés.
   const dist=new Float64Array(W*H2*4),prev=new Int32Array(W*H2*4);
@@ -1092,7 +1089,6 @@ function findRoutes(jobs,G,x0,y0,W,H2,eKey){
         const i=k%W+D[nd][0],j=Math.floor(k/W)+D[nd][1];if(i<0||j<0||i>=W||j>=H2)continue;
         const nk=j*W+i,edge=eKey(k,nk),owners=used.get(edge);
         let cost=base[nk]*(owners?(owners.has(from.id)?.4:3):1);
-        const ax=axes.get(nk);if(ax){const o=ax[1-(nd&1)];if(o&&(o.size>1||!o.has(from.id)))cost+=CROSS_COST;}
         if(throughWall(k,nk,edge))cost+=2000;
         if(nd!==dir)cost+=8;
         const ns=nk*4+nd;if(d+cost<dist[ns]){dist[ns]=d+cost;prev[ns]=st;push(d+cost,ns);}
@@ -1100,8 +1096,7 @@ function findRoutes(jobs,G,x0,y0,W,H2,eKey){
     }
     const cells=[];for(let st=end;st>=0;st=prev[st])if(cells.at(-1)!==st>>2)cells.push(st>>2);
     job.cells=cells.reverse();
-    for(let i=1;i<cells.length;i++){const k=eKey(cells[i-1],cells[i]);if(!used.has(k))used.set(k,new Set());used.get(k).add(from.id);
-      const ax=Math.abs(cells[i]-cells[i-1])===1?0:1;for(const c2 of [cells[i-1],cells[i]]){if(!axes.has(c2))axes.set(c2,[new Set(),new Set()]);axes.get(c2)[ax].add(from.id);}}
+    for(let i=1;i<cells.length;i++){const k=eKey(cells[i-1],cells[i]);if(!used.has(k))used.set(k,new Set());used.get(k).add(from.id);}
   }
 }
 let autoMemo={};
@@ -1263,7 +1258,7 @@ function autoStraps(routes){
         if(routes.some(r=>!ids.has(r.id)&&r.pts.some((q,k)=>{if(!k)return false;const a=r.pts[k-1];
           return Math.max(a.x,q.x)>=x-hx&&Math.min(a.x,q.x)<=x+hx&&Math.max(a.y,q.y)>=y-hy&&Math.min(a.y,q.y)<=y+hy;})))continue;
         placed.push({x,y,hx,hy,h,mid,t,w});
-        out.push({x,z:y,u:h?1:0,v:h?0:1,width:w,height:Math.max(...g.map(s=>2*s.rad+.4))+.35});
+        out.push({x,z:y,u:h?1:0,v:h?0:1,width:w,height:Math.max(...g.map(s=>2*s.rad+.4))+.35,ids:[...ids]});
       }
     }
   }
@@ -1469,6 +1464,12 @@ function planStrapAddition({group,source,single},order=[]){
   }
   if(next===data.nextId)return;
   return {changes,next};
+}
+// Transforme un feuillard automatique en vrai groupe, sans toucher au tracé Auto.
+function makeAutoGroup(ids){
+  const next=nid('strap');
+  for(const c of data.conduits)if(ids.includes(c.id))c.strap=[...strapIds(c),next];
+  return next;
 }
 function setStrapGroup(oldId,ids){
   const next=ids.length?nid('strap'):null;
@@ -4659,7 +4660,7 @@ function strapBar(){
   const btn=(act,text,primary=false,disabled=false)=>'<button type="button" class="'+(primary?'primary':'ghost')+'" data-act="'+act+'"'+(disabled?' disabled':'')+'>'+text+'</button>';
   let controls=btn('strapStart','Feuillards',active&&!add,active&&!add),hint='';
   if(!active){
-    controls+=btn('strapAdd','Rajouter au groupe',false,!groups.length);
+    controls+=btn('strapAdd','Rajouter au groupe',false,!groups.length&&data.conduits.filter(c=>c.auto&&!c.dr).length<2);
     if(ui.v3&&ui.selC&&!ui.clock)for(const [i,lane] of (T3?.lanes()||[]).entries()){
       const {ids,index,manual}=lane;
       const change=(step,title,disabled)=>'<button class="ghost" data-act="laneStep" data-arg="'+i+'|'+step+'" '+(disabled?'disabled':'')+'>'+title+'</button>';
@@ -6395,10 +6396,11 @@ function init3d(){
         condG.add(g);
       }
     }
-    for(const q of autoStraps([...shown3].map(([id,pts])=>({id,pts,rad:(cond(id).diam||20)/20*1.7})))){
+    for(const q of autoStraps([...shown3].filter(([id])=>!strapIds(cond(id)).length).map(([id,pts])=>({id,pts,rad:(cond(id).diam||20)/20*1.7})))){
       const g=new THREE.Group(),mat=M(0xdad7ca,.54);
       g.position.set(q.x,0,q.z);g.rotation.y=-Math.atan2(q.v,q.u);
-      const strip=(y,z,h,w)=>{const mesh=new THREE.Mesh(new THREE.BoxGeometry(3.2,h,w),mat);mesh.position.set(0,y,z);sh(mesh);g.add(mesh);};
+      // En mode « Rajouter au groupe », un feuillard automatique se touche comme un groupe.
+      const strip=(y,z,h,w)=>{const mesh=new THREE.Mesh(new THREE.BoxGeometry(3.2,h,w),mat);mesh.position.set(0,y,z);sh(mesh);g.add(mesh);if(ui.strapAdd&&q.ids.length>1){mesh.userData.group='auto:'+q.ids.join(',');bandPick.push(mesh);}};
       strip(q.height,0,.55,q.width+1);
       for(const sign of [-1,1]){strip(q.height/2,sign*(q.width/2+.24),q.height,.5);strip(.3,sign*(q.width/2+1.25),.5,2.5);}
       condG.add(g);
@@ -8266,6 +8268,11 @@ function act(name,arg){
     }
     case 'strapTarget':{
       const add=ui.strapAdd;
+      if(add&&typeof arg==='string'&&arg.startsWith('auto:')){
+        const ids=arg.slice(5).split(',').filter(id=>cond(id));
+        if(ids.length<2)break;
+        arg=makeAutoGroup(ids);save();
+      }
       if(!add||!arg||strapMembers(arg).length<2)break;
       if(!add.group||add.group===arg){
         add.group=add.group?null:arg;add.source=null;
@@ -9071,7 +9078,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.170';let busy=false,reg;
+(()=>{const VERSION='1.1.171';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
