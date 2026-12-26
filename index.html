@@ -1020,7 +1020,7 @@ function autoFoot(id,c){
   return {id,x:a.x,y:a.y,n:{x:Math.sign(Math.round(b.x-a.x)),y:Math.sign(Math.round(b.y-a.y))},w:q.t==='bd'?2:0};
 }
 // Une gaine traverse volontiers un mur (petit surcoût) ; un passage de porte coûte plus cher (cadre de porte).
-const WALL_X=20, DOOR_C=24;
+const WALL_X=20, DOOR_C=24, PAR_X=.8, LINK=45;
 function findRoutes(jobs,G,x0,y0,W,H2,eKey){
   const doors=data.openings.filter(o=>o.t!=='window'&&o.t!=='fenetre'&&!(o.sill>0)).map(o=>{const r=room(o.r);if(!r)return null;const a=w2p(r,o.s,o.x,0),b=w2p(r,o.s,o.x+o.w,0);
     const h=Math.abs(a.y-b.y)<.5;return {x0:Math.min(a.x,b.x)+(h?4:-14),x1:Math.max(a.x,b.x)+(h?-4:14),y0:Math.min(a.y,b.y)+(h?-14:4),y1:Math.max(a.y,b.y)+(h?14:-4)};}).filter(Boolean);
@@ -1090,7 +1090,7 @@ function findRoutes(jobs,G,x0,y0,W,H2,eKey){
         if((nd+2)%4===dir)continue;
         const i=k%W+D[nd][0],j=Math.floor(k/W)+D[nd][1];if(i<0||j<0||i>=W||j>=H2)continue;
         const nk=j*W+i,edge=eKey(k,nk),owners=used.get(edge);
-        let cost=base[nk]*(owners?(owners.has(from.id)?.4:3):1);
+        let cost=base[nk]*(owners?(owners.has(from.id)?.4:PAR_X):1);
         if(throughWall(k,nk,edge))cost+=WALL_X;
         if(nd!==dir)cost+=8;
         const ns=nk*4+nd;if(d+cost<dist[ns]){dist[ns]=d+cost;prev[ns]=st;push(d+cost,ns);}
@@ -1157,6 +1157,55 @@ function autoRoutes(pitchOf){
     return String(a.c.id).localeCompare(String(b.c.id));};
   const groups=new Map();
   for(const j of jobs){if(!groups.has(j.from.id))groups.set(j.from.id,[]);groups.get(j.from.id).push(j);}
+  // Troncs parallèles : les tronçons droits de gaines différentes, proches et côte à côte, sont rapprochés
+  // (collés, à l'écartement exact des gaines) pour pouvoir être réunis par un feuillard.
+  const bundleRuns=[];
+  [...groups.values()].forEach((g,gi)=>{
+    g.sort(cmp);
+    g.forEach((job,rank)=>{
+      job.gi=gi;job.rank=rank;
+      const {from,to,cells}=job;
+      const pts=[{x:from.x,y:from.y},...cells.map(k=>({x:x0+(k%W)*G,y:y0+Math.floor(k/W)*G})),{x:to.x,y:to.y}];
+      const rs=[];
+      for(let i=1;i<pts.length;i++){
+        const a=pts[i-1],b=pts[i];
+        let dx=b.x-a.x,dy=b.y-a.y;
+        if(i===1){dx=from.n.x;dy=from.n.y;}else if(i===pts.length-1){dx=-to.n.x;dy=-to.n.y;}
+        if(Math.abs(dx)<.01&&Math.abs(dy)<.01)continue;
+        const h=Math.abs(dx)>Math.abs(dy);
+        let run=rs.at(-1);
+        if(!run||run.h!==h){run={h,c:h?b.y:b.x,a:h?a.x:a.y};rs.push(run);}
+        run.b=h?b.x:b.y;
+      }
+      rs.forEach((r,ri)=>{
+        const pin=ri===0?(r.h?job.fromPort.y:job.fromPort.x):ri===rs.length-1?(r.h?job.toPort.y:job.toPort.x):null;
+        if(rs.length>=3||pin==null)bundleRuns.push({job,ri,h:r.h,c:pin==null?r.c:pin,pin:pin!=null,lo:Math.min(r.a,r.b),hi:Math.max(r.a,r.b)});
+      });
+    });
+  });
+  {
+    const par=bundleRuns.map((_,i)=>i),find=i=>{while(par[i]!==i)i=par[i]=par[par[i]];return i;};
+    for(let i=0;i<bundleRuns.length;i++)for(let j=i+1;j<bundleRuns.length;j++){
+      const p=bundleRuns[i],q=bundleRuns[j];
+      if(p.job===q.job||p.h!==q.h||Math.abs(p.c-q.c)>LINK)continue;
+      if(Math.min(p.hi,q.hi)-Math.max(p.lo,q.lo)<40)continue;
+      par[find(i)]=find(j);
+    }
+    const comps=new Map();
+    bundleRuns.forEach((r,i)=>{const k=find(i);if(!comps.has(k))comps.set(k,[]);comps.get(k).push(r);});
+    for(const list of comps.values()){
+      if(new Set(list.map(r=>r.job)).size<2)continue;
+      list.sort((p,q)=>p.c-q.c||p.job.gi-q.job.gi||p.job.rank-q.job.rank);
+      if(!list.some(r=>!r.pin))continue;
+      const pitch=Math.max(...list.map(r=>r.job.pitch)),pins=list.map((r,i)=>r.pin?i:-1).filter(i=>i>=0);
+      const ref=pins.length?pins[0]:(list.length-1)/2,center=pins.length?list[ref].c:list.reduce((s,r)=>s+r.c,0)/list.length;
+      list.forEach((r,idx)=>{
+        if(r.pin)return;
+        const nearest=pins.length?pins.reduce((a,b)=>Math.abs(b-idx)<Math.abs(a-idx)?b:a):ref;
+        (r.job.bund||(r.job.bund={}))[r.ri]={pos:(pins.length?list[nearest].c:center)+(idx-nearest)*pitch,n:list.length,center:pins.length?list[nearest].c:center};
+      });
+    }
+  }
   const out=new Map();
   // Les virages au même angle sont emboîtés (même centre) : le rayon de base est le plus petit que tous peuvent suivre.
   const cornerSets=new Map(),baseRad=new Map();
@@ -1197,6 +1246,10 @@ function autoRoutes(pitchOf){
         run.n=m.length;
         run.pos=run.c+(run.h?run.sg:-run.sg)*run.off;
       }
+      runs.forEach((run,ri)=>{
+        const bd=job.bund&&job.bund[ri];if(!bd||ri===0||ri===runs.length-1)return;
+        run.n=bd.n;run.c=bd.center;run.off=(bd.pos-bd.center)*(run.h?run.sg:-run.sg);run.pos=bd.pos;
+      });
       // Le premier et le dernier segment arrivent sur leur place attitrée.
       runs[0].pos=runs[0].h?A.y:A.x;
       runs.at(-1).pos=want;
@@ -6269,20 +6322,20 @@ function init3d(){
       const ph=new THREE.Mesh(new THREE.TubeGeometry(path,n,Math.max(rad*3.4,7),condLow?4:5,false),pickMaterial());
       ph.userData.cid=cp.c.id; ph.userData.crv=all; condG.add(ph); condPick.push(ph);
       if(sel&&inter3&&drOn){
-        const mp=cp.upper?(()=>{const pair=switchLightPair(cp.c),start=pair.p.id===cp.c.a?dn[0]:dn[dn.length-1],y=(start.y+cp.route[pair.p.id===cp.c.a?1:cp.route.length-2].h)/2;return dn.reduce((best,v)=>Math.abs(v.y-y)<Math.abs(best.y-y)?v:best,start);})():dn[Math.floor(dn.length/2)], hv=new THREE.Mesh(new THREE.SphereGeometry(6.5,28,20),new THREE.MeshBasicMaterial({color:0xE8590C,depthTest:false}));
+        const mp=cp.upper?(()=>{const pair=switchLightPair(cp.c),start=pair.p.id===cp.c.a?dn[0]:dn[dn.length-1],y=(start.y+cp.route[pair.p.id===cp.c.a?1:cp.route.length-2].h)/2;return dn.reduce((best,v)=>Math.abs(v.y-y)<Math.abs(best.y-y)?v:best,start);})():dn[Math.floor(dn.length/2)], hv=new THREE.Mesh(new THREE.SphereGeometry(1.95,28,20),new THREE.MeshBasicMaterial({color:0xE8590C,depthTest:false}));
         hv.renderOrder=30; hv.position.copy(mp); condG.add(hv);
         const hh=new THREE.Mesh(new THREE.SphereGeometry(15,8,6),pickMaterial());
         hh.position.copy(hv.position); condG.add(hh); condHandles.push({cid:cp.c.id,vi:-1,hit:hh,ea0:ea[0].clone(),eb0:eb[0].clone(),Fa:Fa.clone(),Fb:Fb.clone()});
       }
       if(!tube.pins&&sel&&inter3&&!direct&&!drOn){
         (pair&&!cp.c.via&&!cp.c.vs&&Math.hypot(Fa.x-Fb.x,Fa.z-Fb.z)<44?[0]:condLong(cp.c)?[1,2]:[0]).forEach(function(vi){
-          const m=(cp.auto?cp.base:cp.pts)[viaIdx(vi)], hv=new THREE.Mesh(new THREE.SphereGeometry(6.5,28,20),new THREE.MeshBasicMaterial({color:0xE8590C,depthTest:false}));
+          const m=(cp.auto?cp.base:cp.pts)[viaIdx(vi)], hv=new THREE.Mesh(new THREE.SphereGeometry(1.95,28,20),new THREE.MeshBasicMaterial({color:0xE8590C,depthTest:false}));
           hv.renderOrder=30; if(pair||exteriorLamps.length){const score=v=>Math.hypot(v.x-m[0],v.z-m[1],v.y-fy);hv.position.copy(dn.reduce((best,v)=>score(v)<score(best)?v:best));}else hv.position.set(m[0],fy+4,m[1]); condG.add(hv);
           const hh=new THREE.Mesh(new THREE.SphereGeometry(15,8,6),pickMaterial());
           hh.position.copy(hv.position); condG.add(hh); condHandles.push({cid:cp.c.id,vi:vi,hit:hh,ea0:ea[0].clone(),eb0:eb[0].clone(),Fa:Fa.clone(),Fb:Fb.clone()});
         });
         whs.forEach(function(w){
-          const hv=new THREE.Mesh(new THREE.SphereGeometry(6.5,28,20),new THREE.MeshBasicMaterial({color:0xE8590C,depthTest:false}));
+          const hv=new THREE.Mesh(new THREE.SphereGeometry(1.95,28,20),new THREE.MeshBasicMaterial({color:0xE8590C,depthTest:false}));
           hv.renderOrder=30; hv.position.set(w.x,w.y,w.z); condG.add(hv);
           const hh=new THREE.Mesh(new THREE.SphereGeometry(15,8,6),pickMaterial());
           hh.position.copy(hv.position); condG.add(hh); condWH.push({cid:cp.c.id,w:w,hit:hh});
@@ -6389,7 +6442,7 @@ function init3d(){
     for(const [id,{rows,bands,delta}] of layout){
       if(bands.length&&id&&inter3&&rows.some(r=>r.c.id===ui.selC)){
         const q=bands[Math.floor(bands.length/2)];
-        const hv=new THREE.Mesh(new THREE.SphereGeometry(6.5,24,16),new THREE.MeshBasicMaterial({color:0xE8590C,depthTest:false}));
+        const hv=new THREE.Mesh(new THREE.SphereGeometry(1.95,24,16),new THREE.MeshBasicMaterial({color:0xE8590C,depthTest:false}));
         hv.position.set(q.x+delta.x,q.height+3,q.z+delta.z);hv.renderOrder=30;condG.add(hv);
         const hit=new THREE.Mesh(new THREE.SphereGeometry(12,8,6),pickMaterial());
         hit.position.copy(hv.position);condG.add(hit);condHandles.unshift({hit,group:id,delta});
@@ -9096,7 +9149,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.174';let busy=false,reg;
+(()=>{const VERSION='1.1.175';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
