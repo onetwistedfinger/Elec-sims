@@ -1019,6 +1019,8 @@ function autoFoot(id,c){
   const a=w2p(nw.r,nw.s,x,6.8),b=w2p(nw.r,nw.s,x,30);
   return {id,x:a.x,y:a.y,n:{x:Math.sign(Math.round(b.x-a.x)),y:Math.sign(Math.round(b.y-a.y))},w:q.t==='bd'?2:0};
 }
+// Une gaine traverse volontiers un mur (petit surcoût) ; un passage de porte coûte plus cher (cadre de porte).
+const WALL_X=20, DOOR_C=24;
 function findRoutes(jobs,G,x0,y0,W,H2,eKey){
   const doors=data.openings.filter(o=>o.t!=='window'&&o.t!=='fenetre'&&!(o.sill>0)).map(o=>{const r=room(o.r);if(!r)return null;const a=w2p(r,o.s,o.x,0),b=w2p(r,o.s,o.x+o.w,0);
     const h=Math.abs(a.y-b.y)<.5;return {x0:Math.min(a.x,b.x)+(h?4:-14),x1:Math.max(a.x,b.x)+(h?-4:14),y0:Math.min(a.y,b.y)+(h?-14:4),y1:Math.max(a.y,b.y)+(h?14:-4)};}).filter(Boolean);
@@ -1034,7 +1036,7 @@ function findRoutes(jobs,G,x0,y0,W,H2,eKey){
     if(!data.rooms.some(r=>x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h)){base[k]=inDoor(x,y)?1:200;continue;}
     let m=1e9;
     for(const w of walls){const t=w.h?x:y;m=Math.min(m,Math.hypot((w.h?y:x)-w.c,t<w.lo?w.lo-t:t>w.hi?t-w.hi:0));}
-    base[k]=m<15?(inDoor(x,y)?1.2:12):m<=60?1:1.2;
+    base[k]=m<15?(inDoor(x,y)?DOOR_C:12):m<=60?1:1.2;
   }
   // Une arête a le même coût dans les deux sens. 0 inconnu, 1 libre, 2 mur.
   const wallMemo=new Uint8Array(2*W*H2);
@@ -1089,7 +1091,7 @@ function findRoutes(jobs,G,x0,y0,W,H2,eKey){
         const i=k%W+D[nd][0],j=Math.floor(k/W)+D[nd][1];if(i<0||j<0||i>=W||j>=H2)continue;
         const nk=j*W+i,edge=eKey(k,nk),owners=used.get(edge);
         let cost=base[nk]*(owners?(owners.has(from.id)?.4:3):1);
-        if(throughWall(k,nk,edge))cost+=2000;
+        if(throughWall(k,nk,edge))cost+=WALL_X;
         if(nd!==dir)cost+=8;
         const ns=nk*4+nd;if(d+cost<dist[ns]){dist[ns]=d+cost;prev[ns]=st;push(d+cost,ns);}
       }
@@ -1297,8 +1299,15 @@ function switchLightPair(c){
 }
 // L'applique reste sur sa face de pose. Le cheminement se fait dans la pièce.
 // Choisir la face opposée pour le trajet, sans déplacer le luminaire.
+// insideLamp : un id, ou une liste d'ids quand les deux bouts de la gaine sont des appliques rentrées.
+function inLamp(c,id){const v=c&&c.insideLamp;return Array.isArray(v)?v.includes(id):v===id;}
+function setInside(c,id,on){
+ const v=c.insideLamp, l=Array.isArray(v)?v.slice():(v?[v]:[]), i=l.indexOf(id);
+ if(on&&i<0)l.push(id); else if(!on&&i>=0)l.splice(i,1);
+ if(!l.length)delete c.insideLamp; else c.insideLamp=l.length===1?l[0]:l;
+}
 function feedFace(c,p){
- if(!p||p.t!=='applique'||p.o||c.insideLamp!==p.id)return p;
+ if(!p||p.t!=='applique'||p.o||!inLamp(c,p.id))return p;
  const r=room(p.r);if(!r)return p;
  const axis=w2p(r,p.s,p.x,0);
  for(const nb of neighborWalls(r,p.s)){
@@ -1307,11 +1316,11 @@ function feedFace(c,p){
  }
  return p;
 }
-function rearFeed(c,p){return p?.t==='applique'&&(p.o||c.insideLamp===p.id);}
+function rearFeed(c,p){return p?.t==='applique'&&(p.o||inLamp(c,p.id));}
 function bringInside(c,id){
  const p=sym(id);
  if(!c||!p||p.t!=='applique'||(id!==c.a&&id!==c.b))return false;
- c.insideLamp=id;
+ setInside(c,id,true);
  if(c.wo)delete c.wo[id];
  const face=feedFace(c,p),r=room(face.r);
  const outside=v=>v&&p2w(r,face.s,v.x,v.y).d<5;
@@ -1323,17 +1332,17 @@ function bringInside(c,id){
 function lampElbow(q,rad,scale,c){
  const r=room(q.r);
  const at=d=>({...w2p(r,q.s,q.x,d),h:q.h});
- return [at(5+rad+1.5+(c.insideLamp===q.id?3:0)),at((q.o?-1:1)*(5+scale))];
+ return [at(5+rad+1.5+(inLamp(c,q.id)?3:0)),at((q.o?-1:1)*(5+scale))];
 }
 function outsideLampDrop(p,c,rad,scale,fy){
- const r=room(p.r),len=wallLen(r,p.s),depth=5+rad+1.5+(c.insideLamp===p.id?3:0);
+ const r=room(p.r),len=wallLen(r,p.s),depth=5+rad+1.5+(inLamp(c,p.id)?3:0);
  const opening=data.openings.filter(o=>o.r===p.r&&o.s===p.s&&(o.sill||0)<p.h);
  const target=clamp(p.x+(c.wo?.[p.id]||0),5,len-5);
  const margin=rad+10;
  const choices=[target,...opening.flatMap(o=>[o.x-margin,o.x+o.w+margin])];
  const clear=x=>x>=5&&x<=len-5&&opening.every(o=>x<=o.x-margin||x>=o.x+o.w+margin);
  let xd=choices.filter(clear).sort((a,b)=>Math.abs(a-target)-Math.abs(b-target))[0]??target;
- if(c.insideLamp===p.id&&c.wo?.[p.id]==null){
+ if(inLamp(c,p.id)&&c.wo?.[p.id]==null){
    const devices=data.placed.filter(v=>v.r===p.r&&v.s===p.s&&!v.o&&v.id!==p.id&&v.h<p.h);
    const gap=rad+11;
    const free=x=>clear(x)&&devices.every(v=>Math.abs(x-v.x)>=gap-.001);
@@ -4735,7 +4744,7 @@ function condPanel(){
     for(const id of [sc.a,sc.b])if(sym(id)?.t==='applique'){
       bl+='<div class="row" style="margin:4px 0 8px"><button type="button" class="primary" data-act="bringInside" data-arg="'+esc(id)+'">Rentrer la gaine · '+esc(symLabel(id))+'</button></div>';
       if(ui.v3&&(sym(id).o||feedFace({insideLamp:id},sym(id)).r!==sym(id).r))bl+='<p class="hint">Glisse le tube bleu vers la pièce voulue pour changer de côté du mur.</p>';
-      if(sc.insideLamp===id)bl+='<p class="hint">Passage côté '+esc(room(feedFace(sc,sym(id)).r)?.n||'pièce')+' · sortie derrière l’applique</p>';
+      if(inLamp(sc,id))bl+='<p class="hint">Passage côté '+esc(room(feedFace(sc,sym(id)).r)?.n||'pièce')+' · sortie derrière l’applique</p>';
     }
     if(switchLightPair(sc))bl+='<div class="row" style="margin:4px 0 8px"><button type="button" data-act="routeEntry" data-arg="upper" class="'+(sc.dr?'primary':'ghost')+'">↑ Par le haut</button><button type="button" data-act="routeEntry" data-arg="floor" class="'+(!sc.dr?'primary':'ghost')+'">↓ Par le sol</button><button type="button" class="ghost" data-act="routeEntry" data-arg="reset">Recentrer</button></div>';
     bl+='<div class="card"><h3>Repérage de la gaine '+(i+1)+'</h3><span class="f">Nom</span><input type="text" id="cname" maxlength="14" value="'+esc(sc.name||('G'+(i+1)))+'" aria-label="Nom de la gaine"><p class="bad" id="cwarn" role="alert" style="margin:4px 0 0"></p>'
@@ -6001,7 +6010,7 @@ function init3d(){
         if(p){const r=room(p.r); if(!r)return null;
           if(rearFeed(cc,p)){
             const {xd,foot,points}=outsideLampDrop(p,cc,rad,SK,fy);
-            const next=w2p(r,p.s,xd+1,TH/2+rad+1.5+(cc.insideLamp===id?3:0));
+            const next=w2p(r,p.s,xd+1,TH/2+rad+1.5+(inLamp(cc,id)?3:0));
             whs.push({id,x:foot.x,z:foot.y,y:(p.h+fy)/2,ux:next.x-foot.x,uz:next.y-foot.y,wo:xd-p.x,lo:p.x});
             return points.map(v=>new V(v.x,v.h,v.y));
           }
@@ -6646,7 +6655,7 @@ function init3d(){
           const to=screen(v.clone().add(new THREE.Vector3(inside.x-axis.x,0,inside.y-axis.y).multiplyScalar(30)));
           const dx=to.x-at.x,dy=to.y-at.y,len=Math.hypot(dx,dy);
           best=dist;
-          hit={c,id,lamp,dest,ux:len>3?dx/len:0,uy:len>3?dy/len:-1,initial:c.insideLamp===id,changed:false};
+          hit={c,id,lamp,dest,ux:len>3?dx/len:0,uy:len>3?dy/len:-1,initial:inLamp(c,id),changed:false};
         }
       }
     }
@@ -6671,7 +6680,7 @@ function init3d(){
     if(d.changed){
       if(d.c.wo)d.c.wo={...d.c.wo};
       if(inward)bringInside(d.c,d.id);
-      else{delete d.c.insideLamp;if(d.c.wo)delete d.c.wo[d.id];}
+      else{setInside(d.c,d.id,false);if(d.c.wo)delete d.c.wo[d.id];}
     }
     buildCond();drawNow();
     hud.hidden=false;hud.textContent='Passage côté '+room(inward?d.dest.r:d.lamp.r).n;
@@ -9087,7 +9096,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.173';let busy=false,reg;
+(()=>{const VERSION='1.1.174';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
