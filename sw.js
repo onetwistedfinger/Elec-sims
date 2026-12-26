@@ -1,4 +1,4 @@
-const CACHE = 'elec-pwa-v8.1.169';
+const CACHE = 'elec-pwa-v9.1.169';
 const THREE = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
 const CORE = ['./index.html','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png'];
 
