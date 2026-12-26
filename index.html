@@ -1020,7 +1020,7 @@ function autoFoot(id,c){
   return {id,x:a.x,y:a.y,n:{x:Math.sign(Math.round(b.x-a.x)),y:Math.sign(Math.round(b.y-a.y))},w:q.t==='bd'?2:0};
 }
 // Une gaine traverse volontiers un mur (petit surcoût) ; un passage de porte coûte plus cher (cadre de porte).
-const WALL_X=20, DOOR_C=24, PAR_X=.8, LINK=45;
+const WALL_X=40, DOOR_C=20, PAR_X=3, LINK=45;
 function findRoutes(jobs,G,x0,y0,W,H2,eKey){
   const doors=data.openings.filter(o=>o.t!=='window'&&o.t!=='fenetre'&&!(o.sill>0)).map(o=>{const r=room(o.r);if(!r)return null;const a=w2p(r,o.s,o.x,0),b=w2p(r,o.s,o.x+o.w,0);
     const h=Math.abs(a.y-b.y)<.5;return {x0:Math.min(a.x,b.x)+(h?4:-14),x1:Math.max(a.x,b.x)+(h?-4:14),y0:Math.min(a.y,b.y)+(h?-14:4),y1:Math.max(a.y,b.y)+(h?14:-4)};}).filter(Boolean);
@@ -1091,7 +1091,7 @@ function findRoutes(jobs,G,x0,y0,W,H2,eKey){
         const i=k%W+D[nd][0],j=Math.floor(k/W)+D[nd][1];if(i<0||j<0||i>=W||j>=H2)continue;
         const nk=j*W+i,edge=eKey(k,nk),owners=used.get(edge);
         let cost=base[nk]*(owners?(owners.has(from.id)?.4:PAR_X):1);
-        if(throughWall(k,nk,edge))cost+=WALL_X;
+        if(throughWall(k,nk,edge))cost+=job.wx;
         if(nd!==dir)cost+=8;
         const ns=nk*4+nd;if(d+cost<dist[ns]){dist[ns]=d+cost;prev[ns]=st;push(d+cost,ns);}
       }
@@ -1113,7 +1113,9 @@ function autoRoutes(pitchOf){
     // Deux descentes côte à côte sur le même mur : pas de parcours au sol à tracer.
     if(A.n.x===B.n.x&&A.n.y===B.n.y&&Math.hypot(A.x-B.x,A.y-B.y)<44)continue;
     const flip=B.w*1000+count.get(c.b)>A.w*1000+count.get(c.a);
-    jobs.push({c,from:flip?B:A,to:flip?A:B,flip,pitch:pitchOf(c)});
+    // Le tableau est atteint par l'avant, jamais à travers un mur (sinon la gaine fait un demi-tour devant les bornes).
+    const onBoard=[c.a,c.b].some(id=>{const p=sym(id);return p&&(p.t==='bd'||p.t==='tableau');});
+    jobs.push({c,from:flip?B:A,to:flip?A:B,flip,pitch:pitchOf(c),wx:onBoard?2000:WALL_X});
   }
   // Le chemin sur la grille dépend du plan, pas de l'écartement à l'écran.
   // Une seule grille mémorisée, et au plus trois projections (liste, 2D, 3D).
@@ -1197,12 +1199,29 @@ function autoRoutes(pitchOf){
       if(new Set(list.map(r=>r.job)).size<2)continue;
       list.sort((p,q)=>p.c-q.c||p.job.gi-q.job.gi||p.job.rank-q.job.rank);
       if(!list.some(r=>!r.pin))continue;
-      const pitch=Math.max(...list.map(r=>r.job.pitch)),pins=list.map((r,i)=>r.pin?i:-1).filter(i=>i>=0);
-      const ref=pins.length?pins[0]:(list.length-1)/2,center=pins.length?list[ref].c:list.reduce((s,r)=>s+r.c,0)/list.length;
+      // Positions : gaines collées, dans l'ordre d'origine (jamais d'inversion) ; les bouts fixés aux appareils ne bougent pas.
+      const pitch=Math.max(...list.map(r=>r.job.pitch)),n=list.length,pos=new Array(n).fill(null),pins=[];
+      list.forEach((r,i)=>{if(r.pin){pos[i]=r.c;pins.push(i);}});
+      let ok=true;
+      if(!pins.length){
+        const center=list.reduce((s,r)=>s+r.c,0)/n;
+        for(let i=0;i<n;i++)pos[i]=center+(i-(n-1)/2)*pitch;
+      }else{
+        for(let k=0;k<pins.length&&ok;k++){
+          const p=pins[k],q=pins[k+1];
+          if(k===0)for(let i=p-1;i>=0;i--)pos[i]=pos[i+1]-pitch;
+          if(q==null){for(let i=p+1;i<n;i++)pos[i]=pos[i-1]+pitch;}
+          else{
+            if(pos[q]-pos[p]<pitch*(q-p)-.01){ok=false;break;}
+            for(let i=p+1;i<q;i++)pos[i]=pos[i-1]+pitch;
+          }
+        }
+      }
+      if(!ok)continue;
+      const center=pins.length?pos[pins[0]]:pos.reduce((s,v)=>s+v,0)/n;
       list.forEach((r,idx)=>{
         if(r.pin)return;
-        const nearest=pins.length?pins.reduce((a,b)=>Math.abs(b-idx)<Math.abs(a-idx)?b:a):ref;
-        (r.job.bund||(r.job.bund={}))[r.ri]={pos:(pins.length?list[nearest].c:center)+(idx-nearest)*pitch,n:list.length,center:pins.length?list[nearest].c:center};
+        (r.job.bund||(r.job.bund={}))[r.ri]={pos:pos[idx],n,center};
       });
     }
   }
@@ -9149,7 +9168,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.177';let busy=false,reg;
+(()=>{const VERSION='1.1.178';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
