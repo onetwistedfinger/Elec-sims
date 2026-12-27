@@ -1794,6 +1794,18 @@ function orderBranches(order,first,last,delta,tubes){
 }
 // Manual lane choices belong to this group only. Recompute the actual
 // widths from the conduit diameters, preserving the group's centreline.
+// Échange la gaine choisie avec sa voisine dans le feuillard (rang ±1).
+function laneMove(lane,step){
+  if(!lane)return false;
+  const {id,index,ids}=lane,order=ids.slice(),j=index+step;
+  if(ids[index]!==ui.selC||!ids[j])return false;
+  [order[index],order[j]]=[order[j],order[index]];
+  for(const c of strapMembers(id)){
+    if(step&&order.includes(c.id))(c.laneRank||(c.laneRank={}))[id]=order.indexOf(c.id);
+    else if(c.laneRank){delete c.laneRank[id];if(!Object.keys(c.laneRank).length)delete c.laneRank;}
+  }
+  return true;
+}
 function arrangeLanes(layout,selected){
   const controls=[];
   for(const [id,{rows,bands,delta}] of layout){
@@ -1816,7 +1828,7 @@ function arrangeLanes(layout,selected){
       }
     }
     const ids=lanes.map(e=>e.r.c.id),index=ids.indexOf(selected);
-    if(index>=0)controls.push({id,ids,index,manual});
+    if(index>=0)controls.push({id,ids,index,manual,bands:bands.map(b=>({x:b.x+delta.x,z:b.z+delta.z,u:b.u,v:b.v})),pitch:rows.reduce((s,r)=>s+2*r.rad+.45,0)/rows.length});
   }
   return controls;
 }
@@ -5946,7 +5958,7 @@ function init3d(){
   /* gaines : descente droite le long du mur, parcours au sol (courbe du plan 2D), remontée droite */
   const condG=new THREE.Group(); scene.add(condG);
   let bandPick=[], condPick=[], condHandles=[], condWH=[], condEnds=[]; const footMemo={};
-  let groupDrag=null,laneControls=[];
+  let groupDrag=null,laneControls=[],laneArm=null;
   const cpaths=function(){const U0=U; U=1.2; let r=[]; try{r=conduitPaths(SK);}catch(e){} U=U0; return r;};
 
   const tubeInk=document.createElement('canvas');
@@ -6944,6 +6956,17 @@ function init3d(){
         }
       }
       if(!ui.clock&&!ui.straps)startTubeDrag(e);
+      // Glisser la gaine choisie en travers de son feuillard : elle échange sa place avec sa voisine.
+      laneArm=null;
+      if(mode==='cam'&&!ui.clock&&!ui.straps&&!ui.strapAdd&&tapC&&tapC===ui.selC&&laneControls.length&&th.length){
+        const pt=th[0].point;let li=-1,near=Infinity,band=null;
+        laneControls.forEach((lc,i)=>{for(const b of lc.bands){const d=Math.hypot(b.x-pt.x,b.z-pt.z);if(d<near){near=d;li=i;band=b;}}});
+        if(band){
+          const rect=cv.getBoundingClientRect(),proj=w=>{const v=w.clone().project(camera);return {x:rect.left+(1+v.x)*rect.width/2,y:rect.top+(1-v.y)*rect.height/2};};
+          const a=proj(pt),b=proj(new THREE.Vector3(pt.x-band.v*10,pt.y,pt.z+band.u*10)),len=Math.hypot(b.x-a.x,b.y-a.y);
+          if(len>1)laneArm={li,s:{x:(b.x-a.x)/len,y:(b.y-a.y)/len},lanePx:Math.max(14,laneControls[li].pitch*len/10),applied:0};
+        }
+      }
     }
     if(ui.stage==='pickA'||ui.stage==='pickB'){const id=pickSym(e); if(id){onPoint(id);} return;}
     if(ui.tool&&(ui.tool.c==='sym'||ui.tool.c==='pt')){mode='place'; updPlace(e); drawNow(); return;}
@@ -6959,6 +6982,24 @@ function init3d(){
       moved=true;moveBundle(d,{x:d.delta.x+q.x-d.start.x,z:d.delta.z+q.y-d.start.y});return;
     }
     if(mode==='tubeSide'){dragTube(e);return;}
+    if(laneArm&&mode==='cam'&&!laneArm.on){
+      if(Object.keys(ptrs).length>1)laneArm=null;
+      else{
+        const dx=e.clientX-sx0,dy=e.clientY-sy0,n=Math.hypot(dx,dy);
+        if(n>8){
+          if(Math.abs(dx*laneArm.s.x+dy*laneArm.s.y)/n>.7){laneArm.on=true;mode='laneDrag';moved=true;tapC=null;}
+          else laneArm=null;
+        }
+      }
+    }
+    if(mode==='laneDrag'){
+      const disp=((e.clientX-sx0)*laneArm.s.x+(e.clientY-sy0)*laneArm.s.y)/laneArm.lanePx;
+      let changed=false;
+      while(disp-laneArm.applied>=1&&laneMove(laneControls[laneArm.li],1)){laneArm.applied++;changed=true;buildCond();}
+      while(disp-laneArm.applied<=-1&&laneMove(laneControls[laneArm.li],-1)){laneArm.applied--;changed=true;buildCond();}
+      if(changed)drawNow(false);
+      return;
+    }
     if(mode==='person'){const q=floorHit(e); if(q&&personG){const rr=data.rooms.find(function(r){return q.x>=r.x+15&&q.x<=r.x+r.w-15&&q.y>=r.y+15&&q.y<=r.y+r.h-15;}); if(rr){ui.pp={x:Math.round(q.x),y:Math.round(q.y)}; personG.position.set(q.x,0,q.y);}} drawNow(); return;}
     if(mode==='fmove'&&ui.flock){camMove(e,p); ptrs[e.pointerId]={x:e.clientX,y:e.clientY}; drawNow(false); return;}
     if(mode==='fmove'){
@@ -7018,6 +7059,7 @@ function init3d(){
     if(condLow){condLow=false;setTimeout(function(){if(T3&&T3.scene===scene){buildCond();drawNow();}},0);}
     if(mode==='group'){stopBundle(e.type!=='pointerup');render();return;}
     if(mode==='tubeSide'){if(e.type==='pointerup')dragTube(e);finishTube(e.type!=='pointerup');return;}
+    if(mode==='laneDrag'){mode='cam';const on=laneArm&&laneArm.applied;laneArm=null;if(on)save();render();return;}
     if(shutterActive()&&!moved&&!Object.keys(ptrs).length&&e.type==='pointerup'){
       aim(e,true);
       for(const hit of ray.intersectObjects(walls.map(w=>w.g),true)){
@@ -7050,7 +7092,7 @@ function init3d(){
   };
   cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up); cv.addEventListener('lostpointercapture',up);
   cv.addEventListener('wheel',function(e){e.preventDefault(); st.dist=clamp(st.dist*(1+e.deltaY*.001),span*.35,Math.max(span*4,fit*1.3)); drawNow(false);},{passive:false});
-  T3={foot:function(cid,id){return footMemo[cid+'|'+id]||null;},lanes:()=>laneControls,hands:function(){return condHandles.map(function(q){return {cid:q.cid,vi:q.vi,p:q.hit.position.clone(),ea:q.ea0,eb:q.eb0,fa:q.Fa,fb:q.Fb};});},hpos:function(){return condHandle?condHandle.hit.position:null;},sp:function(id){return symG[id]?symG[id].getWorldPosition(new THREE.Vector3()):null;},ends:function(){return condEnds.map(function(q){return {cid:q.cid,end:q.end,p:q.hit.position.clone()};});},renderer:renderer,scene:scene,draw:()=>drawNow(false),st:st,fit:fit,span:span,cx:cx,cz:cz,proj:function(x,y,z){const v=new THREE.Vector3(x,y,z).project(camera), b=cv.getBoundingClientRect(); return {x:b.left+(v.x*.5+.5)*b.width,y:b.top+(-v.y*.5+.5)*b.height};}};
+  T3={laneArm:function(){return laneArm;},foot:function(cid,id){return footMemo[cid+'|'+id]||null;},lanes:()=>laneControls,hands:function(){return condHandles.map(function(q){return {cid:q.cid,vi:q.vi,p:q.hit.position.clone(),ea:q.ea0,eb:q.eb0,fa:q.Fa,fb:q.Fb};});},hpos:function(){return condHandle?condHandle.hit.position:null;},sp:function(id){return symG[id]?symG[id].getWorldPosition(new THREE.Vector3()):null;},ends:function(){return condEnds.map(function(q){return {cid:q.cid,end:q.end,p:q.hit.position.clone()};});},renderer:renderer,scene:scene,draw:()=>drawNow(false),st:st,fit:fit,span:span,cx:cx,cz:cz,proj:function(x,y,z){const v=new THREE.Vector3(x,y,z).project(camera), b=cv.getBoundingClientRect(); return {x:b.left+(v.x*.5+.5)*b.width,y:b.top+(-v.y*.5+.5)*b.height};}};
   if(window.ResizeObserver){T3.ro=new ResizeObserver(size); T3.ro.observe(box);}
   size();
   if(TST&&shutterViews.length){
@@ -8347,13 +8389,7 @@ function act(name,arg){
     case 'laneStep':{
       const [i,step]=arg.split('|').map(Number),lane=T3?.lanes()[i];
       if(!lane||ui.clock||!ui.v3||ui.straps)break;
-      const {id,index,ids}=lane,order=ids.slice(),j=index+step;
-      if(ids[index]!==ui.selC||!ids[j])break;
-      [order[index],order[j]]=[order[j],order[index]];
-      for(const c of strapMembers(id)){
-        if(step&&order.includes(c.id))(c.laneRank||(c.laneRank={}))[id]=order.indexOf(c.id);
-        else if(c.laneRank){delete c.laneRank[id];if(!Object.keys(c.laneRank).length)delete c.laneRank;}
-      }
+      if(!laneMove(lane,step))break;
       save();render();break;
     }
     case 'strapTarget':{
@@ -9168,7 +9204,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.178';let busy=false,reg;
+(()=>{const VERSION='1.1.179';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
