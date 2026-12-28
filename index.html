@@ -1566,6 +1566,11 @@ function makeAutoGroup(ids){
   for(const c of data.conduits)if(ids.includes(c.id))c.strap=[...strapIds(c),next];
   return next;
 }
+function mergedGroups(){
+  if(!ui.straps||ui.strapEdit||ui.strapAdd)return [];
+  const ids=new Set(ui.straps.flatMap(cid=>{const c=cond(cid);return c?strapIds(c):[];}));
+  return [...ids].filter(id=>{const m=strapMembers(id);return m.length>1&&m.every(c=>ui.straps.includes(c.id));});
+}
 function setStrapGroup(oldId,ids){
   const next=ids.length?nid('strap'):null;
   const shift=oldId&&strapMembers(oldId).find(c=>c.bundleMove?.[oldId])?.bundleMove[oldId];
@@ -5968,7 +5973,7 @@ function init3d(){
   /* gaines : descente droite le long du mur, parcours au sol (courbe du plan 2D), remontée droite */
   const condG=new THREE.Group(); scene.add(condG);
   let bandPick=[], condPick=[], condHandles=[], condWH=[], condEnds=[]; const footMemo={};
-  let groupDrag=null,laneControls=[],laneArm=null,stroke=null,strokeEl=null;
+  let groupDrag=null,laneControls=[],laneArm=null,stroke=null,strokeEl=null,lastAuto3=null;
   const cpaths=function(){const U0=U; U=1.2; let r=[]; try{r=conduitPaths(SK);}catch(e){} U=U0; return r;};
 
   const tubeInk=document.createElement('canvas');
@@ -6067,6 +6072,7 @@ function init3d(){
     };
     /* boîte de dérivation posée sur un mur : gaines du tableau au centre du haut ; les autres montent à côté, à gauche et à droite, et entrent par le côté en L */
     const auto3=autoRoutes(c=>2*((c.diam||20)/20*1.7)+1.4), shown3=new Map(auto3);
+    lastAuto3=auto3;
     const wbd={};
     data.placed.filter(function(p){return p.t==='bd';}).forEach(function(p){
       const r=room(p.r); if(!r)return;
@@ -6394,9 +6400,10 @@ function init3d(){
     });
     const add=ui.strapAdd;
     function layoutStraps(routes){
-      const groups=new Map(),layout=new Map();
+      const groups=new Map(),layout=new Map(),mergedSet=new Set(add?[]:mergedGroups());
       for(const row of routes)for(const id of strapIds(row.c)){
         if(ui.straps&&id===ui.strapEdit)continue;
+        if(mergedSet.has(id))continue;
         if(!groups.has(id))groups.set(id,[]);
         groups.get(id).push(row);
       }
@@ -6421,7 +6428,7 @@ function init3d(){
         }
         if(groupDrag)(groupDrag.leads||(groupDrag.leads=new Map())).set(id,lead);
         if(lead)rows.unshift(rows.splice(lead,1)[0]);
-        const anchors=id===null?(ui.strokes||[]).flatMap(s=>s.pts):rows.flatMap(r=>r.c.strapAt?.[id]||[]).filter((a,i,arr)=>arr.findIndex(b=>b.x===a.x&&b.z===a.z)===i);
+        const anchors=id===null?(ui.strokes||[]).flatMap(s=>s.pts).concat(mergedGroups().flatMap(g=>strapMembers(g).flatMap(c=>c.strapAt?.[g]||[]))):rows.flatMap(r=>r.c.strapAt?.[id]||[]).filter((a,i,arr)=>arr.findIndex(b=>b.x===a.x&&b.z===a.z)===i);
         let bands=strapFloor(rows,false,anchors);
         // Les gaines croisées par un trait mais qui ne partagent pas le même couloir sont écartées du groupe.
         if(!bands.length&&anchors.length&&rows.length>2){
@@ -7122,6 +7129,17 @@ function init3d(){
     }
     camMove(e,p); ptrs[e.pointerId]={x:e.clientX,y:e.clientY}; drawNow(false);
   });
+  function addCtrl(c){
+    const a=ptPos(c.a),b=ptPos(c.b);if(!a||!b)return false;
+    let p12,p28;
+    const ro=c.auto&&lastAuto3&&lastAuto3.get(c.id);
+    if(ro&&ro.length>3){
+      const L=[0];for(let i=1;i<ro.length;i++)L.push(L[i-1]+Math.hypot(ro[i].x-ro[i-1].x,ro[i].y-ro[i-1].y));
+      const at=f=>{const d=L[L.length-1]*f;let i=1;while(i<ro.length-1&&L[i]<d)i++;const k=Math.max(0,Math.min(1,(d-L[i-1])/((L[i]-L[i-1])||1)));return {x:ro[i-1].x+(ro[i].x-ro[i-1].x)*k,y:ro[i-1].y+(ro[i].y-ro[i-1].y)*k};};
+      p12=at(.3);p28=at(.7);
+    }else{const bs=condBase(c,a,b,40);p12={x:bs[12][0],y:bs[12][1]};p28={x:bs[28][0],y:bs[28][1]};}
+    delete c.auto;c.vs=[p12,p28];c.via=null;return true;
+  }
   function cancelStroke(){stroke=null;if(strokeEl)strokeEl.remove();strokeEl=null;}
   // Un trait dessiné en travers des gaines : retient les gaines croisées et les points de croisement.
   function endStroke(s){
@@ -7134,14 +7152,28 @@ function init3d(){
         const p=cr.points[i];bv.copy(p).project(camera);
         if(Math.abs(bv.z)>1){prev=null;continue;}
         const cur={x:(bv.x*.5+.5)*bb.width,y:(-bv.y*.5+.5)*bb.height,p:p.clone()};
-        if(prev)for(let k=1;k<s.length;k++){
-          const a=s[k-1],b=s[k],d1x=b.x-a.x,d1y=b.y-a.y,d2x=cur.x-prev.x,d2y=cur.y-prev.y,den=d1x*d2y-d1y*d2x;
-          if(Math.abs(den)<1e-6)continue;
-          const t=((prev.x-a.x)*d2y-(prev.y-a.y)*d2x)/den,u=((prev.x-a.x)*d1y-(prev.y-a.y)*d1x)/den;
-          if(t<0||t>1||u<0||u>1)continue;
-          const w=prev.p.clone().lerp(cur.p,u);
-          hit.set(cid,(hit.get(cid)||0)+1);pts.push({x:w.x,z:w.z,t:k+t});
-          break;
+        if(prev){
+          let bestD=1e9,bw=null,bk=0;
+          for(let k=1;k<s.length;k++){
+            const a=s[k-1],b=s[k],d1x=b.x-a.x,d1y=b.y-a.y,d2x=cur.x-prev.x,d2y=cur.y-prev.y,den=d1x*d2y-d1y*d2x;
+            let dd=1e9,u=0;
+            if(Math.abs(den)>1e-6){
+              const t0=((prev.x-a.x)*d2y-(prev.y-a.y)*d2x)/den,u0=((prev.x-a.x)*d1y-(prev.y-a.y)*d1x)/den;
+              if(t0>=0&&t0<=1&&u0>=0&&u0<=1){dd=0;u=u0;}
+            }
+            if(dd>0){
+              const pd=(px,py,x0,y0,x1,y1)=>{const vx=x1-x0,vy=y1-y0,t=Math.max(0,Math.min(1,((px-x0)*vx+(py-y0)*vy)/(vx*vx+vy*vy||1)));return [Math.hypot(px-x0-t*vx,py-y0-t*vy),t];};
+              for(const [px,py,x0,y0,x1,y1,mode2] of [[a.x,a.y,prev.x,prev.y,cur.x,cur.y,0],[b.x,b.y,prev.x,prev.y,cur.x,cur.y,0],[prev.x,prev.y,a.x,a.y,b.x,b.y,1],[cur.x,cur.y,a.x,a.y,b.x,b.y,1]]){
+                const [dv,tv]=pd(px,py,x0,y0,x1,y1);
+                if(dv<dd){dd=dv;u=mode2===0?tv:(px===prev.x&&py===prev.y?0:1);}
+              }
+            }
+            if(dd<bestD){bestD=dd;bk=k;u=u;bw=u;}
+          }
+          if(bestD<=10){
+            const w=prev.p.clone().lerp(cur.p,Math.max(0,Math.min(1,bw)));
+            hit.set(cid,(hit.get(cid)||0)+1);pts.push({x:w.x,z:w.z,t:bk});
+          }
         }
         prev=cur;
       }
@@ -7179,6 +7211,11 @@ function init3d(){
     if(mode==='fmove'){mode='cam'; if(moved)save(); ui.selF=moveFid; render(); return;}
     if(mode==='person'){mode='cam'; drawNow(); return;}
     if(mode==='endmv'){mode='cam'; const id=pickSym(e), c=cond(endC); setEndHov(null); if(id&&c&&e.type==='pointerup'&&id!==c[endE]){ui.redo={cid:c.id,end:endE}; ui.a=c.a; onPoint(id);} else drawNow(); return;}
+    if(mode==='via'&&viaVi>0&&e.type==='pointerup'&&Math.hypot(e.clientX-sx0,e.clientY-viaY0)<6){
+      const c0=cond(viaId);
+      if(c0&&c0.vs){const a0=ptPos(c0.a),b0=ptPos(c0.b),bs=condBase(c0,a0,b0,40);c0.via={x:bs[20][0],y:bs[20][1]};c0.vs=null;ui.msg='Point de contrôle retiré.';}
+      mode='cam';save();render();return;
+    }
     if(mode==='via'||mode==='wo'||mode==='drh'||mode==='drsw'){mode='cam'; save(); render(); return;}
     if(mode==='move'){mode='cam'; save(); render(); return;}
     if(mode==='cam'&&tapS&&!moved&&Object.keys(ptrs).length===0&&e.type==='pointerup'&&ui.mode==='test'){const id2=tapS; tapS=null; testPick(id2); render(); return;}
@@ -7189,7 +7226,7 @@ function init3d(){
     if(mode==='cam'&&tapSel&&!moved&&e.type==='pointerup'&&Object.keys(ptrs).length===0){
       const sb=tapSel;tapSel=null;ui.selBand=ui.selBand&&ui.selBand.group===sb.group&&ui.selBand.x===sb.x&&ui.selBand.z===sb.z?null:sb;ui.selC=null;ui.selS=null;ui.msg='';render();return;
     }
-    if(mode==='cam'&&tapC&&!moved&&e.type==='pointerup'&&Object.keys(ptrs).length===0){if(ui.straps){const cid=tapC;tapC=null;act('selC',cid);return;}ui.selC=ui.selC===tapC?null:tapC; ui.selBand=null; ui.selS=null; ui.msg=''; tapC=null; render(); return;}
+    if(mode==='cam'&&tapC&&!moved&&e.type==='pointerup'&&Object.keys(ptrs).length===0){if(ui.straps){const cid=tapC;tapC=null;act('selC',cid);return;}if(ui.selC===tapC&&ui.stage==='idle'){const c0=cond(tapC);if(c0&&!c0.vs&&addCtrl(c0)){tapC=null;ui.msg='Point de contrôle ajouté : glisse-le ; touche-le pour le retirer.';save();render();return;}}ui.selC=ui.selC===tapC?null:tapC; ui.selBand=null; ui.selS=null; ui.msg=''; tapC=null; render(); return;}
     mode='cam'; if(ghost)dropGhost(); drawNow();
   };
   cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up); cv.addEventListener('lostpointercapture',up);
@@ -8537,10 +8574,12 @@ function act(name,arg){
     case 'strapApply':{
       if(!ui.straps||ui.straps.length<2)break;
       if(!strapReady||!ui.v3||ui.hideTubes){ui.msg='Aucune portion libre détectée. Rapproche les tracés au sol ou prolonge leur sortie du faisceau. Pour compléter un groupe, utilise « Rajouter au groupe ».';render();break;}
+      const mergedOld=mergedGroups(),oldAt=mergedOld.flatMap(g=>strapMembers(g).flatMap(c=>c.strapAt?.[g]||[]));
       const wasAuto=new Set(data.conduits.filter(c=>ui.straps.includes(c.id)&&c.auto).map(c=>c.id));
+      for(const g of mergedOld)setStrapGroup(g,[]);
       const gid=setStrapGroup(ui.strapEdit,ui.straps);
       for(const c of data.conduits)if(wasAuto.has(c.id))c.auto=1;
-      if(gid&&ui.strokes?.length){const pts=ui.strokes.flatMap(s=>s.pts);for(const c of data.conduits)if(ui.straps.includes(c.id))(c.strapAt||(c.strapAt={}))[gid]=pts;}
+      if(gid&&(ui.strokes?.length||oldAt.length)){const pts=(ui.strokes||[]).flatMap(s=>s.pts).concat(oldAt);for(const c of data.conduits)if(ui.straps.includes(c.id))(c.strapAt||(c.strapAt={}))[gid]=pts;}
       ui.strokes=null;
 
       ui.straps=null;ui.msg='Feuillards posés.';save();render();break;
@@ -9322,7 +9361,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.182';let busy=false,reg;
+(()=>{const VERSION='1.1.183';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
