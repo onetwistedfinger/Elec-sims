@@ -22,6 +22,11 @@ body>.app:has(.studio){height:calc(100dvh - max(5px,env(safe-area-inset-top)) - 
 .floating button{width:36px;padding:0;min-height:40px;font-size:21px;border:none}
 .toolSheet{height:min(31dvh,268px);margin:0 -16px;background:var(--surface);border-radius:22px 22px 0 0;box-shadow:0 -3px 16px #232b3519;position:relative;z-index:9;max-height:calc(100% - 115px)}
 .toolSheet[data-size="0"]{height:48px}
+.studio .toolSheet.strapping{display:flex;flex-direction:column}
+.toolSheet.strapping[data-size="0"]{height:auto}
+.toolSheet.strapping .grip{flex:none}
+.toolSheet.strapping #strapBar{position:static;flex:none;margin:0;padding:0 14px 8px;background:transparent}
+.toolSheet.strapping .scroller{flex:1;min-height:0;height:auto}
 .toolSheet[data-size="2"]{height:65dvh}
 .grip{position:relative;display:flex;align-items:center;justify-content:space-between;width:100%;background:transparent;color:var(--ink);border:0;font-size:16px;font-weight:700;touch-action:none;padding:11px 16px 0;height:48px}
 .grip:before{content:'';position:absolute;top:6px;left:calc(50% - 19px);width:38px;height:4px;background:#b9c3c9;border-radius:5px}
@@ -2051,7 +2056,7 @@ function strapFloor(rows,probe=false,anchors=null){
         const t=((p.x-A.x)*u+(p.z-A.z)*v)/h;
         if(t<-.00001||t>1.00001)continue;
         const d=(A.z-p.z+t*z)*u-(A.x-p.x+t*x)*v;
-        if(Math.abs(d)<(anchors?.length?150:48)&&(!hit||Math.abs(d)<Math.abs(hit.d)))hit={j:j-1+t,d};
+        if(Math.abs(d)<(anchors?.length?70:48)&&(!hit||Math.abs(d)<Math.abs(hit.d)))hit={j:j-1+t,d};
       }
       return hit;
     });
@@ -2066,14 +2071,16 @@ function strapFloor(rows,probe=false,anchors=null){
   if(probe)return best.at(-1)?.s||0;
   if(!best.length||best.at(-1).s<45)return [];
   // Traits dessinés : ne serre que la portion entre les traits (± une zone de transition).
-  let anchS=null;
+  let anchS=null,fadeW=32;
   if(anchors?.length){
     const ss=anchors.map(a=>best.reduce((m,q)=>Math.hypot(q.x-a.x,q.z-a.z)<Math.hypot(m.x-a.x,m.z-a.z)?q:m).s);
-    const lo=Math.max(0,Math.min(...ss)-34),hi=Math.min(best.at(-1).s,Math.max(...ss)+34);
+    const spread=Math.max(...best.map(q=>{const m=q.hits.reduce((n,x)=>n+x.d,0)/q.hits.length;return Math.max(...q.hits.map(x=>Math.abs(x.d-m)));}));
+    fadeW=Math.max(34,spread*1.8);
+    const lo=Math.max(0,Math.min(...ss)-fadeW),hi=Math.min(best.at(-1).s,Math.max(...ss)+fadeW);
     const part=best.filter(q=>q.s>=lo&&q.s<=hi);
     if(part.length>2&&part.at(-1).s-part[0].s>=45){const s0=part[0].s;best=part.map(q=>({...q,s:q.s-s0}));anchS=ss.map(s=>s-s0);}
   }
-  const total=best.at(-1).s,fade=Math.min(32,total*.27), order=rows.map((r,k)=>({k,d:best.reduce((n,q)=>n+q.hits[k].d,0)/best.length})).sort((a,b)=>a.d-b.d);
+  const total=best.at(-1).s,fade=anchS?Math.min(fadeW,total*.45):Math.min(32,total*.27), order=rows.map((r,k)=>({k,d:best.reduce((n,q)=>n+q.hits[k].d,0)/best.length})).sort((a,b)=>a.d-b.d);
   if(rows.length===2){
     for(const q of [best[0],best.at(-1)]){
       const drops=rows.map((r,k)=>switchDrop(r,q.hits[k].j>r.dn.length/2));
@@ -2141,7 +2148,7 @@ function strapFloor(rows,probe=false,anchors=null){
     }
   });
   const n=total-2*fade<26?1:1+Math.ceil((total-2*fade)/60);
-  const positions=anchS?anchS.map(s=>Math.min(total,Math.max(0,s))).sort((a,b)=>a-b).filter((s,i,a)=>!i||s-a[i-1]>24)
+  const positions=anchS?anchS.map(s=>total-2*fade>1?Math.min(total-fade,Math.max(fade,s)):total/2).sort((a,b)=>a-b).filter((s,i,a)=>!i||s-a[i-1]>24)
     :Array.from({length:n},(_,i)=>n===1?total/2:fade+i*(total-2*fade)/(n-1));
   if(startBend)positions.unshift(4);
   if(endBend)positions.push(total-4);
@@ -6487,7 +6494,7 @@ function init3d(){
     for(const [id,{bands}] of layout)for(const q of bands)q.group=id||ui.strapEdit||'preview';
     untangleBands(layout,tubes);
     laneControls=arrangeLanes(layout,ui.selC);
-    if(ui.straps&&ui.strokes)for(const s of ui.strokes)for(let i=1;i<s.pts.length;i++){
+    if(ui.straps&&ui.strokes&&!layout.get(null)?.bands.length)for(const s of ui.strokes)for(let i=1;i<s.pts.length;i++){
       const a=s.pts[i-1],b=s.pts[i],len=Math.hypot(b.x-a.x,b.z-a.z);if(len<.1)continue;
       const m=new THREE.Mesh(new THREE.BoxGeometry(len,.5,1.4),new THREE.MeshBasicMaterial({color:0xd62d20,depthTest:false}));
       m.position.set((a.x+b.x)/2,1.5,(a.z+b.z)/2);m.rotation.y=-Math.atan2(b.z-a.z,b.x-a.x);m.renderOrder=29;condG.add(m);
@@ -9122,7 +9129,7 @@ function layoutUX(){
  viewportBar(expand);
  if(M==='cond'){
  const strap=q('#strapBar'),edit=q('#cname')?.closest('.card');
- if(ui.straps&&strap)sc.prepend(strap);
+ if(ui.straps&&strap){sheet.classList.add('strapping');grip.after(strap);}
  else if(edit&&strap){
  const tabs=document.createElement('div');tabs.className='seg sm';tabs.innerHTML='<button>Gaine</button><button>Fils</button><button>Feuillards</button>';
  const newRow=q('.cprow')?.closest('.card');if(newRow){const more=document.createElement('details');more.innerHTML='<summary>Ajouter une autre gaine</summary>';newRow.before(more);more.append(newRow)}
@@ -9280,7 +9287,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.180';let busy=false,reg;
+(()=>{const VERSION='1.1.181';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
