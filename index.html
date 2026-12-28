@@ -2148,7 +2148,7 @@ function strapFloor(rows,probe=false,anchors=null){
     }
   });
   const n=total-2*fade<26?1:1+Math.ceil((total-2*fade)/60);
-  const positions=anchS?anchS.map(s=>total-2*fade>1?Math.min(total-fade,Math.max(fade,s)):total/2).sort((a,b)=>a-b).filter((s,i,a)=>!i||s-a[i-1]>24)
+  const positions=anchS?anchS.map(s=>total-2*fade>1?Math.min(total-fade,Math.max(fade,s)):total/2).sort((a,b)=>a-b).filter((s,i,a)=>!i||s-a[i-1]>45)
     :Array.from({length:n},(_,i)=>n===1?total/2:fade+i*(total-2*fade)/(n-1));
   if(startBend)positions.unshift(4);
   if(endBend)positions.push(total-4);
@@ -4588,7 +4588,7 @@ const arrows=()=>'<span class="arr">'+ib('fmove','0,-5','up','Monter de 5 cm')+i
 const ib=(act,arg,k,label)=>'<button type="button" class="ghost sq ib" data-act="'+act+'"'+(arg!==undefined?' data-arg="'+arg+'"':'')+' aria-label="'+label+'" title="'+label+'">'+ico(k)+'</button>';
 function delTarget(){
   const m=ui.mode;
-  if(m==='cond')return ui.selC&&cond(ui.selC)?'c':'';
+  if(m==='cond')return ui.selBand&&strapMembers(ui.selBand.group).length?'b':ui.selC&&cond(ui.selC)?'c':'';
   if(m==='syms')return ui.selS&&(sym(ui.selS)||data.points.find(x=>x.id===ui.selS))?'s':'';
   if(m==='furn')return ui.selF&&data.furn.find(x=>x.id===ui.selF)?'f':'';
   if(m==='rooms'){
@@ -6500,6 +6500,7 @@ function init3d(){
       m.position.set((a.x+b.x)/2,1.5,(a.z+b.z)/2);m.rotation.y=-Math.atan2(b.z-a.z,b.x-a.x);m.renderOrder=29;condG.add(m);
     }
     for(const r of tubes)if(r.pins)r.stops=r.pins.filter(p=>p.band).map(p=>({j:p.j,group:p.band.group}));
+    const placedBands=[],bandFree=(x,z)=>!placedBands.some(p=>Math.hypot(p.x-x,p.z-z)<45);
     for(const [id,{rows,bands,delta}] of layout){
       if(bands.length&&id&&inter3&&rows.some(r=>r.c.id===ui.selC)){
         const q=bands[Math.floor(bands.length/2)];
@@ -6511,14 +6512,17 @@ function init3d(){
       if(id===null)strapReady=bands.length>0&&rows.length===ui.straps.length;
       const extra=extendFloorBands(rows,bands,delta);
       for(const q of bands.concat(extra)){
-        const selected=add&&id===add.group,second=add&&id===add.source;
+        if(!bandFree(q.x+delta.x,q.z+delta.z))continue;
+        placedBands.push({x:q.x+delta.x,z:q.z+delta.z});
+        const sb=ui.selBand&&id&&ui.selBand.group===id&&Math.hypot(ui.selBand.x-(q.x+delta.x),ui.selBand.z-(q.z+delta.z))<1;
+        const selected=(add&&id===add.group)||sb,second=add&&id===add.source;
         const g=new THREE.Group(),mat=selected||second
           ?new THREE.MeshBasicMaterial({color:selected?0x13d36a:0xff9f19}):M(0xdad7ca,.54);
         g.position.set(q.x+delta.x,0,q.z+delta.z);g.rotation.y=-Math.atan2(q.v,q.u);
         function strip(y,z,h,w){
           const mesh=new THREE.Mesh(new THREE.BoxGeometry(3.2,h,w),mat);
           mesh.position.set(0,y,z);sh(mesh);g.add(mesh);
-          if(ui.strapAdd&&id){mesh.userData.group=id;bandPick.push(mesh);}
+          if((ui.strapAdd||(!ui.straps&&ui.mode==='cond'))&&id){mesh.userData.group=id;mesh.userData.bx=q.x+delta.x;mesh.userData.bz=q.z+delta.z;bandPick.push(mesh);}
         }
         strip(q.height,0,.55,q.width+1);
         for(const sign of [-1,1]){
@@ -6529,6 +6533,7 @@ function init3d(){
       }
     }
     for(const q of autoStraps([...shown3].filter(([id])=>!strapIds(cond(id)).length).map(([id,pts])=>({id,pts,rad:(cond(id).diam||20)/20*1.7})))){
+      if(!bandFree(q.x,q.z))continue;placedBands.push({x:q.x,z:q.z});
       const g=new THREE.Group(),mat=M(0xdad7ca,.54);
       g.position.set(q.x,0,q.z);g.rotation.y=-Math.atan2(q.v,q.u);
       // En mode « Rajouter au groupe », un feuillard automatique se touche comme un groupe.
@@ -6743,7 +6748,7 @@ function init3d(){
     const g=id&&symG[id]; if(!g)return;
     const rg=new THREE.Mesh(new THREE.RingGeometry(11,15,28),new THREE.MeshBasicMaterial({color:0x2F9E44,side:THREE.DoubleSide,depthTest:false,transparent:true,opacity:.95})); rg.renderOrder=16; rg.position.z=.6; g.add(rg); endHov={id:id,g:g,rg:rg};
   };
-  let tapBand=null,ghost=null, gi=null, mode='cam', moveId=null, moved=false, tapC=null, tapS=null, viaId=null, viaVi=0, viaOff=[0,0], viaHd=null, viaY0=0, woC=null, woW=null, wo0=0, wallAxis=null, sx0=0, sy0=0;
+  let tapBand=null,tapSel=null,ghost=null, gi=null, mode='cam', moveId=null, moved=false, tapC=null, tapS=null, viaId=null, viaVi=0, viaOff=[0,0], viaHd=null, viaY0=0, woC=null, woW=null, wo0=0, wallAxis=null, sx0=0, sy0=0;
   let tubeDrag=null;
   function startTubeDrag(e){
     const b=cv.getBoundingClientRect(),screen=v=>{
@@ -6901,7 +6906,7 @@ function init3d(){
     try{cv.setPointerCapture&&cv.setPointerCapture(e.pointerId);}catch(_){} ptrs[e.pointerId]={x:e.clientX,y:e.clientY}; moved=false;
     const n=Object.keys(ptrs).length;
     if(n>1){if(stroke)cancelStroke();if(groupDrag){moved=true;stopBundle(true);}if(tubeDrag)finishTube(true);moved=true;if(mode==='place'){dropGhost();} mode='cam'; return;}
-    mode='cam'; tapBand=null; tapC=null; tapS=null; sx0=e.clientX; sy0=e.clientY;
+    mode='cam'; tapBand=null; tapSel=null; tapC=null; tapS=null; sx0=e.clientX; sy0=e.clientY;
     if(shutterActive())return;
     if(furnMode&&ui.tool&&ui.tool.c==='furn'){mode='place'; updPlace(e); drawNow(); return;}
     if(!ui.straps&&personG&&!(ui.tool)&&ui.stage!=='pickA'&&ui.stage!=='pickB'){aim(e,true); if(ray.intersectObject(personG,true).length){mode='person'; return;}}
@@ -6968,6 +6973,21 @@ function init3d(){
         });
         // Allow a finger-width hit area along the projected top of each band.
         // A precise tap on a free conduit still takes priority after step one.
+        if(!ui.strapAdd&&!ui.straps&&ui.mode==='cond'){
+          let lim=16;
+          for(const mesh of bandPick){
+            if(mesh!==mesh.parent.children[0]||mesh.userData.bx===undefined)continue;
+            const half=mesh.geometry.parameters.depth/2;
+            const a=new THREE.Vector3(0,0,-half).applyMatrix4(mesh.matrixWorld).project(camera);
+            const b=new THREE.Vector3(0,0,half).applyMatrix4(mesh.matrixWorld).project(camera);
+            if(Math.abs(a.z)>1||Math.abs(b.z)>1)continue;
+            const x=bb.left+(a.x+1)*bb.width/2-e.clientX,y=bb.top+(1-a.y)*bb.height/2-e.clientY;
+            const dx=(b.x-a.x)*bb.width/2,dy=(a.y-b.y)*bb.height/2;
+            const t=clamp(-(x*dx+y*dy)/(dx*dx+dy*dy||1),0,1);
+            const d=Math.hypot(x+t*dx,y+t*dy);
+            if(d<lim){lim=d;tapSel={group:mesh.userData.group,x:mesh.userData.bx,z:mesh.userData.bz};tapC=null;}
+          }
+        }
         if(ui.strapAdd){
           const free=ui.strapAdd.group&&tapC&&!strapChoices(cond(tapC)).length;
           let limit=free?Math.min(best,12):15;
@@ -7166,7 +7186,10 @@ function init3d(){
     if(mode==='cam'&&tapBand&&ui.strapAdd&&!moved&&e.type==='pointerup'&&!Object.keys(ptrs).length){
       act('strapTarget',tapBand);tapBand=null;return;
     }
-    if(mode==='cam'&&tapC&&!moved&&e.type==='pointerup'&&Object.keys(ptrs).length===0){if(ui.straps){const cid=tapC;tapC=null;act('selC',cid);return;}ui.selC=ui.selC===tapC?null:tapC; ui.selS=null; ui.msg=''; tapC=null; render(); return;}
+    if(mode==='cam'&&tapSel&&!moved&&e.type==='pointerup'&&Object.keys(ptrs).length===0){
+      const sb=tapSel;tapSel=null;ui.selBand=ui.selBand&&ui.selBand.group===sb.group&&ui.selBand.x===sb.x&&ui.selBand.z===sb.z?null:sb;ui.selC=null;ui.selS=null;ui.msg='';render();return;
+    }
+    if(mode==='cam'&&tapC&&!moved&&e.type==='pointerup'&&Object.keys(ptrs).length===0){if(ui.straps){const cid=tapC;tapC=null;act('selC',cid);return;}ui.selC=ui.selC===tapC?null:tapC; ui.selBand=null; ui.selS=null; ui.msg=''; tapC=null; render(); return;}
     mode='cam'; if(ghost)dropGhost(); drawNow();
   };
   cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up); cv.addEventListener('lostpointercapture',up);
@@ -8180,7 +8203,7 @@ view.addEventListener('pointerdown',function(e){
 
 /* Actions */
 let wallRowHtml='',wallGlueHtml='',wallHintHtml='';
-function resetSel(){ui.strokes=null;ui.straps=null;ui.strapAdd=null;ui.strapEdit=null;ui.zv=null;ui.pre=null;ui.tmsg='';ui.wire=null;ui.wmsg='';ui.cut=false;ui.cutMark=null;ui.stage='idle';ui.a=null;ui.msg='';ui.selF=null;ui.selS=null;ui.selO=null;ui.selC=null;ui.vb=null;ui.ghost=null;ui.tool=null;ui.redo=null;}
+function resetSel(){ui.selBand=null;ui.strokes=null;ui.straps=null;ui.strapAdd=null;ui.strapEdit=null;ui.zv=null;ui.pre=null;ui.tmsg='';ui.wire=null;ui.wmsg='';ui.cut=false;ui.cutMark=null;ui.stage='idle';ui.a=null;ui.msg='';ui.selF=null;ui.selS=null;ui.selO=null;ui.selC=null;ui.vb=null;ui.ghost=null;ui.tool=null;ui.redo=null;}
 function dropSymbols(pred){
   const ids=data.placed.filter(pred).map(p=>p.id);
   data.placed=data.placed.filter(p=>!pred(p));
@@ -8377,7 +8400,19 @@ function act(name,arg){
     case 'opw':{
       const o=opn(ui.selO); if(o){const len=wallLen(room(o.r),o.s); o.w=clamp(o.w+(+arg),40,len-o.x); syncLinked(o); save(); render();}
       break;}
-    case 'delPlan':{const k=delTarget(); if(k==='o')act('delO'); else if(k==='f')act('delF'); else if(k==='r')act('delRoom',ui.selRoom); else if(k==='c')act('delConduit',ui.selC); else if(k==='s')act('delS'); break;}
+    case 'delBand':{
+      const sb=ui.selBand;ui.selBand=null;if(!sb)break;
+      const mem=strapMembers(sb.group),at=mem.flatMap(c=>c.strapAt?.[sb.group]||[]);
+      let keep=null;
+      if(at.length){
+        const d0=Math.min(...at.map(a=>Math.hypot(a.x-sb.x,a.z-sb.z)));
+        if(d0<80)keep=at.filter(a=>Math.hypot(a.x-sb.x,a.z-sb.z)>Math.max(30,d0+25));
+      }
+      if(keep&&keep.length){
+        for(const c of mem)if(c.strapAt?.[sb.group])c.strapAt[sb.group]=keep;
+      }else setStrapGroup(sb.group,[]);
+      ui.msg='Feuillard supprimé.';save();render();break;}
+    case 'delPlan':{const k=delTarget(); if(k==='o')act('delO'); else if(k==='f')act('delF'); else if(k==='r')act('delRoom',ui.selRoom); else if(k==='c')act('delConduit',ui.selC); else if(k==='b')act('delBand'); else if(k==='s')act('delS'); break;}
     case 'clearAll':{
       const M=ui.mode;
       ui.clr=null;
@@ -9129,7 +9164,7 @@ function layoutUX(){
  viewportBar(expand);
  if(M==='cond'){
  const strap=q('#strapBar'),edit=q('#cname')?.closest('.card');
- if(ui.straps&&strap){sheet.classList.add('strapping');grip.after(strap);}
+ if(strap){sheet.classList.add('strapping');grip.after(strap);}
  else if(edit&&strap){
  const tabs=document.createElement('div');tabs.className='seg sm';tabs.innerHTML='<button>Gaine</button><button>Fils</button><button>Feuillards</button>';
  const newRow=q('.cprow')?.closest('.card');if(newRow){const more=document.createElement('details');more.innerHTML='<summary>Ajouter une autre gaine</summary>';newRow.before(more);more.append(newRow)}
@@ -9210,7 +9245,7 @@ function renderView(){
   nearUndo();
   if(ui.screen==='plan'&&ui.mode==='cond'){
     const host=view.querySelector('#planBox,#cwBox,.v3wrap');
-    if(host&&(ui.straps||view.querySelector('#cname')))host.insertAdjacentHTML('beforebegin',strapBar());
+    if(host)host.insertAdjacentHTML('beforebegin',strapBar());
   }
   layoutUX();
   if(_bs){const nb=view.querySelector('#bxScroll'); if(nb){nb.scrollLeft=_bl; nb.scrollTop=_bt;}}
@@ -9287,7 +9322,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.181';let busy=false,reg;
+(()=>{const VERSION='1.1.182';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
