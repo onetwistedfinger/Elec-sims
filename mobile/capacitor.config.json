@@ -1,0 +1,7 @@
+{
+  "appId": "com.onetwistedfinger.elecsims",
+  "appName": "Elec Sims",
+  "webDir": "www",
+  "server": { "hostname": "localhost", "androidScheme": "https" },
+  "ios": { "contentInset": "never" }
+}
