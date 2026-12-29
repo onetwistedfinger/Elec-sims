@@ -8,7 +8,7 @@ This branch wraps the existing root PWA (v1.1.183 at the base commit) with Capac
 - [x] Prepare Capacitor config; proposed application ID com.onetwistedfinger.elecsims (owner must confirm).
 - [x] Local Three.js r128 and bundled web assets, store-managed updates, native backup/image sharing and clipboard.
 - [x] Source marker and JavaScript syntax check; account-free CI build definitions.
-- [ ] CI passes Android debug APK + unsigned Android release AAB, and unsigned iOS simulator app.
+- [ ] CI passes Android debug APK + unsigned Android release AAB, and unsigned iOS simulator app and unsigned device IPA.
 - [ ] Commit generated npm lock after verifying successful build; re-run with npm ci for reproducibility.
 - [ ] Install and test Android APK on physical phone; verify Android 16 layout/edge-to-edge, Android back behavior, 2D/3D, power simulation, plan autosave, restoration, export/import, file picker, aircraft mode, process kill/relaunch and app update.
 - [ ] Test iOS simulator and real iPhone (requires Xcode on Mac or signed cloud build). Check iPhone safe areas, iPad layout if supported, native share, rotation, keyboard, touch and persistence. Unsigned simulator build cannot be installed on an iPhone.
@@ -42,7 +42,7 @@ npm run ios
 npm test
 npx cap open ios
 ```
-The Actions job compiles an unsigned simulator app. With a Mac, free Apple ID personal-team signing may support limited physical-device testing. For App Store distribution and TestFlight, purchase Apple Developer Program membership only when ready.
+The Actions job compiles an unsigned simulator app and an unsigned physical-device IPA. The latter requires valid signing/provisioning before it can be installed and is not an App Store submission artifact. With a Mac, free Apple ID personal-team signing may support limited physical-device testing. For App Store distribution and TestFlight, purchase Apple Developer Program membership only when ready.
 
 ## Cloud build
 GitHub Actions > Mobile preflight (no store accounts). The workflow triggers on release/mobile-preflight. It builds test artifacts using standard public-repository GitHub hosted runners. Monitor available runner quotas. No signing certificates, keystores, store uploads, billing configuration or paid membership required.

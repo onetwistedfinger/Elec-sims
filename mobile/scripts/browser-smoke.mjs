@@ -1,6 +1,6 @@
 import { chromium } from 'playwright';
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, mkdir } from 'node:fs/promises';
 import { dirname, join, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
@@ -29,6 +29,22 @@ try {
   await page.waitForFunction(()=>window.elecBackup && window.elecNative && document.querySelector('#versionBtn') && window.THREE);
   assert.equal(await page.evaluate(()=>window.THREE.REVISION),'128');
   assert.ok((await page.locator('#view').innerText()).trim().length>0);
+  const screenshots = join(dirname(www),'release-output','screenshots');
+  await mkdir(screenshots,{recursive:true});
+  await page.screenshot({path:join(screenshots,'01-home-browser-preview.png')});
+  await page.locator('[data-act="startPlan"][data-arg="appart"]').first().click();
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('elec-sim-v2')||'{}').rooms?.length>0);
+  await page.screenshot({path:join(screenshots,'02-plan-browser-preview.png')});
+  const threeToggle = page.locator('[data-act="v3"][data-arg="3d"]').first();
+  if (await threeToggle.count()) {
+    await threeToggle.click();
+    await page.waitForFunction(()=>document.querySelector('#v3d canvas') !== null,{timeout:15000});
+    await page.screenshot({path:join(screenshots,'03-3d-browser-preview.png')});
+    await page.locator('[data-act="v3"][data-arg="2d"]').first().click();
+  }
+  await page.reload();
+  await page.waitForFunction(()=>window.elecBackup && document.querySelector('#versionBtn'));
+  assert.ok(JSON.parse(await page.evaluate(()=>localStorage.getItem('elec-sim-v2'))).rooms.length>0);
   await page.locator('#versionBtn').click();
   const download = page.waitForEvent('download');
   await page.getByRole('button',{name:'Exporter la bibliothèque'}).click();
@@ -36,7 +52,7 @@ try {
   assert.ok(file.suggestedFilename().endsWith('.json'));
   const parsed = JSON.parse(await readFile(await file.path(),'utf8'));
   assert.equal(parsed.format,'elec-library');
-  assert.ok(Array.isArray(parsed.plans));
+  assert.ok(Array.isArray(parsed.plans) && parsed.plans.length > 0);
   assert.deepEqual(errors,[]);
   assert.deepEqual(remote,[]);
   console.log('Offline web bundle: app boot, local Three.js r128, export and no remote requests passed');
