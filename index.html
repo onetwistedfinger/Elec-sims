@@ -993,7 +993,28 @@ function cubicCtrl(a,v1,v2,b){
   ['x','y'].forEach(k=>{const r1=v1[k]-A[0]*a[k]-A[3]*b[k], r2=v2[k]-B[0]*a[k]-B[3]*b[k]; out[0][k]=(r1*B[2]-r2*A[2])/det; out[1][k]=(A[1]*r2-B[1]*r1)/det;});
   return out;
 }
+function crPt(p0,p1,p2,p3,t){
+  const d=(p,q)=>Math.pow(Math.hypot(p.x-q.x,p.y-q.y),.5)||1e-4;
+  const t1=d(p0,p1),t2=t1+d(p1,p2),t3=t2+d(p2,p3),u=t1+(t2-t1)*t;
+  const L=(p,q,ta,tb)=>({x:(p.x*(tb-u)+q.x*(u-ta))/(tb-ta),y:(p.y*(tb-u)+q.y*(u-ta))/(tb-ta)});
+  const A1=L(p0,p1,0,t1),A2=L(p1,p2,t1,t2),A3=L(p2,p3,t2,t3),B1=L(A1,A2,0,t2),B2=L(A2,A3,t1,t3);
+  return L(B1,B2,t1,t2);
+}
+/* Courbe passant par A, tous les points de contrôle, puis B (Catmull-Rom centripète). */
+function crSpline(P,n){
+  const Q=[{x:2*P[0].x-P[1].x,y:2*P[0].y-P[1].y}].concat(P,[{x:2*P[P.length-1].x-P[P.length-2].x,y:2*P[P.length-1].y-P[P.length-2].y}]);
+  const segs=[];let tot=0;
+  for(let i=0;i<P.length-1;i++){const l=Math.hypot(P[i+1].x-P[i].x,P[i+1].y-P[i].y);segs.push(l);tot+=l;}
+  const out=[];
+  for(let s=0;s<=n;s++){
+    let d=tot*s/n,i=0;while(i<segs.length-1&&d>segs[i]){d-=segs[i];i++;}
+    const p=crPt(Q[i],Q[i+1],Q[i+2],Q[i+3],segs[i]?Math.min(1,d/segs[i]):0);
+    out.push([p.x,p.y]);
+  }
+  return out;
+}
 function condBase(c,a,b,n){
+  if(c.vs&&c.vs.length>2)return crSpline([a].concat(c.vs,[b]),n);
   if(c.vs&&c.vs.length===2){
     const k=cubicCtrl(a,c.vs[0],c.vs[1],b), pts=[];
     for(let i=0;i<=n;i++){const t=i/n, m=1-t, w0=m*m*m, w1=3*m*m*t, w2=3*m*t*t, w3=t*t*t; pts.push([w0*a.x+w1*k[0].x+w2*k[1].x+w3*b.x, w0*a.y+w1*k[0].y+w2*k[1].y+w3*b.y]);}
@@ -1371,6 +1392,47 @@ function autoStraps(routes){
 }
 function condLong(c){const a=ptPos(c.a), b=ptPos(c.b); return !!(c.vs||(a&&b&&Math.hypot(a.x-b.x,a.y-b.y)>=300));}
 function viaIdx(vi){return vi===1?12:vi===2?28:20;}
+function ctrlList(c){return c.vs?c.vs.map((q,i)=>i+1):condLong(c)?[1,2]:[0];}
+function ctrlXY(c,vi,pts){const q=c.vs&&c.vs.length>2&&c.vs[vi-1];return q?[q.x,q.y]:pts[viaIdx(vi)];}
+const CTRL_MAX=6;
+/* + : ajoute un point de contrôle (0/1 point → 2 points ; sinon au milieu du plus long tronçon). */
+function ctrlPlus(c,ro){
+  const a=ptPos(c.a),b=ptPos(c.b);if(!a||!b)return false;
+  if(c.vs&&c.vs.length>=CTRL_MAX)return false;
+  if(c.vs){
+    const dn=condBase(c,a,b,240),P=[a].concat(c.vs,[b]),ix=[0];
+    for(let k=1;k<P.length-1;k++){let bi=ix[k-1],bd=1e18;for(let i=ix[k-1];i<dn.length;i++){const d=Math.hypot(dn[i][0]-P[k].x,dn[i][1]-P[k].y);if(d<bd){bd=d;bi=i;}}ix.push(bi);}
+    ix.push(dn.length-1);
+    let g=0,gl=-1;
+    for(let k=0;k<ix.length-1;k++){let l=0;for(let i=ix[k]+1;i<=ix[k+1];i++)l+=Math.hypot(dn[i][0]-dn[i-1][0],dn[i][1]-dn[i-1][1]);if(l>gl){gl=l;g=k;}}
+    let acc=0,half=gl/2,mi=Math.round((ix[g]+ix[g+1])/2);
+    for(let i=ix[g]+1;i<=ix[g+1];i++){acc+=Math.hypot(dn[i][0]-dn[i-1][0],dn[i][1]-dn[i-1][1]);if(acc>=half){mi=i;break;}}
+    c.vs.splice(g,0,{x:dn[mi][0],y:dn[mi][1]});
+    delete c.auto;c.via=null;return true;
+  }
+  let p12,p28;
+  if(ro&&ro.length>3){
+    const L=[0];for(let i=1;i<ro.length;i++)L.push(L[i-1]+Math.hypot(ro[i].x-ro[i-1].x,ro[i].y-ro[i-1].y));
+    const at=f=>{const d=L[L.length-1]*f;let i=1;while(i<ro.length-1&&L[i]<d)i++;const k=Math.max(0,Math.min(1,(d-L[i-1])/((L[i]-L[i-1])||1)));return {x:ro[i-1].x+(ro[i].x-ro[i-1].x)*k,y:ro[i-1].y+(ro[i].y-ro[i-1].y)*k};};
+    p12=at(.3);p28=at(.7);
+  }else{const bs=condBase(c,a,b,40);p12={x:bs[12][0],y:bs[12][1]};p28={x:bs[28][0],y:bs[28][1]};}
+  delete c.auto;c.vs=[p12,p28];c.via=null;return true;
+}
+/* − : retire un point de contrôle (le moins utile) ; à 2 points on revient à 1 point, à 1 point on revient au tracé par défaut. */
+function ctrlMinus(c,i){
+  const a=ptPos(c.a),b=ptPos(c.b);if(!a||!b)return false;
+  if(c.vs&&c.vs.length>2){
+    if(i==null){
+      const P=[a].concat(c.vs,[b]);let bk=0,bd=1e18;
+      for(let k=1;k<P.length-1;k++){const p=P[k-1],q=P[k+1],vx=q.x-p.x,vy=q.y-p.y,t=Math.max(0,Math.min(1,((P[k].x-p.x)*vx+(P[k].y-p.y)*vy)/(vx*vx+vy*vy||1))),d=Math.hypot(P[k].x-p.x-t*vx,P[k].y-p.y-t*vy);if(d<bd){bd=d;bk=k-1;}}
+      i=bk;
+    }
+    c.vs.splice(i,1);return true;
+  }
+  if(c.vs){const bs=condBase(c,a,b,40);c.via={x:bs[20][0],y:bs[20][1]};c.vs=null;return true;}
+  if(c.via){c.via=null;delete c.auto;return true;}
+  return false;
+}
 function setVia(c,vi,x,y){
   delete c.auto;
   if(!vi){c.via={x:x,y:y};return;}
@@ -2059,11 +2121,70 @@ function extendPair(rows){
   });
   return [{x,z,u,v,hits,width:rows.reduce((n,r)=>n+2*r.rad+.45,0),height:Math.max(...rows.map(r=>r.fy+r.rad))+.35,inherit:{x:anchor.x,z:anchor.z}}];
 }
-function strapFloor(rows,probe=false,anchors=null){
+// Tronc commun dessiné : courbe lissée passant par le centre de chaque trait, prolongée de 90 cm à chaque bout.
+function strapTrunk(anchors){
+  const cl=[];
+  for(const a of anchors){
+    const c=a.k!==undefined?cl.find(c=>c.k===a.k):cl.find(c=>c.k===undefined&&Math.hypot(c.x-a.x,c.z-a.z)<40);
+    if(c){c.n++;c.sx+=a.x;c.sz+=a.z;c.x=c.sx/c.n;c.z=c.sz/c.n;}else cl.push({k:a.k,x:a.x,z:a.z,sx:a.x,sz:a.z,n:1});
+  }
+  if(cl.length<2)return null;
+  let A=cl[0],B=cl[1],dm=-1;
+  for(const p of cl)for(const q of cl){const d=Math.hypot(p.x-q.x,p.z-q.z);if(d>dm){dm=d;A=p;B=q;}}
+  if(dm<45)return null;
+  const ax=B.x-A.x,az=B.z-A.z;
+  cl.sort((p,q)=>((p.x-A.x)*ax+(p.z-A.z)*az)-((q.x-A.x)*ax+(q.z-A.z)*az));
+  const P=cl.map(c=>({x:c.x,z:c.z}));
+  const ext=(p,q)=>{const l=Math.hypot(p.x-q.x,p.z-q.z)||1;return {x:p.x+(p.x-q.x)/l*90,z:p.z+(p.z-q.z)/l*90};};
+  P.unshift(ext(P[0],P[1]));P.push(ext(P[P.length-1],P[P.length-2]));
+  let pts=[];
+  for(let i=1;i<P.length;i++){
+    const l=Math.hypot(P[i].x-P[i-1].x,P[i].z-P[i-1].z),n=Math.max(1,Math.ceil(l/4));
+    for(let k=(i>1?1:0);k<=n;k++)pts.push({x:P[i-1].x+(P[i].x-P[i-1].x)*k/n,z:P[i-1].z+(P[i].z-P[i-1].z)*k/n});
+  }
+  for(let pass=0;pass<3;pass++)pts=pts.map((p,i)=>{
+    if(i<4||i>pts.length-5)return p;
+    let x=0,z=0;for(let k=-4;k<=4;k++){x+=pts[i+k].x;z+=pts[i+k].z;}
+    return {x:x/9,z:z/9};
+  });
+  pts.need=dm*.85;
+  return pts;
+}
+function strapFloor(rows,probe=false,anchors=null,trunkOnly=false){
   if(rows.length<2)return [];
   const ref=rows[0].dn, floor=(r,p)=>Math.abs(p.y-r.fy)<.08;
   let run=[],best=[];
-  for(let i=1;i<ref.length-1;i++){
+  const trunk=anchors?.length>=2?strapTrunk(anchors):null;
+  if(trunk){
+    for(let i=1;i<trunk.length-1;i++){
+      const p=trunk[i],a=trunk[i-1],b=trunk[i+1],len=Math.hypot(b.x-a.x,b.z-a.z);
+      if(len<.01){run=[];continue;}
+      const u=(b.x-a.x)/len,v=(b.z-a.z)/len;
+      const hits=rows.map(r=>{
+        let hit=null;
+        for(let j=1;j<r.dn.length;j++){
+          const A=r.dn[j-1],B=r.dn[j];
+          if(!floor(r,A)||!floor(r,B))continue;
+          const x=B.x-A.x,z=B.z-A.z,h=x*u+z*v;
+          if(Math.abs(h)<Math.max(.001,.55*Math.hypot(x,z)))continue;
+          const t=((p.x-A.x)*u+(p.z-A.z)*v)/h;
+          if(t<-.00001||t>1.00001)continue;
+          const d=(A.z-p.z+t*z)*u-(A.x-p.x+t*x)*v;
+          if(Math.abs(d)<220&&(!hit||Math.abs(d)<Math.abs(hit.d)))hit={j:j-1+t,d};
+        }
+        return hit;
+      });
+      if(hits.some((h,k)=>!h||rows[k].fixed?.some(j=>Math.abs(h.j-j)<=2))){run=[];continue;}
+      const prev=run[run.length-1],ds=prev?Math.hypot(p.x-prev.x,p.z-prev.z):0;
+      if(prev&&(hits.some((h,k)=>Math.abs(h.d-prev.hits[k].d)>ds*2.5+1||
+        (run.length>1&&(h.j-prev.hits[k].j)*(prev.hits[k].j-run[run.length-2].hits[k].j)<=0))))run=[];
+      run.push({x:p.x,z:p.z,u,v,hits,s:run.length?prev.s+ds:0});
+      if(!best.length||run.at(-1).s>best.at(-1).s)best=run;
+    }
+  }
+  if(trunk&&best.length&&best.at(-1).s<trunk.need)best=[];
+  if(trunk&&!best.length&&trunkOnly)return probe?0:[];
+  if(!best.length)for(let i=1;i<ref.length-1;i++){
     const p=ref[i],a=ref[i-1],b=ref[i+1],len=Math.hypot(b.x-a.x,b.z-a.z);
     if(!floor(rows[0],p)||len<.01){run=[];continue;}
     const u=(b.x-a.x)/len,v=(b.z-a.z)/len;
@@ -2102,7 +2223,7 @@ function strapFloor(rows,probe=false,anchors=null){
     const part=best.filter(q=>q.s>=lo&&q.s<=hi);
     if(part.length>2&&part.at(-1).s-part[0].s>=45){const s0=part[0].s;best=part.map(q=>({...q,s:q.s-s0}));anchS=ss.map(s=>s-s0);}
   }
-  const total=best.at(-1).s,fade=anchS?Math.min(fadeW,total*.45):Math.min(32,total*.27), order=rows.map((r,k)=>({k,d:best.reduce((n,q)=>n+q.hits[k].d,0)/best.length})).sort((a,b)=>a.d-b.d);
+  const total=best.at(-1).s,fade=anchS?Math.max(20,Math.min(fadeW,total*.45,Math.min(...anchS),total-Math.max(...anchS))):Math.min(32,total*.27), order=rows.map((r,k)=>({k,d:best.reduce((n,q)=>n+q.hits[k].d,0)/best.length})).sort((a,b)=>a.d-b.d);
   if(rows.length===2){
     for(const q of [best[0],best.at(-1)]){
       const drops=rows.map((r,k)=>switchDrop(r,q.hits[k].j>r.dn.length/2));
@@ -4214,9 +4335,9 @@ function redrawConduits(){
     if(label.getAttribute('y')!==String(y+4*U))label.setAttribute('y',y+4*U);
     if(o.c.id!==ui.selC)continue;
     const handles=svg.querySelectorAll('[data-via]');
-    if(o.route||handles.length!==(condLong(o.c)?2:1))return redrawPlan();
+    if(o.route||handles.length!==ctrlList(o.c).length)return redrawPlan();
     for(const handle of handles){
-      const p=(o.auto?o.base:o.pts)[viaIdx(+handle.dataset.vi)];
+      const p=ctrlXY(o.c,+handle.dataset.vi,o.auto?o.base:o.pts);
       for(const node of [handle.previousElementSibling,handle]){
         node.setAttribute('cx',p[0]);node.setAttribute('cy',p[1]);
       }
@@ -4336,7 +4457,7 @@ function planSVG(){
   }
   const sc=ui.selC&&cps.find(o=>o.c.id===ui.selC);
   if(sc&&!sc.route&&cm&&ui.stage==='idle'){
-    (condLong(sc.c)?[1,2]:[0]).forEach(vi=>{const m=(sc.auto?sc.base:sc.pts)[viaIdx(vi)];
+    ctrlList(sc.c).forEach(vi=>{const m=ctrlXY(sc.c,vi,sc.auto?sc.base:sc.pts);
       s+='<circle class="via" cx="'+m[0]+'" cy="'+m[1]+'" r="'+u(8)+'"/><circle class="hhit" data-via="'+sc.c.id+'" data-vi="'+vi+'" cx="'+m[0]+'" cy="'+m[1]+'" r="'+u(18)+'" style="cursor:grab"/>';});
   }
   if(fr){
@@ -4865,6 +4986,7 @@ function condPanel(){
       if(inLamp(sc,id))bl+='<p class="hint">Passage côté '+esc(room(feedFace(sc,sym(id)).r)?.n||'pièce')+' · sortie derrière l’applique</p>';
     }
     if(switchLightPair(sc))bl+='<div class="row" style="margin:4px 0 8px"><button type="button" data-act="routeEntry" data-arg="upper" class="'+(sc.dr?'primary':'ghost')+'">↑ Par le haut</button><button type="button" data-act="routeEntry" data-arg="floor" class="'+(!sc.dr?'primary':'ghost')+'">↓ Par le sol</button><button type="button" class="ghost" data-act="routeEntry" data-arg="reset">Recentrer</button></div>';
+    {const nc=ctrlList(sc).length,can=!!(sc.vs||sc.via);bl+='<div class="row" style="margin:4px 0 8px;align-items:center;flex-wrap:nowrap"><span class="f" style="flex:1;margin:0">Points de contrôle · '+nc+'</span><button type="button" class="ghost" data-act="ctrlMinus" aria-label="Retirer un point de contrôle"'+(can?'':' disabled')+' style="min-width:56px">−</button><button type="button" class="ghost" data-act="ctrlPlus" aria-label="Ajouter un point de contrôle"'+(nc>=CTRL_MAX?' disabled':'')+' style="min-width:56px">+</button></div>';}
     bl+='<div class="card"><h3>Repérage de la gaine '+(i+1)+'</h3><span class="f">Nom</span><input type="text" id="cname" maxlength="14" value="'+esc(sc.name||('G'+(i+1)))+'" aria-label="Nom de la gaine"><p class="bad" id="cwarn" role="alert" style="margin:4px 0 0"></p>'
       +'<span class="f">Couleur de repérage</span><div class="swatches">'+CCOL.map((c,k)=>'<button type="button" class="'+(k===(sc.color||0)?'on':'')+'" style="background:'+c+'" data-act="ccol" data-arg="'+k+'" aria-label="Couleur '+CNAME[k]+'"></button>').join('')+'</div>'
       +'<span class="f">Contenu</span><div class="seg sm"><button type="button" data-act="cmode" data-arg="fils" class="'+(sp.mode==='fils'?'on':'')+'">Fils</button><button type="button" data-act="cmode" data-arg="cable" class="'+(sp.mode==='cable'?'on':'')+'">Câble</button></div><div style="margin-top:10px">'+(sp.mode==='fils'?wiresUI(sp):cableUI(sp))+'</div>'
@@ -6274,7 +6396,9 @@ function init3d(){
         }
       };
       let bez;
-      if(cp.c.vs&&cp.c.vs.length===2){
+      if(cp.c.vs&&cp.c.vs.length>2){
+        bez=new THREE.CatmullRomCurve3([Fa.clone()].concat(cp.c.vs.map(function(q){return new V(q.x,fy,q.y);}),[Fb.clone()]),false,'centripetal');
+      }else if(cp.c.vs&&cp.c.vs.length===2){
         const kk=cubicCtrl({x:Fa.x,y:Fa.z},{x:cp.pts[12][0],y:cp.pts[12][1]},{x:cp.pts[28][0],y:cp.pts[28][1]},{x:Fb.x,y:Fb.z});
         bez=new THREE.CubicBezierCurve3(Fa.clone(),new V(kk[0].x,fy,kk[0].y),new V(kk[1].x,fy,kk[1].y),Fb.clone());
       }else bez=new THREE.QuadraticBezierCurve3(Fa.clone(),new V(2*Mh.x-(Fa.x+Fb.x)/2,fy,2*Mh.z-(Fa.z+Fb.z)/2),Fb.clone());
@@ -6430,8 +6554,8 @@ function init3d(){
         hh.position.copy(hv.position); condG.add(hh); condHandles.push({cid:cp.c.id,vi:-1,hit:hh,ea0:ea[0].clone(),eb0:eb[0].clone(),Fa:Fa.clone(),Fb:Fb.clone()});
       }
       if(!tube.pins&&sel&&inter3&&!direct&&!drOn){
-        (pair&&!cp.c.via&&!cp.c.vs&&Math.hypot(Fa.x-Fb.x,Fa.z-Fb.z)<44?[0]:condLong(cp.c)?[1,2]:[0]).forEach(function(vi){
-          const m=(cp.auto?cp.base:cp.pts)[viaIdx(vi)], hv=new THREE.Mesh(new THREE.SphereGeometry(1.95,28,20),new THREE.MeshBasicMaterial({color:0xE8590C,depthTest:false}));
+        (pair&&!cp.c.via&&!cp.c.vs&&Math.hypot(Fa.x-Fb.x,Fa.z-Fb.z)<44?[0]:ctrlList(cp.c)).forEach(function(vi){
+          const m=ctrlXY(cp.c,vi,cp.auto?cp.base:cp.pts), hv=new THREE.Mesh(new THREE.SphereGeometry(1.95,28,20),new THREE.MeshBasicMaterial({color:0xE8590C,depthTest:false}));
           hv.renderOrder=30; if(pair||exteriorLamps.length){const score=v=>Math.hypot(v.x-m[0],v.z-m[1],v.y-fy);hv.position.copy(dn.reduce((best,v)=>score(v)<score(best)?v:best));}else hv.position.set(m[0],fy+4,m[1]); condG.add(hv);
           const hh=new THREE.Mesh(new THREE.SphereGeometry(15,8,6),pickMaterial());
           hh.position.copy(hv.position); condG.add(hh); condHandles.push({cid:cp.c.id,vi:vi,hit:hh,ea0:ea[0].clone(),eb0:eb[0].clone(),Fa:Fa.clone(),Fb:Fb.clone()});
@@ -6484,21 +6608,30 @@ function init3d(){
         if(groupDrag)(groupDrag.leads||(groupDrag.leads=new Map())).set(id,lead);
         if(lead)rows.unshift(rows.splice(lead,1)[0]);
         const anchors=id===null?(ui.strokes||[]).flatMap(s=>s.pts).concat(mergedGroups().flatMap(g=>strapMembers(g).flatMap(c=>c.strapAt?.[g]||[]))):rows.flatMap(r=>r.c.strapAt?.[id]||[]).filter((a,i,arr)=>arr.findIndex(b=>b.x===a.x&&b.z===a.z)===i);
-        let bands=strapFloor(rows,false,anchors);
+        let bands=strapFloor(rows,false,anchors,true);
         // Les gaines croisées par un trait mais qui ne partagent pas le même couloir sont écartées du groupe.
-        if(!bands.length&&anchors.length&&rows.length>2){
-          let cur=rows.slice();
-          while(cur.length>2&&!bands.length){
-            let bk=-1,bs=-1;
-            for(let k=0;k<cur.length;k++){const sp=strapFloor(cur.filter((_,i)=>i!==k),true,anchors);if(sp>bs){bs=sp;bk=k;}}
-            cur.splice(bk,1);
-            bands=strapFloor(cur,false,anchors);
-          }
-          if(bands.length){
-            const out=rows.length-cur.length;rows=cur;
-            if(id===null){ui.straps=ui.straps.filter(i=>rows.some(r=>r.c.id===i));ui.msg=out+(out>1?' gaines ne suivent pas le même couloir : retirées.':' gaine ne suit pas le même couloir : retirée.');}
+        if(!bands.length&&anchors.length){
+          const pr=strict=>{
+            let cur=rows.slice();
+            for(;;){
+              if(strapFloor(cur,true,anchors,strict)>=45)return cur;
+              if(cur.length<=2)return null;
+              let bk=-1,bs=-1;
+              for(let k=0;k<cur.length;k++){const sp=strapFloor(cur.filter((_,i)=>i!==k),true,anchors,strict);if(sp>bs){bs=sp;bk=k;}}
+              cur.splice(bk,1);
+            }
+          };
+          const A=pr(true),B=pr(false),pick=A&&(!B||A.length>=B.length)?[A,true]:B?[B,false]:null;
+          if(pick){
+            const [cur,strict]=pick;
+            bands=strapFloor(cur,false,anchors,strict);
+            if(bands.length){
+              const out=rows.length-cur.length;rows=cur;
+              if(out&&id===null){ui.straps=ui.straps.filter(i=>rows.some(r=>r.c.id===i));ui.msg=out+(out>1?' gaines ne suivent pas le même couloir : retirées.':' gaine ne suit pas le même couloir : retirée.');}
+            }
           }
         }
+        if(!bands.length&&anchors.length)bands=strapFloor(rows,false,anchors);
         if(!bands.length)bands=extendPair(rows);
         for(const r of joined)if(joinStrapRun(r,bands))rows.push(r);
         if(bands.length){
@@ -7010,7 +7143,7 @@ function init3d(){
       if(condEnds.length&&!ui.clock){aim(e,true); for(let ei=0;ei<condEnds.length;ei++){const ce=condEnds[ei]; if(ray.intersectObject(ce.hit,false).length){mode='endmv'; endC=ce.cid; endE=ce.end; return;}}}
       if(condHandles.length&&!ui.clock){aim(e,true); for(let hi=0;hi<condHandles.length;hi++){const ch=condHandles[hi]; if(ray.intersectObject(ch.hit,false).length){
         if(ch.group||ch.free){const start=floorHit(e);if(start){groupDrag={...ch,start};mode='group';}return;}
-        viaHd=ch; viaY0=e.clientY; if(ch.vi<0){mode='drh'; viaId=ch.cid; return;} mode='via'; viaId=ch.cid; viaVi=ch.vi; const o=cpaths().find(function(x){return x.c.id===viaId;}), ix=viaIdx(viaVi); const grab=switchLightPair(cond(viaId))&&floorHit(e);viaOff=grab&&o?[grab.x-o.base[ix][0],grab.y-o.base[ix][1]]:o&&!o.auto?[o.pts[ix][0]-o.base[ix][0],o.pts[ix][1]-o.base[ix][1]]:[0,0]; return;}}}
+        viaHd=ch; viaY0=e.clientY; if(ch.vi<0){mode='drh'; viaId=ch.cid; return;} mode='via'; viaId=ch.cid; viaVi=ch.vi; const o=cpaths().find(function(x){return x.c.id===viaId;}), ix=viaIdx(viaVi); const grab=switchLightPair(cond(viaId))&&floorHit(e);viaOff=o&&o.c.vs&&o.c.vs.length>2?[0,0]:grab&&o?[grab.x-o.base[ix][0],grab.y-o.base[ix][1]]:o&&!o.auto?[o.pts[ix][0]-o.base[ix][0],o.pts[ix][1]-o.base[ix][1]]:[0,0]; return;}}}
       aim(e,true);
       if(ui.strapAdd){
         tapBand=ray.intersectObjects(bandPick,false)[0]?.object.userData.group;
@@ -7189,17 +7322,7 @@ function init3d(){
     }
     camMove(e,p); ptrs[e.pointerId]={x:e.clientX,y:e.clientY}; drawNow(false);
   });
-  function addCtrl(c){
-    const a=ptPos(c.a),b=ptPos(c.b);if(!a||!b)return false;
-    let p12,p28;
-    const ro=c.auto&&lastAuto3&&lastAuto3.get(c.id);
-    if(ro&&ro.length>3){
-      const L=[0];for(let i=1;i<ro.length;i++)L.push(L[i-1]+Math.hypot(ro[i].x-ro[i-1].x,ro[i].y-ro[i-1].y));
-      const at=f=>{const d=L[L.length-1]*f;let i=1;while(i<ro.length-1&&L[i]<d)i++;const k=Math.max(0,Math.min(1,(d-L[i-1])/((L[i]-L[i-1])||1)));return {x:ro[i-1].x+(ro[i].x-ro[i-1].x)*k,y:ro[i-1].y+(ro[i].y-ro[i-1].y)*k};};
-      p12=at(.3);p28=at(.7);
-    }else{const bs=condBase(c,a,b,40);p12={x:bs[12][0],y:bs[12][1]};p28={x:bs[28][0],y:bs[28][1]};}
-    delete c.auto;c.vs=[p12,p28];c.via=null;return true;
-  }
+  function addCtrl(c){return ctrlPlus(c,c.auto&&lastAuto3&&lastAuto3.get(c.id));}
   function cancelStroke(){stroke=null;if(strokeEl)strokeEl.remove();strokeEl=null;}
   // Un trait dessiné en travers des gaines : retient les gaines croisées et les points de croisement.
   function endStroke(s){
@@ -7241,7 +7364,8 @@ function init3d(){
     if(!hit.size){ui.msg='Le trait ne croise aucune gaine.';render();return;}
     pts.sort((a,b)=>a.t-b.t);
     ui.straps=Array.from(new Set((ui.straps||[]).concat([...hit.keys()])));
-    (ui.strokes||(ui.strokes=[])).push({pts:pts.map(({x,z})=>({x:Math.round(x*10)/10,z:Math.round(z*10)/10}))});
+    const sk=Math.floor(Math.random()*1e9);
+    (ui.strokes||(ui.strokes=[])).push({pts:pts.map(({x,z})=>({x:Math.round(x*10)/10,z:Math.round(z*10)/10,k:sk}))});
     strapReady=false;ui.msg='';ui.keepSc=true;render();
   }
   const up=function(e){
@@ -7273,7 +7397,7 @@ function init3d(){
     if(mode==='endmv'){mode='cam'; const id=pickSym(e), c=cond(endC); setEndHov(null); if(id&&c&&e.type==='pointerup'&&id!==c[endE]){ui.redo={cid:c.id,end:endE}; ui.a=c.a; onPoint(id);} else drawNow(); return;}
     if(mode==='via'&&viaVi>0&&e.type==='pointerup'&&Math.hypot(e.clientX-sx0,e.clientY-viaY0)<6){
       const c0=cond(viaId);
-      if(c0&&c0.vs){const a0=ptPos(c0.a),b0=ptPos(c0.b),bs=condBase(c0,a0,b0,40);c0.via={x:bs[20][0],y:bs[20][1]};c0.vs=null;ui.msg='Point de contrôle retiré.';}
+      if(c0&&c0.vs){ctrlMinus(c0,c0.vs.length>2?viaVi-1:null);ui.msg='Point de contrôle retiré.';}
       mode='cam';save();render();return;
     }
     if(mode==='via'||mode==='wo'||mode==='drh'||mode==='drsw'){mode='cam'; save(); render(); return;}
@@ -7291,7 +7415,7 @@ function init3d(){
   };
   cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up); cv.addEventListener('lostpointercapture',up);
   cv.addEventListener('wheel',function(e){e.preventDefault(); st.dist=clamp(st.dist*(1+e.deltaY*.001),span*.35,Math.max(span*4,fit*1.3)); drawNow(false);},{passive:false});
-  T3={laneArm:function(){return laneArm;},foot:function(cid,id){return footMemo[cid+'|'+id]||null;},lanes:()=>laneControls,hands:function(){return condHandles.map(function(q){return {cid:q.cid,vi:q.vi,p:q.hit.position.clone(),ea:q.ea0,eb:q.eb0,fa:q.Fa,fb:q.Fb};});},hpos:function(){return condHandle?condHandle.hit.position:null;},sp:function(id){return symG[id]?symG[id].getWorldPosition(new THREE.Vector3()):null;},ends:function(){return condEnds.map(function(q){return {cid:q.cid,end:q.end,p:q.hit.position.clone()};});},renderer:renderer,scene:scene,draw:()=>drawNow(false),st:st,fit:fit,span:span,cx:cx,cz:cz,proj:function(x,y,z){const v=new THREE.Vector3(x,y,z).project(camera), b=cv.getBoundingClientRect(); return {x:b.left+(v.x*.5+.5)*b.width,y:b.top+(-v.y*.5+.5)*b.height};}};
+  T3={lastAuto3:function(){return lastAuto3;},laneArm:function(){return laneArm;},foot:function(cid,id){return footMemo[cid+'|'+id]||null;},lanes:()=>laneControls,hands:function(){return condHandles.map(function(q){return {cid:q.cid,vi:q.vi,p:q.hit.position.clone(),ea:q.ea0,eb:q.eb0,fa:q.Fa,fb:q.Fb};});},hpos:function(){return condHandle?condHandle.hit.position:null;},sp:function(id){return symG[id]?symG[id].getWorldPosition(new THREE.Vector3()):null;},ends:function(){return condEnds.map(function(q){return {cid:q.cid,end:q.end,p:q.hit.position.clone()};});},renderer:renderer,scene:scene,draw:()=>drawNow(false),st:st,fit:fit,span:span,cx:cx,cz:cz,proj:function(x,y,z){const v=new THREE.Vector3(x,y,z).project(camera), b=cv.getBoundingClientRect(); return {x:b.left+(v.x*.5+.5)*b.width,y:b.top+(-v.y*.5+.5)*b.height};}};
   if(window.ResizeObserver){T3.ro=new ResizeObserver(size); T3.ro.observe(box);}
   size();
   if(TST&&shutterViews.length){
@@ -8080,7 +8204,7 @@ function startP(e,info){
   if(info.k==='via'){
     const o=conduitPaths().find(x=>x.c.id===info.id);
     const ix=viaIdx(info.vi||0); pd.vi=info.vi||0;
-    pd.off=o&&!o.auto?[o.pts[ix][0]-o.base[ix][0],o.pts[ix][1]-o.base[ix][1]]:[0,0];
+    pd.off=o&&!o.auto&&!(o.c.vs&&o.c.vs.length>2)?[o.pts[ix][0]-o.base[ix][0],o.pts[ix][1]-o.base[ix][1]]:[0,0];
   }
   if(info.k==='new')updNew(e);
   bindP();
@@ -8498,6 +8622,7 @@ function act(name,arg){
     case 'opw':{
       const o=opn(ui.selO); if(o){const len=wallLen(room(o.r),o.s); o.w=clamp(o.w+(+arg),40,len-o.x); syncLinked(o); save(); render();}
       break;}
+    case 'ctrlPlus':case 'ctrlMinus':{const c=cond(ui.selC);if(c){const ok=name==='ctrlPlus'?ctrlPlus(c,c.auto&&T3&&T3.lastAuto3&&T3.lastAuto3()&&T3.lastAuto3().get(c.id)):ctrlMinus(c);ui.msg=ok?(name==='ctrlPlus'?'Point de contrôle ajouté : glisse-le.':'Point de contrôle retiré.'):(name==='ctrlPlus'?'Maximum '+CTRL_MAX+' points de contrôle.':'Aucun point de contrôle à retirer.');save();render();}break;}
     case 'delBand':{
       const sb=ui.selBand;ui.selBand=null;if(!sb)break;
       const mem=strapMembers(sb.group),at=mem.flatMap(c=>c.strapAt?.[sb.group]||[]);
@@ -9425,7 +9550,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.187';let busy=false,reg;
+(()=>{const VERSION='1.1.188';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
