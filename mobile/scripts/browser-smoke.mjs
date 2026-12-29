@@ -32,15 +32,16 @@ try {
   const screenshots = join(dirname(www),'release-output','screenshots');
   await mkdir(screenshots,{recursive:true});
   await page.screenshot({path:join(screenshots,'01-home-browser-preview.png')});
-  await page.locator('[data-act="startPlan"][data-arg="appart"]').first().click();
+  await page.locator('summary').filter({hasText:'Plans d’exemple'}).click();
+  await page.locator('[data-act="startPlan"][data-arg="appart"]:visible').first().click();
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('elec-sim-v2')||'{}').rooms?.length>0);
   await page.screenshot({path:join(screenshots,'02-plan-browser-preview.png')});
-  const threeToggle = page.locator('[data-act="v3"][data-arg="3d"]').first();
+  const threeToggle = page.locator('[data-act="v3"][data-arg="3d"]:visible').first();
   if (await threeToggle.count()) {
     await threeToggle.click();
-    await page.waitForFunction(()=>document.querySelector('#v3d canvas') !== null,{timeout:15000});
+    await page.waitForFunction(()=>document.querySelector('#v3d canvas') !== null, undefined, {timeout:15000});
     await page.screenshot({path:join(screenshots,'03-3d-browser-preview.png')});
-    await page.locator('[data-act="v3"][data-arg="2d"]').first().click();
+    await page.locator('[data-act="v3"][data-arg="2d"]:visible').first().click();
   }
   await page.reload();
   await page.waitForFunction(()=>window.elecBackup && document.querySelector('#versionBtn'));

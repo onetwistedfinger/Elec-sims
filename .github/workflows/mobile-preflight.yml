@@ -22,8 +22,6 @@ jobs:
           java-version: '21'
       - run: npm install --no-audit --no-fund
       - run: npm run android && npm test
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:browser
       - name: Verify or install Android SDK 36
         run: |
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
@@ -38,7 +36,10 @@ jobs:
       - name: Compile Android test APK and unsigned release bundle
         working-directory: mobile/android
         run: ./gradlew --no-daemon assembleDebug bundleRelease
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: Elec-Sims-Android-preflight
           path: |
@@ -46,6 +47,7 @@ jobs:
             mobile/android/app/build/outputs/bundle/release/*.aab
             mobile/package-lock.json
             mobile/release-output/screenshots/*.png
+          retention-days: 7
           if-no-files-found: error
   ios:
     runs-on: macos-26
@@ -80,4 +82,5 @@ jobs:
             mobile/release-output/Elec-Sims-iOS-Simulator.zip
             mobile/release-output/Elec-Sims-unsigned.ipa
             mobile/package-lock.json
+          retention-days: 7
           if-no-files-found: error
