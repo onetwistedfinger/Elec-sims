@@ -4307,7 +4307,7 @@ function planSVG(){
     if(M==='test'&&p.kind==='interrupteur')icon='<circle r="'+u(16)+'" fill="transparent"/>'+icon;
     s+='<g class="pt'+(isA?' isA':'')+(ps?' psel':'')+'" data-pt="'+p.id+'" transform="translate('+p.x+' '+p.y+')"><circle class="ring" r="'+u(17)+'"/>'+icon;
     if(isA)s+='<circle class="tag" cy="'+u(-26)+'" r="'+u(10)+'"/><text class="tagt" y="'+u(-22)+'" style="'+fs(12)+'">A</text>';
-    {const lb=labels.get(p.id); if(lb&&!(M==='test'&&ui.hideSwitchNames&&p.kind==='interrupteur'))s+='<text class="pn" x="'+u(15)+'" y="'+u(4)+'" style="'+fs(11)+'">'+lb+'</text>';}
+    {const lb=labels.get(p.id); if(lb&&!(M==='test'&&ui.hideDeviceNames))s+='<text class="pn" x="'+u(15)+'" y="'+u(4)+'" style="'+fs(11)+'">'+lb+'</text>';}
     if(wirable(p.id)&&wireStat(p.id).ok)s+=badge(u(10),u(-10),u(M==="3d"?3.5:7));
     s+='</g>';
   });
@@ -4978,7 +4978,7 @@ function renderPlan(){
     view.innerHTML=tabs+''
       +(data.placed.some(function(p){return p.t==='tele';})?'<p class="hint">'+data.placed.filter(function(p){return p.t==='tele';}).map(function(p){return esc(symLabel(p.id))+' : contact '+(ui.tele&&ui.tele[p.id]?'fermé':'ouvert');}).join(' · ')+'</p>':'')
       +(ui.mm?mmCard():'')
-      +'<div class="v3wrap"><div class="v3d" id="v3d" role="img" aria-label="Maquette 3D du test"></div>'+v3tools()+'<div class="test-overlay">'+(testControls&&!ui.hideSwitchNames?'<span class="test-name">'+esc(symLabel(ui.tsw))+'</span>':'')+testControls+'</div></div>';
+      +'<div class="v3wrap"><div class="v3d" id="v3d" role="img" aria-label="Maquette 3D du test"></div>'+v3tools()+'<div class="test-overlay">'+(testControls&&!ui.hideDeviceNames?'<span class="test-name">'+esc(symLabel(ui.tsw))+'</span>':'')+testControls+'</div></div>';
     if(ui.v3)init3d();
     else{
       const wrapper=view.querySelector('.v3wrap'),overlay=wrapper.querySelector('.test-overlay');
@@ -5937,7 +5937,7 @@ function init3d(){
   data.placed.forEach(function(p){
     const r=room(p.r); if(!r)return;
     const g=symObj(p.t,false,!TST||!LIT[p.id],p.k,p); g.userData.id=p.id; hitSph(g,p.t==='interrupteur'&&SK>1?5:p.t==='tableau'?34:15); const pos=displaySwitches.get(p.id)||p; placeSym(g,r,p.s,pos.x,pos.h,p.o); g.scale.setScalar(p.t==='interrupteur'?SK:SKT(p.t)*(p.t==='bd'?BDS:1)); if(p.t==='bd')g.scale.z*=.5; scene.add(g); symG[p.id]=g;
-    const lb=symLabel(p.id), wsx=wirable(p.id)?wireStat(p.id):null; if(lb&&!(TST&&ui.hideSwitchNames&&p.t==='interrupteur'))tags.push({id:p.id,sw:p.t==='interrupteur'?p:null,t:lb+(wsx&&wsx.ok?' ✓':''),y:0,ok:!!(wsx&&wsx.ok)});
+    const lb=symLabel(p.id), wsx=wirable(p.id)?wireStat(p.id):null; if(lb)tags.push({id:p.id,sw:p.t==='interrupteur'?p:null,t:lb+(wsx&&wsx.ok?' ✓':''),y:0,ok:!!(wsx&&wsx.ok)});
   });
   data.points.forEach(function(q){
     const g=symObj(q.t==='dcl'?'dcl':'bd',false,!TST||!LIT[q.id]); g.userData.id=q.id; hitSph(g,q.t==='bd'?16:18); g.rotation.x=Math.PI/2; g.position.set(q.x,q.t==='bd'?BDY:H-4,q.y);
@@ -6703,7 +6703,12 @@ function init3d(){
   const hud=document.createElement('div'); hud.className='v3hud'; hud.hidden=true; box.appendChild(hud);
   const lbls=[];
   const mkLbl=function(text,cls,pos){const el=document.createElement('div'); el.className='dl '+(cls||''); el.textContent=text; ov.appendChild(el); const o={el:el,p:pos}; lbls.push(o); return o;};
-  tags.forEach(function(t){const g=symG[t.id]; if(!g)return; const p=g.position.clone(); p.y+=t.y; const label=mkLbl(t.t,'tag'+(t.ok?' ok':''),p);
+  tags.forEach(function(t){
+    if(TST&&ui.hideDeviceNames){
+      if(!t.ok)return;
+      t.t='✓';
+    }
+    const g=symG[t.id]; if(!g)return; const p=g.position.clone(); p.y+=t.y; const label=mkLbl(t.t,'tag'+(t.ok?' ok':''),p);
     if(t.sw){
       const h=switchHalf(t.sw,1)[1];
       label.group=g; label.corners=[];
@@ -8316,7 +8321,7 @@ function act(name,arg){
         render();
       }
       break;}
-    case 'hideSwitchNames':ui.hideSwitchNames=!ui.hideSwitchNames;render();break;
+    case 'hideDeviceNames':ui.hideDeviceNames=!ui.hideDeviceNames;render();break;
     case 'hideTubes':ui.hideTubes=!ui.hideTubes;render();break;
     case 'nof':ui.nof=!ui.nof;render();break;
     case 'd3':ui.d3=ui.d3===false?true:false;render();break;
@@ -9119,8 +9124,8 @@ function viewportBar(expand,detail=false){
  const names=ui.mode==='test'&&!detail;
  if(trash||lock||names){
    const actions=document.createElement('div');actions.className='editActions';
-   if(names)actions.innerHTML=iconBtn('hideSwitchNames',undefined,ui.hideSwitchNames?'namesOff':'names',
-     ui.hideSwitchNames?'Afficher les noms des interrupteurs':'Masquer les noms des interrupteurs',{on:!!ui.hideSwitchNames});
+   if(names)actions.innerHTML=iconBtn('hideDeviceNames',undefined,ui.hideDeviceNames?'namesOff':'names',
+     ui.hideDeviceNames?'Afficher les noms des appareils':'Masquer les noms des appareils',{on:!!ui.hideDeviceNames});
    if(trash)actions.append(trash);
    if(lock)actions.append(lock);
    actions.append(expand);bar.append(actions);
@@ -9368,7 +9373,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.185';let busy=false,reg;
+(()=>{const VERSION='1.1.186';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
