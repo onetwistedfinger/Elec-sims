@@ -44,3 +44,9 @@ Current interface: French. Elec Sims is a learning tool, not a certification or 
 
 ## Review notes (draft)
 No login is required. This is a standalone interactive design/simulation tool, with its app code and 3D library installed on device. Try creating a plan, switching between 2D and 3D, adding an electrical component, then testing a sample circuit. Parameters allow import/export of a plan library through the platform's native sharing interface.
+
+## Artwork prepared
+- app-icon-1024.png: Apple icon based on existing app branding (1024×1024, opaque).
+- app-icon-512.png: existing Google Play icon (512×512).
+- feature-graphic-1024x500.png: draft Google Play feature graphic (1024×500, opaque). This is an illustration, not an app screenshot.
+- Native device screenshots still required; browser previews exist in the successful Android workflow artifact.

@@ -20,7 +20,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npm run android && npm test
       - name: Verify or install Android SDK 36
         run: |
@@ -61,7 +61,7 @@ jobs:
           node-version: '22'
       - run: xcodebuild -version && xcodebuild -showsdks
       - run: gem list -i xcodeproj || sudo gem install xcodeproj --no-document
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npm run ios && npm test
       - name: Compile iOS Simulator app without signing
         run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath release-output/derived CODE_SIGNING_ALLOWED=NO build

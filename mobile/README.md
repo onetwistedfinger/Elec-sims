@@ -8,8 +8,9 @@ This branch wraps the existing root PWA (v1.1.183 at the base commit) with Capac
 - [x] Prepare Capacitor config; proposed application ID com.onetwistedfinger.elecsims (owner must confirm).
 - [x] Local Three.js r128 and bundled web assets, store-managed updates, native backup/image sharing and clipboard.
 - [x] Source marker and JavaScript syntax check; account-free CI build definitions.
-- [ ] CI passes Android debug APK + unsigned Android release AAB, and unsigned iOS simulator app and unsigned device IPA.
-- [ ] Commit generated npm lock after verifying successful build; re-run with npm ci for reproducibility.
+- [x] Android build passed: debug APK and unsigned release AAB; browser smoke test loaded Three.js locally, created a plan, rendered 3D, retained the plan on reload and exported a backup with no remote requests.
+- [ ] iOS simulator and unsigned physical-device IPA builds: wait for a macOS runner.
+- [x] Commit generated npm lock from successful Android run; future runs use npm ci (retest both platforms).
 - [ ] Install and test Android APK on physical phone; verify Android 16 layout/edge-to-edge, Android back behavior, 2D/3D, power simulation, plan autosave, restoration, export/import, file picker, aircraft mode, process kill/relaunch and app update.
 - [ ] Test iOS simulator and real iPhone (requires Xcode on Mac or signed cloud build). Check iPhone safe areas, iPad layout if supported, native share, rotation, keyboard, touch and persistence. Unsigned simulator build cannot be installed on an iPhone.
 - [ ] Verify existing plans migrate via PWA Settings > Export library; native app Settings > Import library. Browser/PWA and native storage are separate. Do not delete the PWA until imported plans have been verified.
@@ -25,7 +26,7 @@ Install Node.js 22+ and Android Studio (with Android SDK 36, Build-Tools 36 and 
 From the repository:
 ```powershell
 cd mobile
-npm install
+npm ci
 npm run android
 npm test
 npx cap open android
@@ -36,7 +37,7 @@ In Android Studio run the debug app on a USB-debuggable Android device or emulat
 Requires macOS, Xcode 26+ with the iOS 26+ SDK, simulator runtime and the xcodeproj Ruby gem:
 ```sh
 cd mobile
-npm install
+npm ci
 gem install xcodeproj
 npm run ios
 npm test
