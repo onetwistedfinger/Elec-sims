@@ -7396,9 +7396,7 @@ function init3d(){
     if(mode==='person'){mode='cam'; drawNow(); return;}
     if(mode==='endmv'){mode='cam'; const id=pickSym(e), c=cond(endC); setEndHov(null); if(id&&c&&e.type==='pointerup'&&id!==c[endE]){ui.redo={cid:c.id,end:endE}; ui.a=c.a; onPoint(id);} else drawNow(); return;}
     if(mode==='via'&&viaVi>0&&e.type==='pointerup'&&Math.hypot(e.clientX-sx0,e.clientY-viaY0)<6){
-      const c0=cond(viaId);
-      if(c0&&c0.vs){ctrlMinus(c0,c0.vs.length>2?viaVi-1:null);ui.msg='Point de contrôle retiré.';}
-      mode='cam';save();render();return;
+      mode='cam';drawNow();return;
     }
     if(mode==='via'||mode==='wo'||mode==='drh'||mode==='drsw'){mode='cam'; save(); render(); return;}
     if(mode==='move'){mode='cam'; save(); render(); return;}
@@ -7410,7 +7408,7 @@ function init3d(){
     if(mode==='cam'&&tapSel&&!moved&&e.type==='pointerup'&&Object.keys(ptrs).length===0){
       const sb=tapSel;tapSel=null;ui.selBand=ui.selBand&&ui.selBand.group===sb.group&&ui.selBand.x===sb.x&&ui.selBand.z===sb.z?null:sb;ui.selC=null;ui.selS=null;ui.msg='';render();return;
     }
-    if(mode==='cam'&&tapC&&!moved&&e.type==='pointerup'&&Object.keys(ptrs).length===0){if(ui.straps){const cid=tapC;tapC=null;act('selC',cid);return;}if(ui.selC===tapC&&ui.stage==='idle'){const c0=cond(tapC);if(c0&&!c0.vs&&addCtrl(c0)){tapC=null;ui.msg='Point de contrôle ajouté : glisse-le ; touche-le pour le retirer.';save();render();return;}}ui.selC=ui.selC===tapC?null:tapC; ui.selBand=null; ui.selS=null; ui.msg=''; tapC=null; render(); return;}
+    if(mode==='cam'&&tapC&&!moved&&e.type==='pointerup'&&Object.keys(ptrs).length===0){if(ui.straps){const cid=tapC;tapC=null;act('selC',cid);return;}ui.selC=ui.selC===tapC?null:tapC; ui.selBand=null; ui.selS=null; ui.msg=''; tapC=null; render(); return;}
     mode='cam'; if(ghost)dropGhost(); drawNow();
   };
   cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up); cv.addEventListener('lostpointercapture',up);
@@ -9550,7 +9548,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.188';let busy=false,reg;
+(()=>{const VERSION='1.1.189';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
