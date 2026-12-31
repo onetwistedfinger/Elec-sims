@@ -4955,12 +4955,14 @@ function refreshStrapAdd(){
   strapReady=false;
   render();
 }
+const ICO_SMOOTH='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2.5 19C9 19 8.5 6 12 6s3 13 9.5 13"/><circle cx="12" cy="6" r="2.5" fill="currentColor" stroke="none"/></svg>';
+const ICO_CORNER='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 20 12 6l9.5 14"/><rect x="9.5" y="3.5" width="5" height="5" fill="currentColor" stroke="none"/></svg>';
 function ctrlBar(){
   const sc=ui.selC&&cond(ui.selC),n=sc?ctrlList(sc).length:0,can=!!(sc&&(sc.vs||sc.via));
   const s=sc&&ui.selCtrl&&ui.selCtrl.id===sc.id&&ctrlList(sc).includes(ui.selCtrl.vi)?ui.selCtrl.vi:null;
   const q=s&&sc.vs?sc.vs[s-1]:null,cor=!!(q&&q.k==='c');
   const b=(act,arg,txt,on,dis,al)=>'<button type="button" class="'+(on?'primary':'ghost')+'" data-act="'+act+'"'+(arg?' data-arg="'+arg+'"':'')+(dis?' disabled':'')+' aria-label="'+al+'">'+txt+'</button>';
-  return '<div class="ctrlTools"><span>Points · '+n+'</span>'+b('ctrlMinus','','−',false,!can,'Retirer un point de contrôle')+b('ctrlPlus','','+',false,!sc||(sc.vs&&sc.vs.length>=CTRL_MAX),'Ajouter un point de contrôle')+'<i></i>'+b('ctrlType','s','Bézier',!!s&&!cor,!s,'Point lisse (Bézier)')+b('ctrlType','c','Coin',cor,!s,'Point en coin')+'</div>';
+  return '<div class="ctrlTools"><span>Points · '+n+'</span>'+b('ctrlMinus','','−',false,!can,'Retirer un point de contrôle')+b('ctrlPlus','','+',false,!sc||(sc.vs&&sc.vs.length>=CTRL_MAX),'Ajouter un point de contrôle')+'<i></i>'+b('ctrlType','s',ICO_SMOOTH,!!s&&!cor,!s,'Point lisse (Bézier)')+b('ctrlType','c',ICO_CORNER,cor,!s,'Point en coin')+'</div>';
 }
 function strapBar(){
   const add=ui.strapAdd,active=!!ui.straps;
@@ -9602,7 +9604,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.190';let busy=false,reg;
+(()=>{const VERSION='1.1.191';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
