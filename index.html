@@ -8604,7 +8604,12 @@ function act(name,arg){
     case 'startPlan':if(autoBak()===false)break;data=buildPlan(arg);lvRestore();histReset();save();resetSel();ui.focus=null;ui.mode='rooms';ui.screen='plan';ui.selRoom=data.rooms[0].id;render();window.scrollTo(0,0);break;
     case 'cont':resetSel();ui.focus=null;ui.mode='rooms';ui.screen='plan';ui.selRoom=data.rooms[0]?data.rooms[0].id:null;render();break;
     case 'toStart':snapshotUX();resetSel();ui.focus=null;ui.screen='start';render();break;
-    case 'mode':if(ui.mode==='test'&&arg!=='test'){data.openings.filter(o=>o.shutter).forEach(vrStop);data.placed.filter(isVR).forEach(p=>vrKeys.delete(p));}{const zoom=ui.zv;resetSel();ui.mode=arg;if(zoom)ui.zv={...zoom,k:(ui.focus||'')+'|'+arg};}ui.cw=false;if(ui.screen==='wall'){ui.screen='plan';ui.tool=null;ui.vb=null;ui.ghost=null;}render();break;
+    case 'mode':if(ui.mode==='test'&&arg!=='test'){data.openings.filter(o=>o.shutter).forEach(vrStop);data.placed.filter(isVR).forEach(p=>vrKeys.delete(p));}{const zoom=ui.zv;resetSel();ui.mode=arg;
+      if(data.lesson==='lighting'){
+        if(arg==='syms'&&!lesson2D)ui.v3=true;
+        if(arg==='rooms'||arg==='cond')ui.v3=false;
+      }
+      if(zoom)ui.zv={...zoom,k:(ui.focus||'')+'|'+arg};}ui.cw=false;if(ui.screen==='wall'){ui.screen='plan';ui.tool=null;ui.vb=null;ui.ghost=null;}render();break;
     case 'furnOn':data.furnOn=!data.furnOn;save();render();break;
     case 'rep':data.rep=!data.rep;save();render();break;
     case 'focus':ui.zv=null;ui.focus=ui.selRoom&&room(ui.selRoom)?ui.selRoom:data.rooms[0].id;ui.selRoom=ui.focus;ui.vb=null;render();centerOn('#planBox');break;
@@ -9708,19 +9713,20 @@ function guideButton(){
   b.onclick=firstCircuit;
   return b;
 }
+let lesson2D=false;
 function firstCircuit(){
   if(data.lesson==='lighting'){
     act('cont');
     return;
   }
   const box=helpDialog('Ma première installation');
-  box.innerHTML='<p>Construis deux pièces, installe un éclairage et teste ton interrupteur directement dans l’éditeur.</p><p>Le plan de départ contient une pièce. Suis les repères verts pour ajouter la deuxième. Tu peux quitter le guide et garder ton travail.</p><small>Exercice de simulation uniquement. Ton plan actuel sera conservé.</small><button class="primary">Créer mon plan</button>';
+  box.innerHTML='<p>Crée deux pièces, pose une porte et une fenêtre en 2D, puis installe les appareils en 3D. Termine en câblant et en testant ton éclairage.</p><p>Le plan de départ contient une pièce. Suis les repères verts pour ajouter la deuxième. Tu peux quitter le guide et garder ton travail.</p><small>Exercice de simulation uniquement. Ton plan actuel sera conservé.</small><button class="primary">Créer mon plan</button>';
   box.querySelector('button').onclick=()=>{
     box.parentNode.close();
     if(autoBak()===false)return;
     data=buildPlan('blank');
     data.name='Mon premier éclairage';
-    data.lesson='lighting';
+    data.lesson='lighting';lesson2D=false;
     lvRestore();histReset();resetSel();
     Object.assign(ui,{mode:'rooms',screen:'plan',focus:null,selRoom:data.rooms[0].id,v3:false,lock:false,swk:'sa',tool:null,cut:false,on:{},tp:{},vb:null});
     ux.full=false;ux.size=1;
@@ -9748,7 +9754,8 @@ function updateLesson(){
   const action=(a,arg)=>'[data-act="'+a+'"]'+(arg===undefined?'':'[data-arg="'+CSS.escape(String(arg))+'"]');
   const attr=(name,value)=>'[data-'+name+'="'+CSS.escape(String(value))+'"]';
   function hint(n,text,selector,label,run){
-    coach.querySelector('strong').textContent=n===8?'Éclairage réussi !':n+' / 7 · '+['','Plan','Appareils','Gaines','Tableau','Interrupteur','Lampe','Test'][n];
+    const phase=n==='openings'?2:n===1?1:n+1;
+    coach.querySelector('strong').textContent=phase===9?'Éclairage réussi !':phase+' / 8 · '+['','Plan','Porte et fenêtre','Appareils','Gaines','Tableau','Interrupteur','Lampe','Test'][phase];
     coach.querySelector('div').textContent=text;
     const go=coach.lastChild;
     go.hidden=!run;go.textContent=label||'';go.onclick=run||null;
@@ -9767,19 +9774,41 @@ function updateLesson(){
     const right=view.querySelector('[data-plus^="380|0|"]');
     return hint(1,right?'Touche le + à droite du plan pour créer la deuxième pièce.':'Touche un + extérieur pour ajouter la deuxième pièce.',right?'[data-plus^="380|0|"]':'[data-plus]');
   }
+  const openings=data.openings;
+  const door=openings.find(o=>o.k==='door'&&o.link&&openings.some(m=>m.id===o.link&&m.r!==o.r&&m.k==='door'));
+  const win=openings.find(o=>o.k==='window'&&!o.link&&room(o.r)&&!sharedAt(room(o.r),o.s,o.x+o.w/2));
+  if(!door||!win){
+    if(ui.mode!=='rooms')return mode('openings','rooms','Plan');
+    if(ui.v3)return hint('openings','Passe en 2D pour placer les ouvertures.',action('v3','2d'));
+    const kind=door?'window':'door',name=door?'la fenêtre':'la porte';
+    const where=door?'sur un mur extérieur':'sur le mur qui sépare les deux pièces';
+    const misplaced=openings.some(o=>o.k===kind);
+    if(misplaced)return hint('openings','Déplace '+name+' '+where+' ou annule la pose.',action('undo'));
+    const selected=ui.tool?.t===kind;
+    return hint('openings',selected?'Touche le plan et glisse '+name+' '+where+'.':'Glisse '+name+' '+where+'.',attr('tool','op|'+kind));
+  }
   const sw=data.placed.find(p=>p.t==='interrupteur'&&(!p.k||p.k==='sa'));
   const lamp=data.points.find(p=>p.t==='dcl'),board=data.placed.find(p=>p.t==='tableau');
   const litRoom=lamp&&data.rooms.find(r=>lamp.x>=r.x&&lamp.x<=r.x+r.w&&lamp.y>=r.y&&lamp.y<=r.y+r.h);
-  if(lamp&&(!litRoom||(sw&&sw.r!==litRoom.id)||board?.r===litRoom.id)){
+  const misplaced=lamp&&(!litRoom||(sw&&sw.r!==litRoom.id)||board?.r===litRoom.id);
+  if(!lamp||!sw||!board||misplaced){
     if(ui.mode!=='syms')return mode(2,'syms','Appareils');
+    if(!ui.v3&&!lesson2D)return hint(2,'Passe en 3D pour positionner les appareils.',action('v3','3d'),'Vue 3D',()=>act('v3','3d'));
+    if(ui.v3&&!view.querySelector('#v3d canvas')){
+      if(view.querySelector('#v3d[data-waiting]'))return hint(2,'Chargement de la vue 3D…');
+      return hint(2,'La 3D est indisponible. Réessaie ou continue en 2D.',null,'Continuer en 2D',()=>{lesson2D=true;act('v3','2d')});
+    }
+  }
+  if(misplaced){
     const message=!litRoom?'Replace la lampe dans une pièce.':sw&&sw.r!==litRoom.id?'Place l’interrupteur dans la pièce de la lampe.':'Place le tableau dans l’autre pièce.';
     return hint(2,message+' Déplace l’appareil ou annule la pose.',action('undo'));
   }
   if(!lamp||!sw||!board){
-    if(ui.mode!=='syms')return mode(2,'syms','Appareils');
     const [tool,title,where]=!lamp?['pt|dcl','Lumière plafond','au centre d’une pièce']:!sw?['sym|interrupteur','Interrupteur','sur un mur de la pièce éclairée']:['sym|tableau','Tableau électrique','sur un mur de l’autre pièce'];
     if(lamp&&!sw&&ui.swk&&ui.swk!=='sa')return hint(2,'Choisis « Simple allumage ».',null,'Simple allumage',()=>act('swk','sa'));
-    return hint(2,'Place « '+title+' » '+where+'. Glisse l’icône sur le plan.',attr('tool',tool));
+    if(!ui.v3)return hint(2,'Glisse « '+title+' » '+where+'.',attr('tool',tool));
+    if(ui.tool?.t!==tool.split('|')[1])return hint(2,'En 3D, tourne la vue avec un doigt puis touche « '+title+' ».',attr('tool',tool));
+    return hint(2,!lamp?'Vise le plafond au centre de la pièce avec la fenêtre. Relâche pour poser la lampe.':!sw?'Glisse sur le mur près de la porte, côté lampe. Relâche pour poser l’interrupteur.':'Glisse sur un mur libre de l’autre pièce. Relâche pour fixer le tableau.',attr('tool',tool));
   }
   const has=(c,a,b)=>[c.a,c.b].includes(a.id)&&[c.a,c.b].includes(b.id);
   const wires=['rouge','bleu','vertjaune'];
@@ -9787,6 +9816,7 @@ function updateLesson(){
   const feed=tube(board,sw),out=tube(sw,lamp);
   if(!feed||!out){
     if(ui.mode!=='cond')return mode(3,'cond','Gaines');
+    if(ui.v3)return hint(3,'Reviens en 2D pour tracer les gaines.',action('v3','2d'));
     const [a,b,x,y]=!feed?[board,sw,'le tableau','l’interrupteur']:[sw,lamp,'l’interrupteur','la lampe'];
     if(ui.pre!==0||!['pickA','pickB'].includes(ui.stage))return hint(3,'Choisis « 3 fils » pour relier '+x+' à '+y+'.',action('cpre',0));
     const first=ui.stage==='pickA',rev=ui.a===b.id;
@@ -9911,7 +9941,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.193';let busy=false,reg;
+(()=>{const VERSION='1.1.194';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
