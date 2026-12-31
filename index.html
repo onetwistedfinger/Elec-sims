@@ -226,7 +226,10 @@ dialog.helpBox{box-sizing:border-box;width:min(94vw,460px);max-height:88dvh;over
 #coach .go{grid-column:2;grid-row:1/3;background:#156344;color:white}
 #coach .quit{grid-column:3;grid-row:1/3;background:transparent;color:#185238;font-size:21px}
 #coach button[hidden]{display:none}
-#view .targetStep{outline:3px solid #17985a!important;outline-offset:-3px;background-color:#e1f9ed!important}
+#view .targetStep{outline:3px solid #17985a!important;outline-offset:-3px}
+#view .targetStep:not(.test-face button):not(.tag){background-color:#e1f9ed!important}
+#view .test-face button.targetStep{background:transparent!important;border-radius:12px}
+#view .tag.targetStep{outline-offset:2px;color:white;background:#17643e}
 #view svg .targetStep{outline:none!important;filter:drop-shadow(0 0 3px #14aa62)}
 #view svg .targetStep:is(circle,path,line,rect),#view svg .targetStep>circle:first-child{stroke:#0eaa5e!important;stroke-width:3px!important;vector-effect:non-scaling-stroke;fill:#20ca752e!important}
 </style></head><body>
@@ -6250,7 +6253,7 @@ function init3d(){
   data.placed.forEach(function(p){
     const r=room(p.r); if(!r)return;
     const g=symObj(p.t,false,!TST||!LIT[p.id],p.k,p); g.userData.id=p.id; hitSph(g,p.t==='interrupteur'&&SK>1?5:p.t==='tableau'?34:15); const pos=displaySwitches.get(p.id)||p; placeSym(g,r,p.s,pos.x,pos.h,p.o); g.scale.setScalar(p.t==='interrupteur'?SK:SKT(p.t)*(p.t==='bd'?BDS:1)); if(p.t==='bd')g.scale.z*=.5; scene.add(g); symG[p.id]=g;
-    const lb=symLabel(p.id), wsx=wirable(p.id)?wireStat(p.id):null; if(lb)tags.push({id:p.id,sw:p.t==='interrupteur'?p:null,t:lb+(wsx&&wsx.ok?' ✓':''),y:0,ok:!!(wsx&&wsx.ok)});
+    const lb=symLabel(p.id)||(data.lesson==='lighting'&&p.t==='tableau'?'Tableau':''), wsx=wirable(p.id)?wireStat(p.id):null; if(lb)tags.push({id:p.id,sw:p.t==='interrupteur'?p:null,t:lb+(wsx&&wsx.ok?' ✓':''),y:0,ok:!!(wsx&&wsx.ok)});
   });
   data.points.forEach(function(q){
     const g=symObj(q.t==='dcl'?'dcl':'bd',false,!TST||!LIT[q.id]); g.userData.id=q.id; hitSph(g,q.t==='bd'?16:18); g.rotation.x=Math.PI/2; g.position.set(q.x,q.t==='bd'?BDY:H-4,q.y);
@@ -7036,6 +7039,7 @@ function init3d(){
       t.t='✓';
     }
     const g=symG[t.id]; if(!g)return; const p=g.position.clone(); p.y+=t.y; const label=mkLbl(t.t,'tag'+(t.ok?' ok':''),p);
+    label.el.dataset.device=t.id;
     if(t.sw){
       const h=switchHalf(t.sw,1)[1];
       label.group=g; label.corners=[];
@@ -7543,7 +7547,7 @@ function init3d(){
     if(mode==='via'||mode==='wo'||mode==='drh'||mode==='drsw'){mode='cam'; save(); render(); return;}
     if(mode==='move'){mode='cam'; save(); render(); return;}
     if(mode==='cam'&&tapS&&!moved&&Object.keys(ptrs).length===0&&e.type==='pointerup'&&ui.mode==='test'){const id2=tapS; tapS=null; testPick(id2); render(); return;}
-    if(mode==='cam'&&tapS&&!moved&&Object.keys(ptrs).length===0&&e.type==='pointerup'){ui.wire={sym:tapS,w:null}; ui.wmsg=''; tapS=null; render(); window.scrollTo(0,0); return;}
+    if(mode==='cam'&&tapS&&!moved&&Object.keys(ptrs).length===0&&e.type==='pointerup'){const id=tapS; tapS=null; act('wireOpen',id); return;}
     if(mode==='cam'&&tapBand&&ui.strapAdd&&!moved&&e.type==='pointerup'&&!Object.keys(ptrs).length){
       act('strapTarget',tapBand);tapBand=null;return;
     }
@@ -8605,10 +8609,6 @@ function act(name,arg){
     case 'cont':resetSel();ui.focus=null;ui.mode='rooms';ui.screen='plan';ui.selRoom=data.rooms[0]?data.rooms[0].id:null;render();break;
     case 'toStart':snapshotUX();resetSel();ui.focus=null;ui.screen='start';render();break;
     case 'mode':if(ui.mode==='test'&&arg!=='test'){data.openings.filter(o=>o.shutter).forEach(vrStop);data.placed.filter(isVR).forEach(p=>vrKeys.delete(p));}{const zoom=ui.zv;resetSel();ui.mode=arg;
-      if(data.lesson==='lighting'){
-        if(arg==='syms'&&!lesson2D)ui.v3=true;
-        if(arg==='rooms'||arg==='cond')ui.v3=false;
-      }
       if(zoom)ui.zv={...zoom,k:(ui.focus||'')+'|'+arg};}ui.cw=false;if(ui.screen==='wall'){ui.screen='plan';ui.tool=null;ui.vb=null;ui.ghost=null;}render();break;
     case 'furnOn':data.furnOn=!data.furnOn;save();render();break;
     case 'rep':data.rep=!data.rep;save();render();break;
@@ -8988,7 +8988,7 @@ view.addEventListener('click',function(e){
   if(ui.screen!=='plan')return;
   let el;
   if(ui.mode==='test'&&!ui.v3&&(el=t.closest('[data-pt]'))){act('testTog',el.dataset.pt);return;}
-  if(ui.mode==='3d'&&!ui.v3&&(el=t.closest('[data-pt]'))){const id=el.dataset.pt; if(wirable(id)){ui.wire={sym:id,w:null}; ui.wmsg=''; render(); window.scrollTo(0,0);} return;}
+  if(ui.mode==='3d'&&!ui.v3&&(el=t.closest('[data-pt]'))){const id=el.dataset.pt; if(wirable(id))act('wireOpen',id); return;}
   if((el=t.closest('[data-pt]'))&&ui.mode==='cond'&&(ui.stage==='pickA'||ui.stage==='pickB')){
     const pt=svgPt('#planSvg',e,0), c0=ptPos(el.dataset.pt);
     const near=(pt&&c0)?data.placed.concat(motors()).map(p=>p.id).concat(data.points.map(q=>q.id)).filter(id=>{const c=ptPos(id); return c&&Math.hypot(c.x-c0.x,c.y-c0.y)<26*U&&!(ui.stage==='pickB'&&id===ui.a);}):[el.dataset.pt];
@@ -9713,7 +9713,7 @@ function guideButton(){
   b.onclick=firstCircuit;
   return b;
 }
-let lesson2D=false;
+let lessonViewChosen=false;
 function firstCircuit(){
   if(data.lesson==='lighting'){
     act('cont');
@@ -9726,7 +9726,7 @@ function firstCircuit(){
     if(autoBak()===false)return;
     data=buildPlan('blank');
     data.name='Mon premier éclairage';
-    data.lesson='lighting';lesson2D=false;
+    data.lesson='lighting';lessonViewChosen=false;
     lvRestore();histReset();resetSel();
     Object.assign(ui,{mode:'rooms',screen:'plan',focus:null,selRoom:data.rooms[0].id,v3:false,lock:false,swk:'sa',tool:null,cut:false,on:{},tp:{},vb:null});
     ux.full=false;ux.size=1;
@@ -9766,6 +9766,7 @@ function updateLesson(){
         scroller.scrollTop+=e.getBoundingClientRect().bottom-scroller.getBoundingClientRect().bottom+4;
     }
   }
+  const deviceTarget=id=>ui.v3?attr('device',id):attr('pt',id);
   const mode=(n,m,name)=>hint(n,'Ouvre « '+name+' » en bas de l’écran.',action('mode',m),name,()=>act('mode',m));
   if(ui.screen!=='plan'||ui.focus)return hint(1,'Reviens au plan complet pour poursuivre.',null,'Plan',()=>{ui.focus=null;act('mode','rooms')});
   if(data.rooms.length<2){
@@ -9793,10 +9794,11 @@ function updateLesson(){
   const misplaced=lamp&&(!litRoom||(sw&&sw.r!==litRoom.id)||board?.r===litRoom.id);
   if(!lamp||!sw||!board||misplaced){
     if(ui.mode!=='syms')return mode(2,'syms','Appareils');
-    if(!ui.v3&&!lesson2D)return hint(2,'Passe en 3D pour positionner les appareils.',action('v3','3d'),'Vue 3D',()=>act('v3','3d'));
+    if(!ui.v3&&!lessonViewChosen)return hint(2,'Appuie sur « 3D » en haut du plan. Tu peux alterner entre 2D et 3D à tout moment avec ces deux boutons.',action('v3','3d'));
+    if(ui.v3&&view.querySelector('#v3d canvas'))lessonViewChosen=true;
     if(ui.v3&&!view.querySelector('#v3d canvas')){
       if(view.querySelector('#v3d[data-waiting]'))return hint(2,'Chargement de la vue 3D…');
-      return hint(2,'La 3D est indisponible. Réessaie ou continue en 2D.',null,'Continuer en 2D',()=>{lesson2D=true;act('v3','2d')});
+      return hint(2,'La 3D est indisponible. Réessaie ou continue en 2D.',null,'Continuer en 2D',()=>{lessonViewChosen=true;act('v3','2d')});
     }
   }
   if(misplaced){
@@ -9816,17 +9818,24 @@ function updateLesson(){
   const feed=tube(board,sw),out=tube(sw,lamp);
   if(!feed||!out){
     if(ui.mode!=='cond')return mode(3,'cond','Gaines');
-    if(ui.v3)return hint(3,'Reviens en 2D pour tracer les gaines.',action('v3','2d'));
     const [a,b,x,y]=!feed?[board,sw,'le tableau','l’interrupteur']:[sw,lamp,'l’interrupteur','la lampe'];
     if(ui.pre!==0||!['pickA','pickB'].includes(ui.stage))return hint(3,'Choisis « 3 fils » pour relier '+x+' à '+y+'.',action('cpre',0));
     const first=ui.stage==='pickA',rev=ui.a===b.id;
-    if(!first&&!rev&&ui.a!==a.id)return hint(3,'Ce départ ne convient pas. Touche-le à nouveau pour le désélectionner.',attr('pt',ui.a));
-    return hint(3,first?'Touche '+x+' pour commencer la gaine.':'Touche '+(rev?x:y)+' pour terminer la gaine.',attr('pt',first||rev?a.id:b.id));
+    if(!first&&!rev&&ui.a!==a.id)return hint(3,'Ce départ ne convient pas. Touche-le à nouveau pour le désélectionner.',deviceTarget(ui.a));
+    return hint(3,first?'Touche '+x+' pour commencer la gaine.':'Touche '+(rev?x:y)+' pour terminer la gaine.',deviceTarget(first||rev?a.id:b.id));
   }
   const open=(n,device,name)=>{
     if(ui.mode!=='3d'){mode(n,'3d','Câblage');return true}
     if(ui.wire?.sym===device.id)return false;
-    hint(n,'Ouvre '+name+' pour continuer.',action('wireOpen',device.id),'Ouvrir',()=>act('wireOpen',device.id));return true;
+    if(ui.wire){
+      hint(n,'Appuie sur « Retour » pour retrouver '+name+' sur le plan.',action('wireBack'),'Retour',()=>act('wireBack'));
+    }else{
+      const ref=symLabel(device.id);
+      const goal=device===board&&n===7?'enclencher les protections':(device===lamp?'la':'le')+' câbler';
+      const text='Touche '+name+(ref?' ('+ref+')':'')+(ui.v3?' dans la vue 3D':' sur le plan')+' pour '+goal+'.';
+      hint(n,text,deviceTarget(device.id));
+    }
+    return true;
   };
   const key=(dev,c,col)=>cKey(dev.id,c.id,condWires(c).find(w=>w.c===col).i);
   function connect(n,dev,name,c,col,which,terminal,label){
@@ -9867,7 +9876,7 @@ function updateLesson(){
   if(!row.on)return panel(7,'Enclenche le différentiel avec son levier.',action('pDiff'));
   if(!breaker.on)return panel(7,'Enclenche le disjoncteur 10 A.',action('pTog',slot));
   if(ui.mode!=='test')return mode(7,'test','Test');
-  if(!ui.on?.[sw.id])return ui.tsw===sw.id?hint(7,'Appuie sur l’image de l’interrupteur pour allumer la lampe.',action('testFace',sw.id)):hint(7,'Touche l’interrupteur sur le plan.',attr('pt',sw.id));
+  if(!ui.on?.[sw.id])return ui.tsw===sw.id?hint(7,'Appuie sur l’image de l’interrupteur pour allumer la lampe.',action('testFace',sw.id)):hint(7,'Touche l’interrupteur sur le plan.',deviceTarget(sw.id));
   if(!solve().lit[lamp.id])return hint(7,'La lampe reste éteinte. Vérifie les raccordements dans Câblage.',action('mode','3d'));
   hint(8,'Ton interrupteur allume la lampe. Tu peux maintenant modifier ton plan.',null,'Terminer',finishLesson);
 }
@@ -9941,7 +9950,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.194';let busy=false,reg;
+(()=>{const VERSION='1.1.195';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
