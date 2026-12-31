@@ -443,6 +443,7 @@ svg path,svg rect,svg line,svg circle{vector-effect:non-scaling-stroke}
 .swdbl button:focus-visible{outline:2px solid var(--accent)}
 .ctag text{fill:#111;stroke:#fff;stroke-width:3px;paint-order:stroke;stroke-linejoin:round;font-family:var(--font-mono);font-weight:700;text-anchor:middle;pointer-events:none}
 .via{fill:var(--surface);stroke:var(--accent);stroke-width:2.5;cursor:grab}
+.via.sel{fill:var(--accent)}
 .pt{pointer-events:none}
 .pick .pt{pointer-events:all;cursor:pointer}
 .condm .ptd{pointer-events:all;cursor:grab}
@@ -503,7 +504,11 @@ textarea{font:12px/1.35 var(--font-mono);color:var(--ink);background:var(--surfa
 .hbtns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 #undoBtn:disabled{opacity:.4}
 #strapBar{position:sticky;top:env(safe-area-inset-top,0px);z-index:15;background:var(--bg);padding:5px 16px;margin:-5px -16px;max-width:none;box-shadow:0 -1px var(--bg)}
-#strapBar>div:first-child{display:flex;gap:6px}
+#strapBar>.sbtns{display:flex;gap:6px}
+#strapBar .ctrlTools{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+#strapBar .ctrlTools span{font-size:12px;font-weight:600;flex:1;white-space:nowrap}
+#strapBar .ctrlTools button{flex:0 0 auto;min-width:46px;min-height:36px;padding:4px 10px}
+#strapBar .ctrlTools i{width:1px;align-self:stretch;background:var(--line,#0002);margin:0 2px}
 #strapBar button{flex:auto;min-height:40px;padding:6px 5px;font-size:13px;font-weight:600}
 #strapBar .primary:disabled[data-act=strapStart]{opacity:1}
 .laneTools{display:flex;align-items:center;gap:5px;margin-top:3px}
@@ -1013,8 +1018,22 @@ function crSpline(P,n){
   }
   return out;
 }
+/* Courbe par A, les points de contrôle et B : « Bézier » = point lisse, « coin » = angle franc. */
+function pathThrough(P,n){
+  const runs=[],corners=[];let cur=[P[0]];
+  for(let i=1;i<P.length;i++){cur.push(P[i]);if(i<P.length-1&&P[i].k==='c'){runs.push(cur);corners.push(P[i]);cur=[P[i]];}}
+  runs.push(cur);
+  let dense=[];
+  runs.forEach((r,ri)=>{const s=r.length===2?[[r[0].x,r[0].y],[r[1].x,r[1].y]]:crSpline(r,90);dense=dense.concat(ri?s.slice(1):s);});
+  const L=[0];for(let i=1;i<dense.length;i++)L.push(L[i-1]+Math.hypot(dense[i][0]-dense[i-1][0],dense[i][1]-dense[i-1][1]));
+  const tot=L[L.length-1]||1,out=[];let j=1;
+  for(let s=0;s<=n;s++){const d=tot*s/n;while(j<dense.length-1&&L[j]<d)j++;const k=Math.max(0,Math.min(1,(d-L[j-1])/((L[j]-L[j-1])||1)));out.push([dense[j-1][0]+(dense[j][0]-dense[j-1][0])*k,dense[j-1][1]+(dense[j][1]-dense[j-1][1])*k]);}
+  corners.forEach(q=>{let bi=1,bd=1e18;for(let i=1;i<out.length-1;i++){const d=Math.hypot(out[i][0]-q.x,out[i][1]-q.y);if(d<bd){bd=d;bi=i;}}out[bi]=[q.x,q.y];});
+  return out;
+}
+function ctrlGen(c){return !!(c.vs&&(c.vs.length!==2||c.vs.some(p=>p.k==='c')));}
 function condBase(c,a,b,n){
-  if(c.vs&&c.vs.length>2)return crSpline([a].concat(c.vs,[b]),n);
+  if(ctrlGen(c))return pathThrough([a].concat(c.vs,[b]),n);
   if(c.vs&&c.vs.length===2){
     const k=cubicCtrl(a,c.vs[0],c.vs[1],b), pts=[];
     for(let i=0;i<=n;i++){const t=i/n, m=1-t, w0=m*m*m, w1=3*m*m*t, w2=3*m*t*t, w3=t*t*t; pts.push([w0*a.x+w1*k[0].x+w2*k[1].x+w3*b.x, w0*a.y+w1*k[0].y+w2*k[1].y+w3*b.y]);}
@@ -1393,7 +1412,7 @@ function autoStraps(routes){
 function condLong(c){const a=ptPos(c.a), b=ptPos(c.b); return !!(c.vs||(a&&b&&Math.hypot(a.x-b.x,a.y-b.y)>=300));}
 function viaIdx(vi){return vi===1?12:vi===2?28:20;}
 function ctrlList(c){return c.vs?c.vs.map((q,i)=>i+1):condLong(c)?[1,2]:[0];}
-function ctrlXY(c,vi,pts){const q=c.vs&&c.vs.length>2&&c.vs[vi-1];return q?[q.x,q.y]:pts[viaIdx(vi)];}
+function ctrlXY(c,vi,pts){const q=ctrlGen(c)&&c.vs[vi-1];return q?[q.x,q.y]:pts[viaIdx(vi)];}
 const CTRL_MAX=6;
 /* + : ajoute un point de contrôle (0/1 point → 2 points ; sinon au milieu du plus long tronçon). */
 function ctrlPlus(c,ro){
@@ -1418,9 +1437,24 @@ function ctrlPlus(c,ro){
   }else{const bs=condBase(c,a,b,40);p12={x:bs[12][0],y:bs[12][1]};p28={x:bs[28][0],y:bs[28][1]};}
   delete c.auto;c.vs=[p12,p28];c.via=null;return true;
 }
+/* Type d'un point : 'c' = coin, autre = Bézier (lisse). */
+function ctrlSetType(c,vi,type,ro){
+  if(!c.vs){
+    if(vi===0){
+      const a=ptPos(c.a),b=ptPos(c.b);if(!a||!b)return false;
+      const m=c.via||(()=>{const bs=condBase(c,a,b,40);return {x:bs[20][0],y:bs[20][1]};})();
+      c.vs=[{x:m.x,y:m.y}];c.via=null;delete c.auto;
+    }else if(!ctrlPlus(c,ro))return false;
+  }
+  const q=c.vs[(vi||1)-1];if(!q)return false;
+  if(type==='c')q.k='c';else delete q.k;
+  return true;
+}
 /* − : retire un point de contrôle (le moins utile) ; à 2 points on revient à 1 point, à 1 point on revient au tracé par défaut. */
 function ctrlMinus(c,i){
   const a=ptPos(c.a),b=ptPos(c.b);if(!a||!b)return false;
+  if(c.vs&&c.vs.length===1){c.vs=null;c.via=null;return true;}
+  if(c.vs&&c.vs.length===2&&i!=null){c.vs.splice(i,1);return true;}
   if(c.vs&&c.vs.length>2){
     if(i==null){
       const P=[a].concat(c.vs,[b]);let bk=0,bd=1e18;
@@ -4339,6 +4373,7 @@ function redrawConduits(){
     for(const handle of handles){
       const p=ctrlXY(o.c,+handle.dataset.vi,o.auto?o.base:o.pts);
       for(const node of [handle.previousElementSibling,handle]){
+        if(node.tagName==='rect'){const w=+node.getAttribute('width');node.setAttribute('x',p[0]-w/2);node.setAttribute('y',p[1]-w/2);continue;}
         node.setAttribute('cx',p[0]);node.setAttribute('cy',p[1]);
       }
     }
@@ -4458,7 +4493,9 @@ function planSVG(){
   const sc=ui.selC&&cps.find(o=>o.c.id===ui.selC);
   if(sc&&!sc.route&&cm&&ui.stage==='idle'){
     ctrlList(sc.c).forEach(vi=>{const m=ctrlXY(sc.c,vi,sc.auto?sc.base:sc.pts);
-      s+='<circle class="via" cx="'+m[0]+'" cy="'+m[1]+'" r="'+u(8)+'"/><circle class="hhit" data-via="'+sc.c.id+'" data-vi="'+vi+'" cx="'+m[0]+'" cy="'+m[1]+'" r="'+u(18)+'" style="cursor:grab"/>';});
+      {const q=sc.c.vs&&sc.c.vs[vi-1],cs=ui.selCtrl&&ui.selCtrl.id===sc.c.id&&ui.selCtrl.vi===vi,r8=u(8);
+      s+=(q&&q.k==='c'?'<rect class="via'+(cs?' sel':'')+'" x="'+(m[0]-r8)+'" y="'+(m[1]-r8)+'" width="'+2*r8+'" height="'+2*r8+'"/>':'<circle class="via'+(cs?' sel':'')+'" cx="'+m[0]+'" cy="'+m[1]+'" r="'+r8+'"/>');}
+      s+='<circle class="hhit" data-via="'+sc.c.id+'" data-vi="'+vi+'" cx="'+m[0]+'" cy="'+m[1]+'" r="'+u(18)+'" style="cursor:grab"/>';});
   }
   if(fr){
     data.rooms.forEach(r=>{if(gid(r)!==gid(fr))s+='<rect class="veil" x="'+r.x+'" y="'+r.y+'" width="'+r.w+'" height="'+r.h+'"/>';});
@@ -4918,6 +4955,13 @@ function refreshStrapAdd(){
   strapReady=false;
   render();
 }
+function ctrlBar(){
+  const sc=ui.selC&&cond(ui.selC),n=sc?ctrlList(sc).length:0,can=!!(sc&&(sc.vs||sc.via));
+  const s=sc&&ui.selCtrl&&ui.selCtrl.id===sc.id&&ctrlList(sc).includes(ui.selCtrl.vi)?ui.selCtrl.vi:null;
+  const q=s&&sc.vs?sc.vs[s-1]:null,cor=!!(q&&q.k==='c');
+  const b=(act,arg,txt,on,dis,al)=>'<button type="button" class="'+(on?'primary':'ghost')+'" data-act="'+act+'"'+(arg?' data-arg="'+arg+'"':'')+(dis?' disabled':'')+' aria-label="'+al+'">'+txt+'</button>';
+  return '<div class="ctrlTools"><span>Points · '+n+'</span>'+b('ctrlMinus','','−',false,!can,'Retirer un point de contrôle')+b('ctrlPlus','','+',false,!sc||(sc.vs&&sc.vs.length>=CTRL_MAX),'Ajouter un point de contrôle')+'<i></i>'+b('ctrlType','s','Bézier',!!s&&!cor,!s,'Point lisse (Bézier)')+b('ctrlType','c','Coin',cor,!s,'Point en coin')+'</div>';
+}
 function strapBar(){
   const add=ui.strapAdd,active=!!ui.straps;
   const groups=[...new Set(data.conduits.flatMap(strapIds))].filter(id=>strapMembers(id).length>1);
@@ -4942,7 +4986,7 @@ function strapBar(){
     }
   }
   if(!active)controls+=btn('autoAll','Auto',false,!data.conduits.length);
-  return '<div id="strapBar"><div>'+controls+'</div>'+(hint?'<div class="hint" role="status">'+hint+'</div>':'')+'</div>';
+  return '<div id="strapBar">'+(active?'':ctrlBar())+'<div class="sbtns">'+controls+'</div>'+(hint?'<div class="hint" role="status">'+hint+'</div>':'')+'</div>';
 }
 function condPanel(){
   const msg=ui.msg?'<p class="msg">'+esc(ui.msg)+'</p>':'';
@@ -4986,7 +5030,6 @@ function condPanel(){
       if(inLamp(sc,id))bl+='<p class="hint">Passage côté '+esc(room(feedFace(sc,sym(id)).r)?.n||'pièce')+' · sortie derrière l’applique</p>';
     }
     if(switchLightPair(sc))bl+='<div class="row" style="margin:4px 0 8px"><button type="button" data-act="routeEntry" data-arg="upper" class="'+(sc.dr?'primary':'ghost')+'">↑ Par le haut</button><button type="button" data-act="routeEntry" data-arg="floor" class="'+(!sc.dr?'primary':'ghost')+'">↓ Par le sol</button><button type="button" class="ghost" data-act="routeEntry" data-arg="reset">Recentrer</button></div>';
-    {const nc=ctrlList(sc).length,can=!!(sc.vs||sc.via);bl+='<div class="row" style="margin:4px 0 8px;align-items:center;flex-wrap:nowrap"><span class="f" style="flex:1;margin:0">Points de contrôle · '+nc+'</span><button type="button" class="ghost" data-act="ctrlMinus" aria-label="Retirer un point de contrôle"'+(can?'':' disabled')+' style="min-width:56px">−</button><button type="button" class="ghost" data-act="ctrlPlus" aria-label="Ajouter un point de contrôle"'+(nc>=CTRL_MAX?' disabled':'')+' style="min-width:56px">+</button></div>';}
     bl+='<div class="card"><h3>Repérage de la gaine '+(i+1)+'</h3><span class="f">Nom</span><input type="text" id="cname" maxlength="14" value="'+esc(sc.name||('G'+(i+1)))+'" aria-label="Nom de la gaine"><p class="bad" id="cwarn" role="alert" style="margin:4px 0 0"></p>'
       +'<span class="f">Couleur de repérage</span><div class="swatches">'+CCOL.map((c,k)=>'<button type="button" class="'+(k===(sc.color||0)?'on':'')+'" style="background:'+c+'" data-act="ccol" data-arg="'+k+'" aria-label="Couleur '+CNAME[k]+'"></button>').join('')+'</div>'
       +'<span class="f">Contenu</span><div class="seg sm"><button type="button" data-act="cmode" data-arg="fils" class="'+(sp.mode==='fils'?'on':'')+'">Fils</button><button type="button" data-act="cmode" data-arg="cable" class="'+(sp.mode==='cable'?'on':'')+'">Câble</button></div><div style="margin-top:10px">'+(sp.mode==='fils'?wiresUI(sp):cableUI(sp))+'</div>'
@@ -6396,16 +6439,19 @@ function init3d(){
         }
       };
       let bez;
-      if(cp.c.vs&&cp.c.vs.length>2){
-        bez=new THREE.CatmullRomCurve3([Fa.clone()].concat(cp.c.vs.map(function(q){return new V(q.x,fy,q.y);}),[Fb.clone()]),false,'centripetal');
+      let fl2=null;
+      if(ctrlGen(cp.c)){
+        fl2=condBase(cp.c,{x:Fa.x,y:Fa.z},{x:Fb.x,y:Fb.z},160).map(function(q){return {x:q[0],y:q[1]};});
+        bez=new THREE.LineCurve3(Fa.clone(),Fb.clone());
       }else if(cp.c.vs&&cp.c.vs.length===2){
         const kk=cubicCtrl({x:Fa.x,y:Fa.z},{x:cp.pts[12][0],y:cp.pts[12][1]},{x:cp.pts[28][0],y:cp.pts[28][1]},{x:Fb.x,y:Fb.z});
         bez=new THREE.CubicBezierCurve3(Fa.clone(),new V(kk[0].x,fy,kk[0].y),new V(kk[1].x,fy,kk[1].y),Fb.clone());
       }else bez=new THREE.QuadraticBezierCurve3(Fa.clone(),new V(2*Mh.x-(Fa.x+Fb.x)/2,fy,2*Mh.z-(Fa.z+Fb.z)/2),Fb.clone());
-      if(fl){
-        const arc=[0];for(let i=1;i<fl.length;i++)arc.push(arc[i-1]+Math.hypot(fl[i].x-fl[i-1].x,fl[i].y-fl[i-1].y));
+      const flx=fl||fl2;
+      if(flx){
+        const arc=[0];for(let i=1;i<flx.length;i++)arc.push(arc[i-1]+Math.hypot(flx[i].x-flx[i-1].x,flx[i].y-flx[i-1].y));
         bez=new THREE.Curve();bez.arcLengthDivisions=1500;
-        bez.getPoint=(t,out=new V())=>{const d=clamp(t,0,1)*arc.at(-1);let i=1;while(i<fl.length-1&&arc[i]<d)i++;const k=clamp((d-arc[i-1])/(arc[i]-arc[i-1]||1),0,1);return out.set(fl[i-1].x+(fl[i].x-fl[i-1].x)*k,fy,fl[i-1].y+(fl[i].y-fl[i-1].y)*k);};
+        bez.getPoint=(t,out=new V())=>{const d=clamp(t,0,1)*arc.at(-1);let i=1;while(i<flx.length-1&&arc[i]<d)i++;const k=clamp((d-arc[i-1])/(arc[i]-arc[i-1]||1),0,1);return out.set(flx[i-1].x+(flx[i].x-flx[i-1].x)*k,fy,flx[i-1].y+(flx[i].y-flx[i-1].y)*k);};
       }
       const blen=Math.max(bez.getLength(),1);
       /* descente : courbe cubique tangente à la verticale puis à la courbe du sol (aucun angle) */
@@ -6555,7 +6601,7 @@ function init3d(){
       }
       if(!tube.pins&&sel&&inter3&&!direct&&!drOn){
         (pair&&!cp.c.via&&!cp.c.vs&&Math.hypot(Fa.x-Fb.x,Fa.z-Fb.z)<44?[0]:ctrlList(cp.c)).forEach(function(vi){
-          const m=ctrlXY(cp.c,vi,cp.auto?cp.base:cp.pts), hv=new THREE.Mesh(new THREE.SphereGeometry(1.95,28,20),new THREE.MeshBasicMaterial({color:0xE8590C,depthTest:false}));
+          const m=ctrlXY(cp.c,vi,cp.auto?cp.base:cp.pts), cq=cp.c.vs&&cp.c.vs[vi-1], cs=ui.selCtrl&&ui.selCtrl.id===cp.c.id&&ui.selCtrl.vi===vi, hv=new THREE.Mesh(cq&&cq.k==='c'?new THREE.BoxGeometry(3.3,3.3,3.3):new THREE.SphereGeometry(1.95,28,20),new THREE.MeshBasicMaterial({color:cs?0x1971C2:0xE8590C,depthTest:false}));if(cs)hv.scale.setScalar(1.35);
           hv.renderOrder=30; if(pair||exteriorLamps.length){const score=v=>Math.hypot(v.x-m[0],v.z-m[1],v.y-fy);hv.position.copy(dn.reduce((best,v)=>score(v)<score(best)?v:best));}else hv.position.set(m[0],fy+4,m[1]); condG.add(hv);
           const hh=new THREE.Mesh(new THREE.SphereGeometry(15,8,6),pickMaterial());
           hh.position.copy(hv.position); condG.add(hh); condHandles.push({cid:cp.c.id,vi:vi,hit:hh,ea0:ea[0].clone(),eb0:eb[0].clone(),Fa:Fa.clone(),Fb:Fb.clone()});
@@ -7143,7 +7189,7 @@ function init3d(){
       if(condEnds.length&&!ui.clock){aim(e,true); for(let ei=0;ei<condEnds.length;ei++){const ce=condEnds[ei]; if(ray.intersectObject(ce.hit,false).length){mode='endmv'; endC=ce.cid; endE=ce.end; return;}}}
       if(condHandles.length&&!ui.clock){aim(e,true); for(let hi=0;hi<condHandles.length;hi++){const ch=condHandles[hi]; if(ray.intersectObject(ch.hit,false).length){
         if(ch.group||ch.free){const start=floorHit(e);if(start){groupDrag={...ch,start};mode='group';}return;}
-        viaHd=ch; viaY0=e.clientY; if(ch.vi<0){mode='drh'; viaId=ch.cid; return;} mode='via'; viaId=ch.cid; viaVi=ch.vi; const o=cpaths().find(function(x){return x.c.id===viaId;}), ix=viaIdx(viaVi); const grab=switchLightPair(cond(viaId))&&floorHit(e);viaOff=o&&o.c.vs&&o.c.vs.length>2?[0,0]:grab&&o?[grab.x-o.base[ix][0],grab.y-o.base[ix][1]]:o&&!o.auto?[o.pts[ix][0]-o.base[ix][0],o.pts[ix][1]-o.base[ix][1]]:[0,0]; return;}}}
+        viaHd=ch; viaY0=e.clientY; if(ch.vi<0){mode='drh'; viaId=ch.cid; return;} mode='via'; viaId=ch.cid; viaVi=ch.vi; ui.selCtrl={id:ch.cid,vi:ch.vi}; const o=cpaths().find(function(x){return x.c.id===viaId;}), ix=viaIdx(viaVi); const grab=switchLightPair(cond(viaId))&&floorHit(e);viaOff=o&&ctrlGen(o.c)?[0,0]:grab&&o?[grab.x-o.base[ix][0],grab.y-o.base[ix][1]]:o&&!o.auto?[o.pts[ix][0]-o.base[ix][0],o.pts[ix][1]-o.base[ix][1]]:[0,0]; return;}}}
       aim(e,true);
       if(ui.strapAdd){
         tapBand=ray.intersectObjects(bandPick,false)[0]?.object.userData.group;
@@ -7396,7 +7442,7 @@ function init3d(){
     if(mode==='person'){mode='cam'; drawNow(); return;}
     if(mode==='endmv'){mode='cam'; const id=pickSym(e), c=cond(endC); setEndHov(null); if(id&&c&&e.type==='pointerup'&&id!==c[endE]){ui.redo={cid:c.id,end:endE}; ui.a=c.a; onPoint(id);} else drawNow(); return;}
     if(mode==='via'&&viaVi>0&&e.type==='pointerup'&&Math.hypot(e.clientX-sx0,e.clientY-viaY0)<6){
-      mode='cam';drawNow();return;
+      mode='cam';render();return;
     }
     if(mode==='via'||mode==='wo'||mode==='drh'||mode==='drsw'){mode='cam'; save(); render(); return;}
     if(mode==='move'){mode='cam'; save(); render(); return;}
@@ -8200,9 +8246,10 @@ function startP(e,info){
   }
   if(info.k==='fresize'){const f=data.furn.find(x=>x.id===info.id), z=fd(f); pd.L=f.x-z.rw/2; pd.R=f.x+z.rw/2; pd.T=f.y-z.rd/2; pd.B=f.y+z.rd/2;}
   if(info.k==='via'){
+    ui.selCtrl={id:info.id,vi:info.vi||0};
     const o=conduitPaths().find(x=>x.c.id===info.id);
     const ix=viaIdx(info.vi||0); pd.vi=info.vi||0;
-    pd.off=o&&!o.auto&&!(o.c.vs&&o.c.vs.length>2)?[o.pts[ix][0]-o.base[ix][0],o.pts[ix][1]-o.base[ix][1]]:[0,0];
+    pd.off=o&&!o.auto&&!ctrlGen(o.c)?[o.pts[ix][0]-o.base[ix][0],o.pts[ix][1]-o.base[ix][1]]:[0,0];
   }
   if(info.k==='new')updNew(e);
   bindP();
@@ -8620,7 +8667,14 @@ function act(name,arg){
     case 'opw':{
       const o=opn(ui.selO); if(o){const len=wallLen(room(o.r),o.s); o.w=clamp(o.w+(+arg),40,len-o.x); syncLinked(o); save(); render();}
       break;}
-    case 'ctrlPlus':case 'ctrlMinus':{const c=cond(ui.selC);if(c){const ok=name==='ctrlPlus'?ctrlPlus(c,c.auto&&T3&&T3.lastAuto3&&T3.lastAuto3()&&T3.lastAuto3().get(c.id)):ctrlMinus(c);ui.msg=ok?(name==='ctrlPlus'?'Point de contrôle ajouté : glisse-le.':'Point de contrôle retiré.'):(name==='ctrlPlus'?'Maximum '+CTRL_MAX+' points de contrôle.':'Aucun point de contrôle à retirer.');save();render();}break;}
+    case 'ctrlPlus':case 'ctrlMinus':case 'ctrlType':{
+      const c=cond(ui.selC);if(!c)break;
+      const ro=c.auto&&T3&&T3.lastAuto3&&T3.lastAuto3()&&T3.lastAuto3().get(c.id), sel=ui.selCtrl&&ui.selCtrl.id===c.id?ui.selCtrl:null;
+      let ok,msg;
+      if(name==='ctrlPlus'){ok=ctrlPlus(c,ro);msg=ok?'Point de contrôle ajouté : glisse-le.':'Maximum '+CTRL_MAX+' points de contrôle.';}
+      else if(name==='ctrlMinus'){ok=ctrlMinus(c,sel&&c.vs&&sel.vi>0?sel.vi-1:null);msg=ok?'Point de contrôle retiré.':'Aucun point de contrôle à retirer.';if(ok)ui.selCtrl=null;}
+      else if(sel){ok=ctrlSetType(c,sel.vi,arg,ro);if(ok&&sel.vi===0)sel.vi=1;msg=ok?(arg==='c'?'Point en coin.':'Point Bézier (lisse).'):'';}
+      if(msg)ui.msg=msg;save();render();break;}
     case 'delBand':{
       const sb=ui.selBand;ui.selBand=null;if(!sb)break;
       const mem=strapMembers(sb.group),at=mem.flatMap(c=>c.strapAt?.[sb.group]||[]);
@@ -9548,7 +9602,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.189';let busy=false,reg;
+(()=>{const VERSION='1.1.190';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
