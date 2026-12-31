@@ -5810,12 +5810,13 @@ function finish3dLoad(){
 }
 threeLib.addEventListener('load',finish3dLoad,{once:true});
 threeLib.addEventListener('error',finish3dLoad,{once:true});
-function stop3d(){
+function dispose3d(T3){
   if(!T3)return;
   try{
     T3.ro&&T3.ro.disconnect();
     const resources=new Set();
     T3.scene.traverse(o=>{
+      if(o.shadow?.dispose)resources.add(o.shadow);
       if(o.geometry)resources.add(o.geometry);
       if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material]){
         if(m.map)resources.add(m.map);
@@ -5826,7 +5827,46 @@ function stop3d(){
     resources.forEach(r=>r.dispose());
     T3.renderer.dispose(); if(T3.renderer.forceContextLoss)T3.renderer.forceContextLoss();
   }catch(e){}
-  T3=null;
+
+}
+// Keep at most one disconnected viewport for a quick round trip through 2D.
+// The preserved drawing buffer also keeps a same-size return free of GPU work.
+let parked3=null,expiry3=0;
+function sceneKey3(){
+  try{
+    const keys='mode w3 d3 hideDeviceNames hideTubes focus selRoom selS selC selBand selCtrl selF selO stage a redo person piv tool clock flock lock mm mmS big3 nof straps strapAdd strapEdit strokes tsw tp on on2 pr tele tmsg'.split(' ');
+    return JSON.stringify([document.documentElement.lang,window.devicePixelRatio,data,keys.map(k=>ui[k])]);
+  }catch{return null}
+}
+function clearParked3(){
+  clearTimeout(expiry3);
+  const old=parked3;parked3=null;
+  if(old)dispose3d(old);
+}
+window.addEventListener('pagehide',clearParked3);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearParked3()});
+function leave3d(){
+  const old=T3;T3=null;
+  if(!old)return;
+  old.ro?.disconnect();
+  clearParked3();
+  if(ui.screen==='plan'&&!ui.v3&&!ui.wire&&old.ready()&&old.key&&old.key===sceneKey3()){
+    parked3=old;
+    expiry3=setTimeout(clearParked3,20000);
+  }else dispose3d(old);
+}
+function resume3d(box){
+  const old=parked3;
+  if(!old)return false;
+  if(old.plan!==data||old.st!==ui.cam3||old.key!==sceneKey3()||old.renderer.getContext().isContextLost()){
+    clearParked3();return false;
+  }
+  clearTimeout(expiry3);parked3=null;
+  box.replaceWith(old.box);
+  T3=old;
+  old.ro?.observe(old.box);
+
+  return true;
 }
 function floorTex(kind){
   const S=512, c=document.createElement('canvas'); c.width=c.height=S; const g=c.getContext('2d');
@@ -5886,7 +5926,8 @@ function ridgeTex(){
 }
 function init3d(){
   const box=document.getElementById('v3d'); if(!box)return;
-  if(T3&&!T3.renderer.domElement.isConnected)stop3d();
+  if(T3)leave3d();
+  if(resume3d(box))return;
   if(!window.THREE){
     const waiting=!threeLib.dataset.failed;
     if(waiting)box.dataset.waiting='1';
@@ -6301,9 +6342,10 @@ function init3d(){
   // Une texture par image et par scène. Regrouper les images décodées
   // dans la même frame et ignorer celles d'une vue déjà fermée.
   const faceMaps=new Map(),faceLoader=new THREE.TextureLoader();
-  let faceFrame=0;
+  let faceFrame=0,facesDirty=false;
   function faceMap(src){
     if(!faceMaps.has(src))faceMaps.set(src,faceLoader.load(src,()=>{
+      facesDirty=true;
       if(T3?.scene!==scene||faceFrame)return;
       faceFrame=requestAnimationFrame(()=>{
         faceFrame=0;
@@ -6409,9 +6451,35 @@ function init3d(){
     const blockerMat=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false});
     walls.forEach(function(w){w.g.traverse(function(o){if(!o.userData.wp||!o.isMesh)return; const b=new THREE.Mesh(o.geometry.clone(),blockerMat); b.position.copy(o.position); b.quaternion.copy(o.quaternion); b.scale.copy(o.scale); b.castShadow=true; scene.add(b);});});
   }
+  // Reserve samplers for the sun and material maps. When lamps outnumber
+  // shadow slots, share illumination within each room, keeping every fixture.
+  const budget=Math.max(1,renderer.capabilities.maxTextures-4);
+  const lights=new Map(), combine=Object.keys(LIT).length>budget;
   Object.keys(LIT).forEach(function(id){
     const g=symG[id]; if(!g)return; const pl=new THREE.PointLight(0xFFE0A6,1.15,520,1);
     const p=sym(id); if(p){const n=inwardN(p.s), kk=p.o?-1:1; pl.position.set(g.position.x+n.x*22*kk,g.position.y,g.position.z+n.y*22*kk);} else pl.position.set(g.position.x,H-28,g.position.z);
+    const {x,z}=pl.position;
+    const r=combine&&data.rooms.find(r=>x>=r.x&&x<=r.x+r.w&&z>=r.y&&z<=r.y+r.h);
+    const key=r||id, prior=lights.get(key);
+    if(prior){
+      prior.position.lerp(pl.position,1/++prior.userData.count);
+      prior.intensity+=pl.intensity;
+      return;
+    }
+    pl.userData.count=1;
+    lights.set(key,pl);
+  });
+  let budgetLeft=budget;
+  lights.forEach((pl,r)=>{
+    if(budgetLeft<=0){
+      // Keep overflow light inside the walls without another shadow texture.
+      if(typeof r!=='object')return;
+      const {x,z}=pl.position;
+      pl.distance=Math.min(520,x-r.x,r.x+r.w-x,z-r.y,r.y+r.h-z);
+      if(pl.distance>0)scene.add(pl);
+      return;
+    }
+    budgetLeft--;
     pl.castShadow=true;
     pl.shadow.mapSize.set(HQ?512:256,HQ?512:256);
     pl.shadow.camera.near=2; pl.shadow.camera.far=520;
@@ -7058,6 +7126,7 @@ function init3d(){
   }
   renderer.shadowMap.autoUpdate=false;
   const drawNow=function(sceneChanged=true){
+    facesDirty=false;
     if(faceFrame){cancelAnimationFrame(faceFrame);faceFrame=0;}
     const cp=Math.cos(st.pitch);
     camera.position.set(st.tx+st.dist*cp*Math.sin(st.yaw),st.dist*Math.sin(st.pitch),st.tz+st.dist*cp*Math.cos(st.yaw));
@@ -7121,6 +7190,7 @@ function init3d(){
   };
   let lastWidth=0,lastHeight=0;
   const size=function(){
+    if(T3?.scene!==scene||!box.isConnected)return;
     const w=box.clientWidth||320,h=box.clientHeight||420;
     if(w===lastWidth&&h===lastHeight)return;
     const first=!lastWidth;
@@ -7693,8 +7763,11 @@ function init3d(){
   cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up); cv.addEventListener('lostpointercapture',up);
   cv.addEventListener('wheel',function(e){e.preventDefault(); st.dist=clamp(st.dist*(1+e.deltaY*.001),span*.35,Math.max(span*4,fit*1.3)); drawNow(false);},{passive:false});
   T3={lastAuto3:function(){return lastAuto3;},laneArm:function(){return laneArm;},foot:function(cid,id){return footMemo[cid+'|'+id]||null;},lanes:()=>laneControls,hands:function(){return condHandles.map(function(q){return {cid:q.cid,vi:q.vi,p:q.hit.position.clone(),ea:q.ea0,eb:q.eb0,fa:q.Fa,fb:q.Fb};});},hpos:function(){return condHandle?condHandle.hit.position:null;},sp:function(id){return symG[id]?symG[id].getWorldPosition(new THREE.Vector3()):null;},ends:function(){return condEnds.map(function(q){return {cid:q.cid,end:q.end,p:q.hit.position.clone()};});},renderer:renderer,scene:scene,draw:()=>drawNow(false),st:st,fit:fit,span:span,cx:cx,cz:cz,proj:function(x,y,z){const v=new THREE.Vector3(x,y,z).project(camera), b=cv.getBoundingClientRect(); return {x:b.left+(v.x*.5+.5)*b.width,y:b.top+(-v.y*.5+.5)*b.height};}};
+  Object.assign(T3,{box,plan:data,key:sceneKey3(),
+    ready:()=>!shutterViews.length&&!condLow&&!ghost&&mode==='cam'&&!Object.keys(ptrs).length,
+    resume:()=>{size();if(facesDirty)drawNow(false)}
+  });
   if(window.ResizeObserver){T3.ro=new ResizeObserver(size); T3.ro.observe(box);}
-  size();
   if(TST&&shutterViews.length){
     const tick=()=>{
       if(T3?.scene!==scene||ui.mode!=='test'||!box.isConnected)return;
@@ -9746,13 +9819,14 @@ function render(){
   try{relinkAll();}catch(e){}
   const previous=renderLabels;
   renderLabels=deviceLabels();
-  try{renderView();updateLesson();}finally{renderLabels=previous;}
+  try{renderView();updateLesson();T3?.resume();}finally{renderLabels=previous;}
 }
 function renderView(){
   const _a=view.querySelector('#wireSvg')||view.querySelector('#planBox,#cwBox,#wallBox,.v3wrap,#bxScroll'), _t=_a?_a.getBoundingClientRect().top:null, _bs=view.querySelector('#bxScroll'), _bl=_bs?_bs.scrollLeft:0, _bt=_bs?_bs.scrollTop:0, _pzo=view.querySelector('#pzoom'), _pzl=_pzo?_pzo.scrollLeft:0;
   const _panel=!!(ui.wire&&wkind(ui.wire.sym)==='panel'&&view.querySelector('#wireSvg')); const _k=ui.screen, _sy=window.scrollY, _keep=_panel||(ui.screen==='plan'&&ui.mode==='test'&&lastKey==='plan'&&lastMode==='test')||!!ui.keepSc; ui.keepSc=false;
   const st=ui.screen==='start';
-  if(ui.screen!=='plan'||!(ui.mode==='test'&&ui.v3||(ui.mode==='3d'&&ui.v3&&!(ui.wire&&wirable(ui.wire.sym)))))stop3d();
+  if(parked3&&(ui.screen!=='plan'||!ui.v3||ui.wire||parked3.plan!==data))clearParked3();
+  if(T3)leave3d();
   $('#plansBtn').hidden=st; $('#learnBtn').hidden=st;
   $('#saveBtn').hidden=st;
   $('#undoBtn').hidden=st; updUndo();
@@ -10101,7 +10175,7 @@ try{render()}catch(error){
 </script>
 
 <script>
-(()=>{const VERSION='1.1.197';let busy=false,reg;
+(()=>{const VERSION='1.1.198';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML=uiText('<summary>⚙ Paramètres</summary><p>Version ',"<summary>⚙ Settings</summary><p>Version ")+VERSION+uiText('</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>',"</p><p>Automatic updates</p><button type=\"button\">Check for updates</button><p role=\"status\"></p>");document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
