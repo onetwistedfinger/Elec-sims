@@ -151,7 +151,7 @@ body:has(.studio) #hdr{flex-shrink:0}
 .tutorialZoom div{overflow:auto;max-height:calc(100dvh - 76px);overscroll-behavior:contain;touch-action:pan-x pan-y}
 .tutorialZoom img{display:block;margin:auto;width:min(100%,390px);max-width:none;cursor:zoom-in}
 .tutorialZoom.large img{width:780px;cursor:zoom-out}
-</style><title>Elec Simulator</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#F4F1EA"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="apple-touch-icon" href="icon-180.png"><style>
+</style><title>Elec Sims</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#F4F1EA"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="apple-touch-icon" href="icon-180.png"><style>
 body:has(#wtray){padding-bottom:calc(144px + env(safe-area-inset-bottom))}
 #hdr #versionBtn{display:block;color:var(--accent);font-weight:600;background:transparent;border:0;padding:2px 0!important;min-height:26px;font-size:12px;white-space:nowrap}
 #appSettings[open]{position:fixed;top:max(14px,env(safe-area-inset-top));left:12px;right:12px;z-index:9999;margin:0 auto;max-height:75dvh;overflow:auto;box-shadow:0 6px 32px #0004;border:1px solid var(--line)}
@@ -232,7 +232,26 @@ dialog.helpBox{box-sizing:border-box;width:min(94vw,460px);max-height:88dvh;over
 #view .tag.targetStep{outline-offset:2px;color:white;background:#17643e}
 #view svg .targetStep{outline:none!important;filter:drop-shadow(0 0 3px #14aa62)}
 #view svg .targetStep:is(circle,path,line,rect),#view svg .targetStep>circle:first-child{stroke:#0eaa5e!important;stroke-width:3px!important;vector-effect:non-scaling-stroke;fill:#20ca752e!important}
-</style></head><body>
+</style><style>
+@media (orientation:landscape) and (min-width:640px) and (max-height:520px){
+  body:has(#view.studio:not(.uxWide)) {padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right))}
+  body>.app:has(#view.studio:not(.uxWide)){
+    max-width:1100px;display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,37%);
+    grid-template-rows:auto minmax(0,1fr);gap:5px 8px
+  }
+  body:has(#view.studio:not(.uxWide)) #hdr{grid-row:1;grid-column:1;padding-block:3px;min-width:0}
+  body:has(#view.studio:not(.uxWide)) #coach{grid-row:1;grid-column:2;font-size:12px;padding:4px 7px;max-height:21dvh}
+  #view.studio:not(.uxWide){grid-column:1/-1;grid-row:2;max-width:none;flex-direction:row;gap:8px}
+  #view.studio:not(.uxWide)>.scene{margin:0;min-width:0;width:auto;border-radius:12px}
+  #view.studio:not(.uxWide)>.viewportBar{right:calc(max(270px,37%) + 8px)}
+  #view.studio:not(.uxWide)>.toolSheet{margin:0;flex:0 0 max(270px,37%);width:auto;max-height:100%;height:100%!important;border-radius:12px}
+  #view.studio:not(.uxWide)>.toolSheet .scroller{display:flex}
+  #view.studio:not(.uxWide)>.toolSheet .grip{display:none}
+  #view.studio:not(.uxWide)>.toolSheet .scroller{height:100%;padding:8px}
+  #view.studio:not(.uxWide)>.toolSheet.editing .scroller{padding-top:44px}
+}
+</style>
+</head><body>
 
 <meta name="claude:viewport-fit-sides" content="cover">
 
@@ -651,7 +670,7 @@ body>.app:has(#view.workMap #wireMap){gap:4px}
 <div class="app">
   <header class="top" id="hdr">
     <div>
-      <h1 id="ttl">Elec Simulator</h1>
+      <h1 id="ttl">Elec Sims</h1>
       <p class="sub" id="sub"></p>
     </div>
     <div class="hbtns"><button id="learnBtn" data-act="mode" data-arg="learn" class="ghost iconb" type="button" hidden aria-label="Apprendre" title="Apprendre"><img alt="" src="data:image/webp;base64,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"></button><button id="undoBtn" class="ghost" type="button" hidden style="display:none" aria-label="Annuler la dernière action" title="Annuler">↶ Annuler</button><button id="saveBtn" class="ghost" type="button" hidden>Enregistrer</button><button id="plansBtn" class="ghost" type="button" hidden>Plans</button></div>
@@ -660,7 +679,7 @@ body>.app:has(#view.workMap #wireMap){gap:4px}
 </div>
 <div class="scrim" id="sheetWrap" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 
-<script id="threeLib" async crossorigin="anonymous" src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" onerror="this.dataset.failed='1'"></script>
+<script id="threeLib" async crossorigin="anonymous" src="./vendor/three.min.js" onerror="this.dataset.failed='1'"></script>
 <script>
 (function(){
 'use strict';
@@ -739,7 +758,7 @@ function lvRestore(){
 function lvSync(){if(!data.levels)return; const L=data.levels[data.cur]; if(L)LV.forEach(k=>{L[k]=data[k];});}
 function fixDiam(){if(data.dmv===1)return; (data.conduits||[]).forEach(c=>{const sp=c.spec; if(sp&&sp.base===undefined&&sp.mode&&(sp.mode==='cable'?sp.cable:sp.fils)){sp.base=spMin(sp); spFit(sp); c.diam=sp.diam; c.desc=specSummary(sp);}}); data.dmv=1;}
 function fixCol(){fixDiam(); if(data.ccv===2)return; const M={0:1,1:1,2:0,3:2,4:0,5:1,6:2,7:3}; (data.conduits||[]).forEach(c=>{c.color=M[(c.color||0)%8];}); data.ccv=2;}
-function adopt(d,keepCur){const c=data.cur; data=Object.assign(freshData(),d); if(keepCur)data.cur=c; fixCol(); lvRestore();}
+function adopt(d,keepCur){if(!keepCur)resetTestState();const c=data.cur; data=Object.assign(freshData(),d); if(keepCur)data.cur=c; fixCol(); lvRestore();}
 function plain(){lvSync();return JSON.parse(JSON.stringify(data));}
 let hist=[], redoS=[];
 function histSer(){lvSync(); const o=Object.assign({},data); LV.forEach(k=>{delete o[k];}); delete o.cur; return JSON.stringify(o);}
@@ -772,13 +791,18 @@ function storePlan(key,value){
     return false;
   }
 }
+const damagedCopies={};
 function readPlan(key){
   const raw=localStorage.getItem(key);
   if(raw===null)return null;
-  const d=JSON.parse(raw);
-  if(!d||!LV.every(k=>Array.isArray(d[k]))||!Array.isArray(d.spec?.fils)||!d.spec.cable||
-    (d.levels!=null&&(!Array.isArray(d.levels)||d.levels.some(l=>!l||typeof l!=='object'))))throw Error();
-  return d;
+  try{
+    const d=JSON.parse(raw);
+    if(!validPlan(d))throw Error();
+    return d;
+  }catch(err){
+    damagedCopies[key]=raw;
+    throw err;
+  }
 }
 let current=null;
 try{current=readPlan(KEY);}catch{storageNotice('read','Plan local inaccessible ou illisible.');}
@@ -813,23 +837,32 @@ const LIB='elec-sim-lib';
 function autoBak(){try{lvSync(); if(!data.rooms||!data.rooms.length)return; const snap=plain(), s=JSON.stringify(snap), lib=libLoad(); if(lib.some(x=>x.d&&JSON.stringify(x.d)===s))return;
   const keep=lib.filter(x=>x.auto).sort((a,b)=>b.t-a.t).slice(0,5).map(x=>x.id); const out=lib.filter(x=>!x.auto||keep.indexOf(x.id)>=0);
   out.push({id:'auto'+Date.now().toString(36),name:'Sauvegarde auto · '+(data.name||'plan')+' · '+new Date().toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),t:Date.now(),auto:1,d:snap}); return writeLibrary(out);}catch(e){storageNotice(LIB,'Sauvegarde automatique impossible.');return false;}}
-function libMerge(cl){try{const a=JSON.parse(cl||'[]'), l=libLoad(); if(!Array.isArray(a))return; a.forEach(x=>{const i=l.findIndex(y=>y.id===x.id); if(i<0)l.push(x); else if((x.t||0)>(l[i].t||0))l[i]=x;}); writeLibrary(l);}catch(e){storageNotice(LIB,'Fusion des plans impossible.');}}
-let libraryBlocked=false;
+function libMerge(cl){try{const a=JSON.parse(cl||'[]'), l=libLoad(); if(!Array.isArray(a)||!a.every(validEntry))throw Error(); a.forEach(x=>{const i=l.findIndex(y=>y.id===x.id); if(i<0)l.push(x); else if((x.t||0)>(l[i].t||0))l[i]=x;}); writeLibrary(l);}catch(e){storageNotice(LIB,'Fusion des plans impossible.');}}
+let libraryBlocked=false,isolatedEntries=[];
+function validEntry(x){
+  return x&&typeof x.id==='string'&&typeof x.name==='string'&&validPlan(x.d);
+}
 function libLoad(){
   try{
     const a=JSON.parse(localStorage.getItem(LIB)??'[]');
-    if(!Array.isArray(a)||a.some(x=>!x||!x.d))throw Error();
+    if(!Array.isArray(a))throw Error();
     libraryBlocked=false;
-    return a;
+    isolatedEntries=[];
+    const good=[];
+    for(const entry of a)(validEntry(entry)?good:isolatedEntries).push(entry);
+    if(isolatedEntries.length&&!faults.has('entries'))storageNotice('entries','Plans illisibles mis de côté. Exporte la bibliothèque pour en conserver une copie.');
+    if(!isolatedEntries.length&&faults.has('entries'))storageNotice('entries');
+    return good;
   }catch{
     libraryBlocked=true;
+    try{damagedCopies[LIB]=localStorage.getItem(LIB);}catch{}
     storageNotice(LIB,'Bibliothèque illisible. Écriture suspendue pour protéger tes plans.');
     return [];
   }
 }
 function writeLibrary(a){
   if(libraryBlocked){storageNotice(LIB,'Bibliothèque inaccessible. Exporte ton plan avant de quitter.');return false;}
-  return storePlan(LIB,JSON.stringify(a));
+  return storePlan(LIB,JSON.stringify(a.concat(isolatedEntries)));
 }
 function libSave(a){
   if(!writeLibrary(a))return false;
@@ -837,7 +870,34 @@ function libSave(a){
   if(typeof cloudPush==='function')cloudPush();
   return true;
 }
-function validPlan(d){return !!(d&&['rooms','openings','placed','points','furn','conduits'].every(k=>Array.isArray(d[k]))&&d.rooms.length>0&&d.spec&&Array.isArray(d.spec.fils)&&d.spec.cable);}
+function validPlan(d){
+  const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+  const list=(a,test)=>Array.isArray(a)&&a.every(test);
+  const id=v=>typeof v==='string'&&v.length>0;
+  const finite=Number.isFinite;
+  const spec=s=>obj(s)&&list(s.fils,f=>obj(f)&&id(f.c))&&obj(s.cable);
+  function floor(L){
+    if(!obj(L)||!LV.every(k=>list(L[k],r=>obj(r)&&id(r.id)))||!L.rooms.length)return false;
+    const rooms=new Set(L.rooms.map(r=>r.id));
+    const wall=p=>rooms.has(p.r)&&['top','right','bottom','left'].includes(p.s)&&finite(p.x);
+    const equipment=new Set([...L.placed,...L.points].map(p=>p.id));
+    L.openings.forEach(o=>equipment.add('vr_'+o.id));
+    return rooms.size===L.rooms.length&&
+      L.rooms.every(r=>[r.x,r.y,r.w,r.h].every(finite)&&r.w>0&&r.h>0)&&
+      L.openings.every(o=>wall(o)&&id(o.k)&&finite(o.w)&&o.w>0)&&
+      L.placed.every(p=>wall(p)&&id(p.t)&&finite(p.h))&&
+      [...L.points,...L.furn].every(p=>id(p.t)&&finite(p.x)&&finite(p.y))&&
+      L.conduits.every(c=>equipment.has(c.a)&&equipment.has(c.b)&&c.a!==c.b&&
+        (!c.spec||obj(c.spec)&&(c.spec.mode==='cable'?obj(c.spec.cable):list(c.spec.fils,f=>obj(f)&&id(f.c)))));
+  }
+  return obj(d)&&floor(d)&&spec(d.spec)&&
+    (d.levels==null||list(d.levels,floor))&&
+    (d.wagos==null||list(d.wagos,g=>obj(g)&&list(g.keys,id)))&&
+    (d.conns==null||obj(d.conns)&&Object.values(d.conns).every(id))&&
+    (d.panels==null||obj(d.panels)&&Object.values(d.panels).every(p=>obj(p)&&
+      (p.links==null||list(p.links,l=>obj(l)&&id(l.a)&&id(l.b)))&&
+      list(p.rows,r=>obj(r)&&Array.isArray(r.comb)&&list(r.slots,m=>m==null||obj(m)&&id(m.id)))));
+}
 function b64(u8){let s='';for(let i=0;i<u8.length;i+=8192)s+=String.fromCharCode.apply(null,u8.subarray(i,i+8192));return btoa(s);}
 function unb64(t){const s=atob(t), u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;}
 async function pipeBytes(bytes,stream){const w=stream.writable.getWriter();w.write(bytes);w.close();return new Uint8Array(await new Response(stream.readable).arrayBuffer());}
@@ -3348,6 +3408,16 @@ function testDa(id,n){
   ui.on=ui.on||{}; ui.on2=ui.on2||{}; const m=n===1?ui.on:ui.on2; m[id]=!m[id];
   ui.tmsg=testReport(id,symLabel(id)+' · lampe '+n+(m[id]?' enclenchée':' coupée'));
 }
+const buttonReleases=new Map();
+function resetTestState(){
+  for(const timer of buttonReleases.values())clearTimeout(timer);
+  buttonReleases.clear();
+  for(const level of data.levels||[data]){
+    level.openings.filter(o=>o.shutter).forEach(vrStop);
+    level.placed.forEach(p=>vrKeys.delete(p));
+  }
+  Object.assign(ui,{on:{},on2:{},tp:{},pr:{},tele:{},tsw:null,tmsg:'',mm:false,mmS:null});
+}
 function testPress(id){
   ui.pr=ui.pr||{}; ui.tele=ui.tele||{}; ui.pr[id]=true; const trip=tripCheck(); let S=solve(), fl=[];
   data.placed.forEach(function(p){
@@ -3364,7 +3434,12 @@ function testPress(id){
   let m=testReport(id,symLabel(id)+' enfoncé',!fl.length);
   if(fl.length){const cl=fl.map(function(x){return ui.tele[x];}).every(Boolean); S=solve(); m=symLabel(id)+' enfoncé : la bobine de '+fl.map(function(x){return sym(x)?symLabel(x):'télérupteur';}).join(', ')+' est alimentée, le contact '+(cl?'se ferme':'s\'ouvre')+'. '+(cl?m.replace(/^[^:]*: ?/,''):'La lumière s\'éteint.');}
   ui.tmsg=m;
-  clearTimeout(ui.prT); ui.prT=setTimeout(function(){ui.pr[id]=false; render();},250);
+  clearTimeout(buttonReleases.get(id));
+  buttonReleases.set(id,setTimeout(()=>{
+    buttonReleases.delete(id);
+    ui.pr[id]=false;
+    if(ui.mode==='test'&&ui.screen==='plan')render();
+  },250));
 }
 function testSet(id,on){
   if(!sym(id)||sym(id).t!=='interrupteur')return;
@@ -8605,7 +8680,7 @@ function afterOp(){save(); if(ui.screen==='wall')redrawWall(); else render();}
 function act(name,arg){
   if(name!=='clearAll')ui.clr=null;
   switch(name){
-    case 'startPlan':if(autoBak()===false)break;data=buildPlan(arg);lvRestore();histReset();save();resetSel();ui.focus=null;ui.mode='rooms';ui.screen='plan';ui.selRoom=data.rooms[0].id;render();window.scrollTo(0,0);break;
+    case 'startPlan':if(autoBak()===false)break;resetTestState();data=buildPlan(arg);lvRestore();histReset();save();resetSel();ui.focus=null;ui.mode='rooms';ui.screen='plan';ui.selRoom=data.rooms[0].id;render();window.scrollTo(0,0);break;
     case 'cont':resetSel();ui.focus=null;ui.mode='rooms';ui.screen='plan';ui.selRoom=data.rooms[0]?data.rooms[0].id:null;render();break;
     case 'toStart':snapshotUX();resetSel();ui.focus=null;ui.screen='start';render();break;
     case 'mode':if(ui.mode==='test'&&arg!=='test'){data.openings.filter(o=>o.shutter).forEach(vrStop);data.placed.filter(isVR).forEach(p=>vrKeys.delete(p));}{const zoom=ui.zv;resetSel();ui.mode=arg;
@@ -9410,6 +9485,9 @@ function reportUX(){
  (todo.length?'<div class="card warnbox"><b>'+todo.length+' à vérifier</b>'+todo.map(p=>'<button class="ghost" data-jump="'+esc(p.id)+'">'+esc(symLabel(p.id)||TYPES[p.t]||p.t)+'　›</button>').join('')+'</div>':'')+'<h1>Matériel</h1>';
 }
 function previewUX(d){
+ try{return drawPreviewUX(d)}catch{return ''}
+}
+function drawPreviewUX(d){
  if(!d?.rooms?.length)return '';
  if(d.rooms.some(r=>![r.x,r.y,r.w,r.h].every(Number.isFinite)))return '';
  const boxes=d.rooms.map(r=>'<rect x="'+r.x+'" y="'+r.y+'" width="'+r.w+'" height="'+r.h+'" fill="#e8dcc5" stroke="#525961" stroke-width="6"/>').join('');
@@ -9621,7 +9699,7 @@ function renderView(){
   $('#saveBtn').hidden=st;
   $('#undoBtn').hidden=st; updUndo();
   $('#hdr').hidden=ui.screen==='plan'&&!!ui.focus&&ui.mode!=='3d'&&ui.mode!=='test'&&!!room(ui.focus);
-  $('#ttl').textContent=st?'Elec Simulator':(data.name||'Mon plan');
+  $('#ttl').textContent=st?'Elec Sims':(data.name||'Mon plan');
   $('#sub').textContent=st?'Entraînement au câblage d’une maison':planSummary()+(data.levels&&data.levels.length>1?' · '+data.levels[data.cur].n:'');
   if(st)renderStart(); else if(ui.screen==='plan')renderPlan(); else renderWall();
   nearUndo();
@@ -9685,7 +9763,7 @@ async function cloudWrite(){
     const lts=Number(localStorage.getItem('elec-sim-ts')||0);
     if(c&&c.d&&Number(c.ts||0)>lts&&!cloudDirty){
       const d=JSON.parse(c.d);
-      if(validPlan(d)||(d&&d.levels)){
+      if(validPlan(d)){
         if(autoBak()===false)return; adopt(d); histReset(); if(storePlan(KEY,JSON.stringify(data)))storePlan('elec-sim-ts',String(c.ts)); libMerge(c.lib);
         histPush(); resetSel(); ui.focus=null; if(ui.screen!=='start')ui.screen='plan'; render();
       }
@@ -9724,7 +9802,7 @@ function firstCircuit(){
   box.querySelector('button').onclick=()=>{
     box.parentNode.close();
     if(autoBak()===false)return;
-    data=buildPlan('blank');
+    resetTestState();data=buildPlan('blank');
     data.name='Mon premier éclairage';
     data.lesson='lighting';lessonViewChosen=false;
     lvRestore();histReset();resetSel();
@@ -9933,7 +10011,7 @@ window.addSupport=(panel,version)=>{
     <h3>Politique de confidentialité</h3>
     <p>Le plan en cours, les copies de secours et la bibliothèque restent dans le stockage local du navigateur jusqu’à leur remplacement, leur suppression ou l’effacement des données du site. Exporte ta bibliothèque avant de vider ce stockage. Gère séparément les fichiers exportés.</p>
     <p>Dans un environnement Claude avec compte et base de données disponibles, les plans et la bibliothèque peuvent aussi être synchronisés avec ce compte. Effacer les données locales ne supprime pas les copies distantes.</p>
-    <p>Le site et les mises à jour utilisent GitHub Pages. La vue 3D charge Three.js depuis cdnjs (Cloudflare). Ces services reçoivent des données de connexion comme ton adresse IP.</p>
+    <p>Le site et les mises à jour utilisent GitHub Pages. Cet hébergeur reçoit des données de connexion comme ton adresse IP. La bibliothèque 3D est intégrée à l’application.</p>
     <p>Le rapport est préparé sur ton appareil avec ta description, la version, les dimensions de l’écran et les informations du navigateur. Aucun envoi automatique. Le code facultatif inclut le plan complet.</p>
     <h3>Contact et assistance</h3>
     <p>Les demandes sur GitHub sont publiques et peuvent rester visibles. N’y publie ni données personnelles ni code de plan.</p>
@@ -9942,15 +10020,25 @@ window.addSupport=(panel,version)=>{
 };
 
 window.elecBackup={
-exportData(){const plans=libLoad().slice();const add=d=>{if(validPlan(d)&&!plans.some(p=>JSON.stringify(p.d)===JSON.stringify(d)))plans.push({id:'backup'+Date.now()+Math.random().toString(36).slice(2),name:d.name||'Plan en cours',t:Date.now(),d});};add(plain());try{add(JSON.parse(localStorage.getItem('elec-sim-recovery')||'null'));}catch(e){}return {format:'elec-library',version:1,plans};},
+exportData(){const plans=libLoad().slice();const add=d=>{if(validPlan(d)&&!plans.some(p=>JSON.stringify(p.d)===JSON.stringify(d)))plans.push({id:'backup'+Date.now()+Math.random().toString(36).slice(2),name:d.name||'Plan en cours',t:Date.now(),d});};add(plain());try{add(JSON.parse(localStorage.getItem('elec-sim-recovery')||'null'));}catch(e){}const backup={format:'elec-library',version:1,plans};
+if(isolatedEntries.length||Object.keys(damagedCopies).length)backup.unreadable={raw:{...damagedCopies},entries:isolatedEntries.slice()};
+return backup;},
 restore(b){if(!b||b.format!=='elec-library'||b.version!==1||!Array.isArray(b.plans)||!b.plans.every(p=>p&&validPlan(p.d)))throw Error('Fichier de sauvegarde invalide.');const l=libLoad();let n=0;for(const p of b.plans){if(l.some(q=>JSON.stringify(q.d)===JSON.stringify(p.d)))continue;l.push({id:'restore'+Date.now()+Math.random().toString(36).slice(2),name:String(p.name||p.d.name||'Plan importé'),t:Date.now(),d:p.d});n++;}if(!libSave(l))throw Error('Stockage insuffisant.');render();return n;}
 };
-render();
+try{render()}catch(error){
+  console.error('Échec du chargement du plan',error);
+  try{damagedCopies[KEY]=localStorage.getItem(KEY)}catch{}
+  data=freshData();lvRestore();histReset();histPush();resetSel();ui.screen='start';
+  storageNotice('read','Démarrage en mode récupération. Exporte tes plans avant de continuer.');
+  try{render()}catch{
+    view.innerHTML='<div class="card"><h3>Récupération des plans</h3><p>Utilise les paramètres pour exporter la bibliothèque.</p></div>';
+  }
+}
 })();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.195';let busy=false,reg;
+(()=>{const VERSION='1.1.196';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
