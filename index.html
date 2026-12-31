@@ -217,7 +217,19 @@ dialog.helpBox{box-sizing:border-box;width:min(94vw,460px);max-height:88dvh;over
 .helpBox progress,.helpBox .primary{width:100%;accent-color:#287655}
 .helpBox small{display:block;overflow-wrap:anywhere;color:#496071}
 </style>
-</head><body>
+<style>
+#coach{flex:none;position:sticky;top:0;z-index:45;border-radius:14px;background:#e6f5eb;border:1px solid #9ed5b4;padding:8px 11px;color:#123d32;font-size:14px;line-height:1.28;max-height:28dvh;overflow:auto}
+#coach:not([hidden]){display:grid;grid-template-columns:1fr auto auto;gap:3px 6px;align-items:center}
+#coach strong{color:#17643e;font-size:13px}
+#coach div{grid-column:1}
+#coach button{min-height:36px;padding:5px 9px;border:none}
+#coach .go{grid-column:2;grid-row:1/3;background:#156344;color:white}
+#coach .quit{grid-column:3;grid-row:1/3;background:transparent;color:#185238;font-size:21px}
+#coach button[hidden]{display:none}
+#view .targetStep{outline:3px solid #17985a!important;outline-offset:-3px;background-color:#e1f9ed!important}
+#view svg .targetStep{outline:none!important;filter:drop-shadow(0 0 3px #14aa62)}
+#view svg .targetStep:is(circle,path,line,rect),#view svg .targetStep>circle:first-child{stroke:#0eaa5e!important;stroke-width:3px!important;vector-effect:non-scaling-stroke;fill:#20ca752e!important}
+</style></head><body>
 
 <meta name="claude:viewport-fit-sides" content="cover">
 
@@ -5451,7 +5463,7 @@ const tutorialImages={"home":"data:image/webp;base64,UklGRp5HAABXRUJQVlA4IJJHAAB
 function setupTutorials(){
   const root=view.querySelector('.tutorials');
   if(!root)return;
-  root.querySelector('.intro summary').after(guideButton());
+  root.querySelector('.intro').before(guideButton());
   const topics=[...root.querySelectorAll('.topic')];
   const clean=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
   const index=topics.map(t=>clean(t.textContent));
@@ -9593,7 +9605,7 @@ function render(){
   try{relinkAll();}catch(e){}
   const previous=renderLabels;
   renderLabels=deviceLabels();
-  try{renderView();}finally{renderLabels=previous;}
+  try{renderView();updateLesson();}finally{renderLabels=previous;}
 }
 function renderView(){
   const _a=view.querySelector('#wireSvg')||view.querySelector('#planBox,#cwBox,#wallBox,.v3wrap,#bxScroll'), _t=_a?_a.getBoundingClientRect().top:null, _bs=view.querySelector('#bxScroll'), _bl=_bs?_bs.scrollLeft:0, _bt=_bs?_bs.scrollTop:0, _pzo=view.querySelector('#pzoom'), _pzl=_pzo?_pzo.scrollLeft:0;
@@ -9692,50 +9704,142 @@ function helpDialog(title){
 function guideButton(){
   const b=document.createElement('button');
   b.className='guideStart';
-  b.textContent='▷  Ma première installation · Exercice guidé';
+  b.textContent=data.lesson==='lighting'?'▷  Reprendre mon exercice':'▷  Ma première installation · Exercice guidé';
   b.onclick=firstCircuit;
   return b;
 }
 function firstCircuit(){
-  const box=helpDialog('Ma première installation');
-  const steps=[
-    ['Crée une chambre','Entraîne-toi ici sans modifier ton plan. Le schéma est simplifié et réservé à la simulation.','Créer la chambre'],
-    ['Place la commande','Ajoute un interrupteur près de la porte pour commander la lumière.','Placer l’interrupteur'],
-    ['Ajoute un point lumineux','Place la lampe au centre du plafond.','Placer la lampe'],
-    ['Trace le parcours','Relie le tableau à la commande puis à la lampe. Les gaines accueillent les fils.','Poser les gaines'],
-    ['Choisis les fils','Quel fil relie la sortie de l’interrupteur à la lampe ?','Retour lampe'],
-    ['Protège le circuit','Le retour lampe transporte la phase commandée. Le bleu représente le neutre et le vert/jaune la terre.','Ajouter le disjoncteur'],
-    ['Teste le circuit','La commande est ouverte. Ferme-la pour allumer la lampe.','Appuyer sur l’interrupteur']
-  ];
-  let step=0,on=false;
-  function paint(){
-    const done=step===steps.length;
-    const [title,hint,action]=done?['Circuit réussi !',on?'Le circuit est fermé. La lampe est allumée.':'Le circuit est ouvert. La lampe est éteinte.',on?'Éteindre':'Allumer']:steps[step];
-    box.innerHTML=`<small>Chambre · ${Math.min(7,step+1)} / 7</small><progress max="7" value="${step}"></progress>
-    <svg viewBox="0 0 330 190" role="img" aria-label="Chambre, lampe ${on?'allumée':'éteinte'}">
-    <rect width="330" height="190" rx="14" fill="#eef4f7"/>
-    <g fill="none" stroke="#435a6a" stroke-width="5" opacity="${step?1:.25}">
-    <path d="M75 170H22V18H308V170H133Z"/><path d="M75 170v-58a58 58 0 0 1 58 58" stroke-width="2"/></g>
-    <g font-size="12" fill="#294556" text-anchor="middle">
-    ${step?'<text x="169" y="40">Chambre</text><rect x="34" y="53" width="55" height="73" rx="6" fill="#d2dfe6"/><text x="61" y="45">Tableau</text>':''}
-    ${step>3?'<path d="M75 95V139H170V95" fill="none" stroke="#94aec4" stroke-width="18" stroke-linejoin="round"/>':''}
-    ${step>4?`<g fill="none" stroke-width="3"><path d="M70 95V144H165" stroke="#c63d39"/><path d="M175 144V95" stroke="#e47412"/><path d="M75 95V139H170V95" stroke="#216fcc"/><path d="M80 95V134H165V95" stroke="#2b844d"/><path d="M80 95V134H165V95" stroke="#f4dc40" stroke-dasharray="4 5"/></g>`:''}
-    ${step>1?`<rect x="151" y="123" width="38" height="34" rx="6" fill="white" stroke="#455768"/><path d="M159 144l21 ${on?0:-11}" stroke="#455768" stroke-width="3"/><text x="244" y="144">Interrupteur</text>`:''}
-    ${step>2?`<circle cx="170" cy="85" r="32" fill="${on?'#ffe89a':'none'}"/><circle cx="170" cy="85" r="20" fill="${on?'#ffcd32':'white'}" stroke="#465b6c" stroke-width="2"/><path d="M156 71l28 28m0-28l-28 28" stroke="#465b6c" stroke-width="2"/><text x="235" y="89">Lampe</text>`:''}
-    ${step>5?'<rect x="48" y="62" width="34" height="50" rx="4" fill="white"/><rect x="54" y="76" width="22" height="14" rx="2" fill="#344659"/><text x="62" y="119" font-size="10">Disj.</text>':''}
-    </g></svg>
-    <h3>${title}</h3><p role="status">${hint}</p>
-    ${step===4?'<button class="wrong">Neutre</button> <button class="wrong">Terre</button>':''}
-    <button class="primary">${action}</button>${step?'<button class="ghost restart">Recommencer</button>':''}`;
-    box.querySelectorAll('.wrong').forEach(b=>b.onclick=()=>box.querySelector('p').textContent='Essaie encore. Cherche le conducteur qui change d’état avec la commande.');
-    box.querySelector('.primary').onclick=()=>{
-      if(step>=6)on=!on;
-      if(!done)step++;
-      paint();
-    };
-    if(step)box.querySelector('.restart').onclick=()=>{step=0;on=false;paint()};
+  if(data.lesson==='lighting'){
+    act('cont');
+    return;
   }
-  paint();
+  const box=helpDialog('Ma première installation');
+  box.innerHTML='<p>Construis deux pièces, installe un éclairage et teste ton interrupteur directement dans l’éditeur.</p><p>Le plan de départ contient une pièce. Suis les repères verts pour ajouter la deuxième. Tu peux quitter le guide et garder ton travail.</p><small>Exercice de simulation uniquement. Ton plan actuel sera conservé.</small><button class="primary">Créer mon plan</button>';
+  box.querySelector('button').onclick=()=>{
+    box.parentNode.close();
+    if(autoBak()===false)return;
+    data=buildPlan('blank');
+    data.name='Mon premier éclairage';
+    data.lesson='lighting';
+    lvRestore();histReset();resetSel();
+    Object.assign(ui,{mode:'rooms',screen:'plan',focus:null,selRoom:data.rooms[0].id,v3:false,lock:false,swk:'sa',tool:null,cut:false,on:{},tp:{},vb:null});
+    ux.full=false;ux.size=1;
+    save();render();window.scrollTo(0,0);
+  };
+}
+const coach=document.createElement('aside');
+coach.id='coach';coach.hidden=true;
+coach.innerHTML='<button class="quit" aria-label="Quitter le guide">×</button><strong></strong><div role="status"></div><button class="go"></button>';
+view.before(coach);
+coach.firstChild.onclick=()=>{
+  const box=helpDialog('Quitter le guide ?');
+  box.innerHTML='<p>Tu garderas ce plan et pourras continuer librement.</p><button class="primary">Quitter et garder le plan</button><button>Continuer le guide</button>';
+  box.lastChild.onclick=()=>box.parentNode.close();
+  box.querySelector('.primary').onclick=()=>{box.parentNode.close();finishLesson()};
+};
+function finishLesson(){
+  delete data.lesson;save();render();
+}
+function updateLesson(){
+  coach.hidden=true;
+  if(data.lesson!=='lighting'||ui.screen==='start')return;
+  coach.hidden=false;
+  view.querySelectorAll('.targetStep').forEach(el=>el.classList.remove('targetStep'));
+  const action=(a,arg)=>'[data-act="'+a+'"]'+(arg===undefined?'':'[data-arg="'+CSS.escape(String(arg))+'"]');
+  const attr=(name,value)=>'[data-'+name+'="'+CSS.escape(String(value))+'"]';
+  function hint(n,text,selector,label,run){
+    coach.querySelector('strong').textContent=n===8?'Éclairage réussi !':n+' / 7 · '+['','Plan','Appareils','Gaines','Tableau','Interrupteur','Lampe','Test'][n];
+    coach.querySelector('div').textContent=text;
+    const go=coach.lastChild;
+    go.hidden=!run;go.textContent=label||'';go.onclick=run||null;
+    if(selector)for(const e of view.querySelectorAll(selector)){
+      e.classList.add('targetStep');
+      const scroller=e.closest('.scroller');
+      if(scroller&&e.getBoundingClientRect().bottom>scroller.getBoundingClientRect().bottom)
+        scroller.scrollTop+=e.getBoundingClientRect().bottom-scroller.getBoundingClientRect().bottom+4;
+    }
+  }
+  const mode=(n,m,name)=>hint(n,'Ouvre « '+name+' » en bas de l’écran.',action('mode',m),name,()=>act('mode',m));
+  if(ui.screen!=='plan'||ui.focus)return hint(1,'Reviens au plan complet pour poursuivre.',null,'Plan',()=>{ui.focus=null;act('mode','rooms')});
+  if(data.rooms.length<2){
+    if(ui.mode!=='rooms')return mode(1,'rooms','Plan');
+    if(ui.v3)return hint(1,'Passe en vue 2D.',action('v3','2d'));
+    const right=view.querySelector('[data-plus^="380|0|"]');
+    return hint(1,right?'Touche le + à droite du plan pour créer la deuxième pièce.':'Touche un + extérieur pour ajouter la deuxième pièce.',right?'[data-plus^="380|0|"]':'[data-plus]');
+  }
+  const sw=data.placed.find(p=>p.t==='interrupteur'&&(!p.k||p.k==='sa'));
+  const lamp=data.points.find(p=>p.t==='dcl'),board=data.placed.find(p=>p.t==='tableau');
+  const litRoom=lamp&&data.rooms.find(r=>lamp.x>=r.x&&lamp.x<=r.x+r.w&&lamp.y>=r.y&&lamp.y<=r.y+r.h);
+  if(lamp&&(!litRoom||(sw&&sw.r!==litRoom.id)||board?.r===litRoom.id)){
+    if(ui.mode!=='syms')return mode(2,'syms','Appareils');
+    const message=!litRoom?'Replace la lampe dans une pièce.':sw&&sw.r!==litRoom.id?'Place l’interrupteur dans la pièce de la lampe.':'Place le tableau dans l’autre pièce.';
+    return hint(2,message+' Déplace l’appareil ou annule la pose.',action('undo'));
+  }
+  if(!lamp||!sw||!board){
+    if(ui.mode!=='syms')return mode(2,'syms','Appareils');
+    const [tool,title,where]=!lamp?['pt|dcl','Lumière plafond','au centre d’une pièce']:!sw?['sym|interrupteur','Interrupteur','sur un mur de la pièce éclairée']:['sym|tableau','Tableau électrique','sur un mur de l’autre pièce'];
+    if(lamp&&!sw&&ui.swk&&ui.swk!=='sa')return hint(2,'Choisis « Simple allumage ».',null,'Simple allumage',()=>act('swk','sa'));
+    return hint(2,'Place « '+title+' » '+where+'. Glisse l’icône sur le plan.',attr('tool',tool));
+  }
+  const has=(c,a,b)=>[c.a,c.b].includes(a.id)&&[c.a,c.b].includes(b.id);
+  const wires=['rouge','bleu','vertjaune'];
+  const tube=(a,b)=>data.conduits.find(c=>has(c,a,b)&&wires.every(col=>condWires(c).some(w=>w.c===col)));
+  const feed=tube(board,sw),out=tube(sw,lamp);
+  if(!feed||!out){
+    if(ui.mode!=='cond')return mode(3,'cond','Gaines');
+    const [a,b,x,y]=!feed?[board,sw,'le tableau','l’interrupteur']:[sw,lamp,'l’interrupteur','la lampe'];
+    if(ui.pre!==0||!['pickA','pickB'].includes(ui.stage))return hint(3,'Choisis « 3 fils » pour relier '+x+' à '+y+'.',action('cpre',0));
+    const first=ui.stage==='pickA',rev=ui.a===b.id;
+    if(!first&&!rev&&ui.a!==a.id)return hint(3,'Ce départ ne convient pas. Touche-le à nouveau pour le désélectionner.',attr('pt',ui.a));
+    return hint(3,first?'Touche '+x+' pour commencer la gaine.':'Touche '+(rev?x:y)+' pour terminer la gaine.',attr('pt',first||rev?a.id:b.id));
+  }
+  const open=(n,device,name)=>{
+    if(ui.mode!=='3d'){mode(n,'3d','Câblage');return true}
+    if(ui.wire?.sym===device.id)return false;
+    hint(n,'Ouvre '+name+' pour continuer.',action('wireOpen',device.id),'Ouvrir',()=>act('wireOpen',device.id));return true;
+  };
+  const key=(dev,c,col)=>cKey(dev.id,c.id,condWires(c).find(w=>w.c===col).i);
+  function connect(n,dev,name,c,col,which,terminal,label){
+    const k=key(dev,c,col),pin=data.conns[k];
+    if(pin&&(dev===board&&terminal!=='T'?pin===terminal:pin.startsWith(terminal)))return false;
+    if(open(n,dev,name))return true;
+    const picked=ui.wire.w===k;
+    if(pin&&dev===board&&picked)hint(n,'Débranche ce fil pour corriger sa borne.',action('pLinkJoin'));
+    else if(picked)hint(n,'Touche '+label+'.',dev===board&&terminal!=='T'?attr('ent',terminal):'[data-ent^="'+terminal+'"]');
+    else hint(n,(pin?'Corrige la connexion. ':'')+'Touche le fil '+which+' puis '+label+'.',attr('wire',k));
+    return true;
+  }
+  const row=data.panels?.[board.id]?.rows?.[0],slot=row?.slots.findIndex(m=>m?.a===10)??-1;
+  const breaker=row?.slots[slot];
+  const panel=(n,text,sel)=>{if(!open(n,board,'le tableau'))hint(n,text,sel)};
+  if(!row?.dp)return panel(4,'Dans le tableau, touche l’image du différentiel pour le poser.',action('pDp'));
+  if(!breaker)return panel(4,'Choisis 10 A dans « Disjoncteur à poser », puis touche son image.',view.querySelector(action('pAdd',10))?action('pAdd',10):'[data-panel-pick="rating"]');
+  if(!pnlFed(row,slot))return panel(4,'Touche le peigne pour alimenter le disjoncteur.',action('pCombAll'));
+  const pole='B'+breaker.id;
+  if(connect(4,board,'le tableau',feed,'rouge','rouge',pole+'L','la borne L du disjoncteur')||
+     connect(4,board,'le tableau',feed,'bleu','bleu',pole+'N','la borne N du disjoncteur')||
+     connect(4,board,'le tableau',feed,'vertjaune','vert/jaune','T','une borne de terre libre')||
+     connect(5,sw,'l’interrupteur',feed,'rouge','rouge du tableau','E','la borne L')||
+     connect(5,sw,'l’interrupteur',out,'rouge','rouge vers la lampe','R','la borne 1'))return;
+  for(const col of wires.slice(1)){
+    const pair=[feed,out].map(c=>key(sw,c,col));
+    if(data.wagos.some(g=>g.box===sw.id&&g.keys.length===2&&pair.every(k=>g.keys.includes(k))))continue;
+    if(open(5,sw,'l’interrupteur'))return;
+    const pending=pair.filter(k=>!ui.wsel?.includes(k));
+    const color=col==='bleu'?'bleus':'vert/jaune';
+    if(data.wagos.some(g=>g.box===sw.id&&g.keys.some(k=>pair.includes(k))))return hint(5,'Un Wago mélange les fils. Annule la connexion et regroupe les fils de même couleur.',action('undo'));
+    if(ui.wsel?.some(k=>!pair.includes(k)))return hint(5,'Désélectionne les autres fils. Garde uniquement les deux fils '+color+'.',attr('wire',ui.wsel.find(k=>!pair.includes(k))));
+    return pending.length?hint(5,'Sélectionne les deux fils '+color+' de l’interrupteur.',pending.map(k=>attr('wire',k)).join(',')):hint(5,'Touche Wago + pour réunir les deux fils '+color+'.',action('bxConn'));
+  }
+  if(connect(6,lamp,'la lampe',out,'rouge','rouge','L','la borne L')||
+     connect(6,lamp,'la lampe',out,'bleu','bleu','N','la borne N')||
+     connect(6,lamp,'la lampe',out,'vertjaune','vert/jaune','T','la borne de terre'))return;
+  if(!row.on)return panel(7,'Enclenche le différentiel avec son levier.',action('pDiff'));
+  if(!breaker.on)return panel(7,'Enclenche le disjoncteur 10 A.',action('pTog',slot));
+  if(ui.mode!=='test')return mode(7,'test','Test');
+  if(!ui.on?.[sw.id])return ui.tsw===sw.id?hint(7,'Appuie sur l’image de l’interrupteur pour allumer la lampe.',action('testFace',sw.id)):hint(7,'Touche l’interrupteur sur le plan.',attr('pt',sw.id));
+  if(!solve().lit[lamp.id])return hint(7,'La lampe reste éteinte. Vérifie les raccordements dans Câblage.',action('mode','3d'));
+  hint(8,'Ton interrupteur allume la lampe. Tu peux maintenant modifier ton plan.',null,'Terminer',finishLesson);
 }
 const issuesURL='https://github.com/onetwistedfinger/Elec-sims/issues';
 function reportBug(version){
@@ -9807,7 +9911,7 @@ render();
 </script>
 
 <script>
-(()=>{const VERSION='1.1.192';let busy=false,reg;
+(()=>{const VERSION='1.1.193';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML='<summary>⚙ Paramètres</summary><p>Version '+VERSION+'</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>';document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
