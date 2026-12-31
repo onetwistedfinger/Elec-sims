@@ -1162,8 +1162,8 @@ function autoFoot(id,c){
   const a=w2p(nw.r,nw.s,x,6.8),b=w2p(nw.r,nw.s,x,30);
   return {id,x:a.x,y:a.y,n:{x:Math.sign(Math.round(b.x-a.x)),y:Math.sign(Math.round(b.y-a.y))},w:q.t==='bd'?2:0};
 }
-// Une gaine traverse volontiers un mur (petit surcoût) ; un passage de porte coûte plus cher (cadre de porte).
-const WALL_X=40, DOOR_C=20, PAR_X=3, LINK=45;
+// Une gaine traverse volontiers un mur (petit surcoût) ; un passage de porte coûte nettement plus cher (cadre de porte, on évite).
+const WALL_X=10, DOOR_C=45, PAR_X=3, LINK=45;
 function findRoutes(jobs,G,x0,y0,W,H2,eKey){
   const doors=data.openings.filter(o=>o.t!=='window'&&o.t!=='fenetre'&&!(o.sill>0)).map(o=>{const r=room(o.r);if(!r)return null;const a=w2p(r,o.s,o.x,0),b=w2p(r,o.s,o.x+o.w,0);
     const h=Math.abs(a.y-b.y)<.5;return {x0:Math.min(a.x,b.x)+(h?4:-14),x1:Math.max(a.x,b.x)+(h?-4:14),y0:Math.min(a.y,b.y)+(h?-14:4),y1:Math.max(a.y,b.y)+(h?14:-4)};}).filter(Boolean);
