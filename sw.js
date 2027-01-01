@@ -1,4 +1,4 @@
-const CACHE = 'elec-pwa-v20.1.178';
+const CACHE = 'elec-pwa-v20.1.180';
 const CORE = ['./vendor/three.min.js','./index.html','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png'];
 
 self.addEventListener('install', e => e.waitUntil((async () => {
@@ -16,6 +16,8 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
 self.addEventListener('fetch', e => {
   const r=e.request;
   if(r.method!=='GET')return;
+  // Marketing pages and their assets must never overwrite the simulator's offline entry.
+  if(r.url.startsWith(new URL('site/',self.registration.scope).href))return;
   if(new URL(r.url).pathname.endsWith('/version.json')){
     e.respondWith(fetch(r,{cache:'no-store'}));
     return;
