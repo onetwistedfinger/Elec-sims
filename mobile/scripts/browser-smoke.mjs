@@ -15,9 +15,9 @@ const server = createServer(async (req,res) => {
   } catch { res.writeHead(404); res.end(); }
 });
 await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
-const browser = await chromium.launch({ args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ executablePath:process.env.CHROMIUM_PATH||undefined, args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
 try {
-  const page = await browser.newPage({ viewport: {width:390,height:844}, isMobile:true, hasTouch:true, acceptDownloads:true });
+  const page = await browser.newPage({ locale:"fr-FR", viewport: {width:390,height:844}, isMobile:true, hasTouch:true, acceptDownloads:true });
   const errors = [], remote = [];
   page.on('pageerror', e => errors.push(String(e)));
   const base = 'http://127.0.0.1:' + server.address().port;
@@ -47,6 +47,10 @@ try {
   await page.waitForFunction(()=>window.elecBackup && document.querySelector('#versionBtn'));
   assert.ok(JSON.parse(await page.evaluate(()=>localStorage.getItem('elec-sim-v2'))).rooms.length>0);
   await page.locator('#versionBtn').click();
+  await page.selectOption('#appLanguage','en');
+  assert.equal(await page.locator('html').getAttribute('lang'),'en');
+  assert.equal(await page.getByText('Export library',{exact:true}).count(),1);
+  await page.selectOption('#appLanguage','fr');
   const download = page.waitForEvent('download');
   await page.getByRole('button',{name:'Exporter la bibliothèque'}).click();
   const file = await download;

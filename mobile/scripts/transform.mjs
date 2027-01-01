@@ -10,8 +10,8 @@ app = once(app, 'await navigator.clipboard.writeText(ta.value)', 'await window.e
 app = once(app, "const link=document.createElement('a');\n          link.href=URL.createObjectURL(blob);link.download='Elec-Sims-3D.png';\n          link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);", "window.elecNative.shareBlob(blob,'Elec-Sims-3D.png').catch(e=>alert('Export impossible : '+e.message));");
 html = once(html, scripts[1][0], '');
 html = once(html, scripts[0][0], '<script src="./native-bridge.js" defer></script>');
-html = once(html, 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js', './three.min.js');
+html = once(html, './vendor/three.min.js', './three.min.js');
 html = once(html, '<link rel="manifest" href="manifest.webmanifest">', '');
-html = once(html, '<title>Elec Simulator</title>', '<title>Elec Sims</title>');
+app = once(app, 'await navigator.clipboard.writeText(report)', 'await window.elecNative.copy(report)');
 return { html, app };
 }

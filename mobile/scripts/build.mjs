@@ -13,7 +13,7 @@ await mkdir(out, { recursive: true });
 await writeFile(join(out, 'index.html'), html);
 await writeFile(join(out, 'app.js'), app);
 await writeFile(join(out, 'native-settings.js'), (await readFile(join(mobile, 'src/native-settings.js'), 'utf8')).replace('__ELEC_VERSION__', version));
-await cp(join(mobile, 'node_modules/three/build/three.min.js'), join(out, 'three.min.js'));
+await cp(join(root, 'vendor/three.min.js'), join(out, 'three.min.js'));
 await cp(join(mobile, 'node_modules/three/LICENSE'), join(out, 'THREE-LICENSE.txt'));
 for (const name of ['icon-180.png','icon-192.png','icon-512.png','version.json']) await cp(join(root, name), join(out, name));
 await cp(join(root, 'images'), join(out, 'images'), { recursive: true }).catch(e => { if (e.code !== 'ENOENT') throw e; });

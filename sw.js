@@ -1,6 +1,5 @@
-const CACHE = 'elec-pwa-v15.1.169';
-const THREE = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
-const CORE = ['./index.html','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png'];
+const CACHE = 'elec-pwa-v20.1.178';
+const CORE = ['./vendor/three.min.js','./index.html','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png'];
 
 self.addEventListener('install', e => e.waitUntil((async () => {
   const cache=await caches.open(CACHE);
@@ -9,14 +8,9 @@ self.addEventListener('install', e => e.waitUntil((async () => {
 })()));
 
 self.addEventListener('activate', e => e.waitUntil((async () => {
-  // La bibliothèque 3D est immuable et reste disponible après une mise à jour.
-  const cache=await caches.open(CACHE);
-  const old=await caches.match(THREE);
-  if(old?.ok)await cache.put(THREE,old);
   const keys=await caches.keys();
   await Promise.all(keys.filter(k=>k.startsWith('elec-pwa-')&&k!==CACHE).map(k=>caches.delete(k)));
   await self.clients.claim();
-  if(!old?.ok)await cache.add(THREE).catch(()=>{});
 })()));
 
 self.addEventListener('fetch', e => {
@@ -37,11 +31,11 @@ self.addEventListener('fetch', e => {
   if(r.mode==='navigate'){
     e.respondWith(fetch(r,{cache:'no-store'}).then(res=>remember('./index.html',res))
       .catch(()=>caches.open(CACHE).then(c=>c.match('./index.html'))));
-  }else if(r.url===THREE||r.url.startsWith(self.registration.scope)){
+  }else if(r.url.startsWith(self.registration.scope)){
     e.respondWith(caches.open(CACHE).then(async cache=>{
       const hit=await cache.match(r);
       if(hit)return hit;
-      const res=await fetch(r.url===THREE?THREE:r);
+      const res=await fetch(r);
       return remember(r,res);
     }));
   }
