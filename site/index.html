@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Elec Sims — Simulateur de câblage électrique 2D et 3D</title>
+<meta name="description" content="Dessine une pièce, câble ton premier circuit et teste l’éclairage en 3D dans ton navigateur avec Elec Sims.">
+<link rel="icon" href="../icon-192.png">
+<style>
+*{box-sizing:border-box}
+:root{--ink:#112933;--blue:#0066c6;--line:#cbd2ce;--paper:#faf9f5;color:var(--ink);background:var(--paper);font:17px/1.53 Inter,system-ui,sans-serif}
+body,h1,h2,h3,p{margin:0}body{max-width:1280px;padding:0 5%;margin:auto}
+[lang=fr] .en,[lang=en] .fr{display:none}
+a{color:inherit;text-underline-offset:4px}a:hover{color:var(--blue)}
+header,nav,footer,.brand,.cta,#light{display:flex;align-items:center}
+header,footer{justify-content:space-between;padding:23px 0;border-bottom:1px solid var(--line)}
+.brand{font-size:25px;letter-spacing:-1.3px;font-weight:800;gap:10px;text-decoration:none}
+.brand svg{width:37px;height:37px}
+nav,footer{font-size:15px;gap:28px;font-weight:600}
+nav a,.cta{text-decoration:none}button{color:inherit;font:inherit;cursor:pointer}
+#lang{padding:9px 14px;border:1px solid #aeb9b7;background:transparent;border-radius:26px}
+.hero{display:grid;grid-template-columns:47% 50%;justify-content:space-between;align-items:center;padding:46px 0 64px}
+.eyebrow{display:flex;align-items:center;gap:12px;color:#10675d;font:700 13px/1.5 monospace;text-transform:uppercase;letter-spacing:1.6px}
+.eyebrow:before{content:'';height:9px;width:9px;border-radius:50%;background:#21a785;box-shadow:0 0 0 4px #d4eee4;margin-left:4px}
+h1{font-size:clamp(54px,6.1vw,86px);font-weight:760;letter-spacing:-.067em;line-height:1.02;margin:27px 0}
+em{font-style:normal;color:var(--blue)}
+.lead{font-size:clamp(17px,1.5vw,21px);max-width:440px;color:#40545c}
+.cta{margin-top:30px;gap:20px;justify-content:center;color:white;background:var(--blue);font-weight:650;width:fit-content;padding:16px 24px;border-radius:13px}
+.cta:hover{background:#074f96;color:white}.cta svg{width:23px}
+.note{font-size:14px;color:#52666b;margin-top:12px}
+.demo{position:relative;overflow:hidden;border:1px solid #dedcd2;border-radius:29px;background:#eeeae2}
+.demo img{display:block;width:100%;height:auto}
+#light{position:absolute;bottom:4%;right:5%;gap:13px;font-size:15px;font-weight:650;border:0;border-radius:50px;background:white;padding:13px 15px 13px 20px;box-shadow:0 5px 16px #39291424}
+#light i{width:48px;height:28px;border-radius:28px;background:#617177;padding:4px}
+#light i:before{content:'';display:block;width:20px;height:20px;border-radius:50%;background:white}
+#light[aria-checked=true] i{background:#00836a}#light[aria-checked=true] i:before{margin-left:auto}
+section{padding:58px 0;border-top:1px solid var(--line)}
+h2{font-size:clamp(32px,3.8vw,52px);letter-spacing:-.055em;line-height:1.1;margin-bottom:32px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:5%}
+.steps b{display:flex;align-items:center;gap:14px;color:var(--blue);font:700 16px monospace}
+.steps b:after{content:'';height:1px;flex:1;background:var(--line)}
+h3{margin:18px 0 8px;letter-spacing:-.04em;font-size:23px}
+section p{color:#40545c;max-width:770px}
+details{border-top:1px solid var(--line)}summary{cursor:pointer;padding:19px 0;font-weight:650}
+details p{padding:0 0 22px}
+#privacy{font-size:15px}#privacy p+p{margin-top:12px}
+footer{border-top:1px solid var(--line);border-bottom:0;flex-wrap:wrap}
+@media(max-width:790px){body{padding:0 6%}header{padding:15px 0}.brand{font-size:21px;gap:6px}.brand svg{width:30px}nav{gap:14px;font-size:14px}nav>a:first-child{display:none}.hero{display:flex;flex-direction:column;align-items:stretch;padding:35px 0;gap:26px}h1{font-size:clamp(45px,12.4vw,70px);margin:18px 0}.lead{max-width:540px}.cta{margin-top:21px;padding:14px 18px;font-size:16px}.steps{grid-template-columns:1fr;gap:32px}section{padding:36px 0}#light{font-size:14px}.eyebrow{font-size:11px}footer{gap:16px}}
+</style></head><body>
+<header><a class="brand" href="#top"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#0066c6"/><path fill="#fff" d="M22 4 8 23h10l-2 13 16-21H21z"/></svg>Elec Sims</a>
+<nav><a href="#guide"><span class="fr">Premiers pas</span><span class="en">Getting started</span></a><a href="#support"><span class="fr">Aide</span><span class="en">Help</span></a><button id="lang"><span class="fr">EN</span><span class="en">FR</span></button></nav></header>
+<main><div class="hero"><div>
+<div class="eyebrow"><span class="fr">Simulateur électrique</span><span class="en">Home wiring simulator</span></div>
+<h1><span class="fr">Câble en 2D.<br><em>Teste en 3D.</em></span><span class="en">Wire in 2D.<br><em>Test in 3D.</em></span></h1>
+<p class="lead"><span class="fr">Dessine ton appartement, raccorde chaque fil et actionne l’interrupteur. La lumière s’allume ?</span><span class="en">Draw your floor plan, connect each wire and flip the switch. Does the light come on?</span></p>
+<a class="cta" href="../"><span class="fr">Ouvrir le simulateur</span><span class="en">Open the simulator</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h19m-8-8 8 8-8 8"/></svg></a>
+<p class="note"><span class="fr">Dans ton navigateur, sans compte ni installation.</span><span class="en">In your browser. No account or installation needed.</span></p>
+</div>
+<div class="demo"><img width="947" height="1080" src="on.webp" alt="Elec Sims 3D" id="scene"><button role="switch" aria-checked="true" id="light"><span class="fr">Éclairage du séjour</span><span class="en">Living room light</span><i></i></button></div>
+</div>
+<section id="guide"><h2><span class="fr">Ton premier circuit</span><span class="en">Your first circuit</span></h2>
+<div class="steps">
+<article><b>01</b><div class="fr"><h3>Dessine deux pièces</h3><p>Ouvre le tutoriel depuis l’accueil. Ajoute une pièce, une porte et une fenêtre sur le plan.</p></div><div class="en"><h3>Draw two rooms</h3><p>Open the tutorial on the home screen. Add a second room, a door and a window to your plan.</p></div></article>
+<article><b>02</b><div class="fr"><h3>Raccorde la lampe</h3><p>Passe en 3D pour placer tes appareils. Trace les gaines, puis touche l’interrupteur et la lampe pour câbler leurs bornes.</p></div><div class="en"><h3>Wire the light</h3><p>Switch to 3D to place your devices. Route the conduits, then tap the switch and light to connect their terminals.</p></div></article>
+<article><b>03</b><div class="fr"><h3>Essaie l’interrupteur</h3><p>Dans Test, appuie sur l’interrupteur. Si la lampe reste éteinte, compare tes raccordements au schéma de simple allumage.</p></div><div class="en"><h3>Flip the switch</h3><p>In Test, tap the switch. If the light stays off, compare your connections with the one-way switch diagram.</p></div></article>
+</div></section>
+<section id="support"><h2><span class="fr">Aide et questions</span><span class="en">Help and FAQs</span></h2>
+<details><summary><span class="fr">Comment retrouver mes plans sur un autre appareil ?</span><span class="en">Can I open a plan on another device?</span></summary>
+<p class="fr">Dans les paramètres du simulateur, choisis « Exporter la bibliothèque ». Transfère le fichier sur l’autre appareil et choisis « Importer la bibliothèque ». Vérifie tes plans avant de supprimer la copie d’origine.</p><p class="en">In simulator settings, select Export library. Transfer the file to your other device, then select Import library. Check your plans before deleting the original copy.</p></details>
+<details><summary><span class="fr">Où trouver l’application mobile ?</span><span class="en">Where can I get the mobile app?</span></summary>
+<p class="fr">Les versions App Store et Google Play sont en préparation. Tu peux déjà ouvrir le simulateur sur ton téléphone ou ton ordinateur.</p><p class="en">The App Store and Google Play versions are in development. You can already use the simulator on a phone or computer.</p></details>
+<details><summary><span class="fr">Un test réussi valide-t-il mon installation ?</span><span class="en">Does a successful test mean my installation is safe?</span></summary>
+<p class="fr">Non. Elec Sims est un outil pédagogique qui simplifie les circuits. Il ne valide ni la sécurité ni la conformité d’une installation réelle. Les références réglementaires concernent la France.</p><p class="en">No. Elec Sims simplifies circuits for learning. It cannot certify the safety or compliance of real installations. Standards references apply to France.</p></details>
+<h3><span class="fr">Un problème ?</span><span class="en">Need help?</span></h3>
+<p class="fr"><a href="https://github.com/onetwistedfinger/Elec-sims/issues">Ouvre une demande sur GitHub</a> avec la version, ton navigateur et les étapes à reproduire. Les demandes sont publiques. Ne partage ni code de plan ni données personnelles.</p>
+<p class="en"><a href="https://github.com/onetwistedfinger/Elec-sims/issues">Open a GitHub issue</a> with your version, browser and steps to reproduce the problem. Reports are public. Keep personal information and plan codes out of them.</p></section>
+<section id="privacy"><h2><span class="fr">Confidentialité</span><span class="en">Privacy</span></h2>
+<div class="fr"><p>Cette page et le simulateur web sont hébergés sur GitHub Pages. GitHub enregistre l’adresse IP des visiteurs pour la sécurité du service. <a href="https://docs.github.com/fr/site-policy/privacy-policies/github-general-privacy-statement">Politique de GitHub</a>.</p><p>Le simulateur web conserve tes plans dans ce navigateur. Exporte ta bibliothèque avant d’effacer les données du site. Les fichiers exportés et les copies partagées se gèrent séparément.</p><p>Le réglage de langue du site reste dans ce navigateur. Cette page ne contient ni publicité ni outil de mesure d’audience. Le lien d’assistance mène à GitHub, où les messages sont publics.</p></div>
+<div class="en"><p>GitHub Pages hosts this site and the web simulator. GitHub logs visitor IP addresses for security. <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub privacy statement</a>.</p><p>The web simulator saves plans in this browser. Export your library before clearing site data. Manage exported files and shared copies separately.</p><p>This site stores your language preference in this browser. This page uses no ads or analytics. The support link opens GitHub, where reports are public.</p></div></section>
+</main><footer><strong>Elec Sims</strong><a href="#privacy"><span class="fr">Confidentialité</span><span class="en">Privacy</span></a><a href="../"><span class="fr">Simulateur ↗</span><span class="en">Simulator ↗</span></a></footer>
+<script>
+const doc=document.documentElement,lang=document.querySelector('#lang'),light=document.querySelector('#light'),scene=document.querySelector('#scene');
+function setLanguage(l){
+ doc.lang=l==='fr'?'fr':'en';
+ lang.setAttribute('aria-label',doc.lang==='fr'?'Switch to English':'Passer en français');
+ document.title=doc.lang==='fr'?'Elec Sims — Simulateur de câblage électrique 2D et 3D':'Elec Sims — 2D and 3D home wiring simulator';
+}
+let initial=navigator.language.slice(0,2);
+try{initial=localStorage.getItem('elec-site-lang')||initial}catch{}
+setLanguage(initial);
+lang.onclick=()=>{setLanguage(doc.lang==='fr'?'en':'fr');try{localStorage.setItem('elec-site-lang',doc.lang)}catch{}};
+const off=new Image();off.src='off.webp';
+light.onclick=()=>{const on=light.getAttribute('aria-checked')!=='true';scene.src=on?'on.webp':'off.webp';light.setAttribute('aria-checked',String(on))};
+if('serviceWorker' in navigator)navigator.serviceWorker.getRegistration().then(r=>r?.update()).catch(()=>{});
+</script></body></html>
