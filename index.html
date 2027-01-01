@@ -10323,6 +10323,13 @@ const accountDialog=(()=>{
    }).finally(()=>{task=null});
    return task;
  }
+ (()=>{
+ const fragment=new URLSearchParams(location.hash.slice(1));
+ const recovery=fragment.get('type')==='recovery'?fragment.get('access_token'):null;
+ const badLink=fragment.has('error_code');
+ if(fragment.has('access_token')||badLink)history.replaceState(null,'',location.pathname+location.search);
+ if(recovery||badLink)setTimeout(()=>accountDialog(recovery,badLink),0);
+ })();
  const saved=stored();
  if(saved?.refresh&&saved.uid&&saved.id){session={...saved,remember:true};show('idle','');queue(0)}
  async function api(path,method='GET',body,token){
@@ -10334,12 +10341,14 @@ const accountDialog=(()=>{
      const res=await fetch(base+path,{method,headers,body:body?JSON.stringify(body):undefined,signal:controller.signal,cache:'no-store',credentials:'omit',redirect:'error'});
      if(res.status===401&&token&&session?.token===token){forget();throw Error(t('Session expirée. Reconnecte-toi.','Session expired. Sign in again.'))}
      if(res.status===429)throw Object.assign(Error(t('Trop de tentatives. Réessaie plus tard.','Too many requests. Try again later.')),{http:429});
-     if(res.status===409)return [];
+     if(res.status===409&&path.startsWith('/rest/'))return [];
+     if(!res.ok&&path==='/auth/v1/user')throw Error(t('Lien expiré ou mot de passe refusé. Essaie un nouveau mot de passe ou demande un autre lien.','Link expired or password rejected. Try a different password or request a fresh link.'));
+     if(res.status===403&&path.startsWith('/functions/'))throw Error(t('Vérifie ton mot de passe actuel.','Check your current password.'));
      if(!res.ok)throw Object.assign(Error(path.startsWith('/auth/')?t('Vérifie ton e-mail, sa confirmation et ton mot de passe.','Check your email, confirmation and password.'):t('Opération refusée. Vérifie ta sauvegarde avant de réessayer.','Request failed. Check your backup before retrying.')),{http:res.status});
      return res.status===204?null:res.json();
    }finally{clearTimeout(timer)}
  }
- return function(){
+ return function(resetToken,invalid){
   const box=helpDialog(t('Compte et sauvegarde','Account and backup')),dlg=box.parentNode;
   const body=document.createElement('div'),status=document.createElement('p');
   status.setAttribute('role','status');box.append(body,status);
@@ -10353,19 +10362,75 @@ const accountDialog=(()=>{
       try{await fn()}catch(err){
         if(signed&&!session)login();
         status.textContent=err instanceof TypeError||err.name==='AbortError'?t('Connexion impossible. Tes plans locaux restent disponibles.','Connection failed. Local plans are still available.'):err.message;
-      }finally{body.inert=false;dlg.firstChild.disabled=false;dlg.oncancel=null}
+      }finally{body.inert=false;dlg.firstChild.disabled=false;dlg.oncancel=null;if(status.textContent)status.scrollIntoView({block:'nearest'})}
     };
   }
-  function login(){
-    body.replaceChildren();
-    note(t('Compte facultatif. Ferme pour travailler hors ligne.','Optional account. Close to work offline.'));
-    note(t('Supabase traite tes identifiants en Irlande. Active la synchronisation uniquement sur un appareil privé.','Supabase processes sign-in details in Ireland. Only turn on sync on a private device.'));
     const field=(type,label)=>{
       const l=document.createElement('label'),input=document.createElement('input');
       input.type=type;input.required=true;input.autocomplete=type==='email'?'username':'current-password';
       input.style.cssText='display:block;width:100%;margin:4px 0 12px;font-size:16px;box-sizing:border-box';
       l.textContent=label;l.style.display='block';l.append(input);body.append(l);return input;
     };
+  function resetView(){
+    body.replaceChildren();dlg.scrollTop=0;status.textContent='';
+  }
+  function heading(text){
+    const h=document.createElement('h3');h.textContent=text;body.append(h);
+  }
+  const back=()=>session?dashboard():login();
+  function passwordView(user,recovery,verified){
+    resetView();
+    heading(t('Nouveau mot de passe','New password'));
+    note(t('Utilise au moins 10 caractères. Tu devras te reconnecter après la modification.','Use at least 10 characters. Sign in again after the change.'));
+    if(verified)note(verified.email);
+    const old=user&&field('password',t('Mot de passe actuel','Current password'));
+    const pw=field('password',t('Nouveau mot de passe','New password'));
+    const repeat=field('password',t('Confirmer le mot de passe','Confirm password'));
+    pw.autocomplete=repeat.autocomplete='new-password';
+    btn(t('Enregistrer le mot de passe','Save password'),async()=>{
+      if(pw.value.length<10||pw.value!==repeat.value)throw Error(t('Vérifie les deux mots de passe et leur longueur.','Check that passwords match and have at least 10 characters.'));
+      let token=recovery;
+      if(user){
+        if(!current(user)||!old.value)throw Error(t('Saisis ton mot de passe actuel.','Enter your current password.'));
+        const auth=await api('/auth/v1/token?grant_type=password','POST',{email:user.email,password:old.value});
+        old.value='';
+        if(!current(user)||auth.user?.id!==user.uid||!auth.access_token)throw expired();
+        token=auth.access_token;
+      }
+      try{
+        await api('/auth/v1/user','PUT',{password:pw.value},token);
+      }finally{
+        if(user)api('/auth/v1/logout?scope=local','POST',null,token).catch(()=>{});
+      }
+      if(!user)api('/auth/v1/logout?scope=local','POST',null,token).catch(()=>{});
+      if(user?session===user:session?.uid===verified.id)forget();
+      back();status.textContent=t('Mot de passe modifié. Reconnecte-toi.','Password updated. Sign in again.');
+    },true);
+    btn(t('Annuler','Cancel'),back);
+  }
+  function deleteView(user){
+    resetView();
+    heading(t('Supprimer mon compte','Delete my account'));
+    note(user.email);
+    note(t('Suppression définitive du compte, des plans en ligne et du lien Premium. Les plans locaux et les exports restent sur tes appareils. Exporte tes plans avant de continuer.','Permanently remove your account, cloud plans and Premium link. Local plans and exports stay on your devices. Export your plans before continuing.'));
+    const pw=field('password',t('Mot de passe actuel','Current password'));
+    btn(t('Annuler','Cancel'),back);
+    btn(t('Supprimer définitivement','Delete permanently'),async()=>{
+      if(!pw.value)throw Error(t('Mot de passe requis.','Password required.'));
+      if(!confirm(t('Supprimer définitivement le compte et ses données en ligne ? ','Permanently delete this account and its cloud data? ')+user.email))return;
+      const token=await access(user);
+      const result=await api('/functions/v1/delete-account','POST',{password:pw.value,confirm:'DELETE'},token);
+      if(!result?.deleted)throw Error(t('Suppression non confirmée.','Deletion unconfirmed.'));
+      if(session===user)forget();
+      localStorage.removeItem('elec-base-'+user.uid);
+      login();status.textContent=t('Compte supprimé. Plans locaux conservés.','Account deleted. Local plans kept.');
+    });
+    body.lastChild.style.color='#b42318';
+  }
+  function login(){
+    resetView();
+    note(t('Compte facultatif. Ferme pour travailler hors ligne.','Optional account. Close to work offline.'));
+    note(t('Supabase traite tes identifiants en Irlande. Active la synchronisation uniquement sur un appareil privé.','Supabase processes sign-in details in Ireland. Only turn on sync on a private device.'));
     const mail=field('email','E-mail'),pw=field('password',t('Mot de passe','Password'));
     const remember=document.createElement('input'),label=document.createElement('label');
     remember.type='checkbox';remember.id='staySignedIn';label.style.display='block';
@@ -10385,9 +10450,27 @@ const accountDialog=(()=>{
     }
     btn(t('Se connecter','Sign in'),()=>authenticate(false),true);
     btn(t('Créer un compte','Create account'),()=>authenticate(true));
+    btn(t('Mot de passe oublié ?','Forgot password?'),()=>{
+      resetView();
+      note(t('Ouvre le lien reçu dans ton navigateur pour choisir un nouveau mot de passe.','Open the email link in your browser to choose a new password.'));
+      const email=field('email','E-mail');email.value=mail.value;
+      btn(t('Envoyer le lien','Send reset link'),async()=>{
+        if(!email.validity.valid)throw Error(t('Vérifie ton e-mail.','Check your email address.'));
+        await api('/auth/v1/recover?redirect_to='+encodeURIComponent('https://onetwistedfinger.github.io/Elec-sims/'),'POST',{email:email.value.trim()});
+        login();status.textContent=t('Si ce compte existe, consulte tes e-mails et les indésirables.','If this account exists, check your inbox and spam folder.');
+      },true);
+      btn(t('Annuler','Cancel'),login);
+    });
   }
   function dashboard(){
-    body.replaceChildren();note(session.email);
+    resetView();
+    const card=document.createElement('div');
+    card.style.cssText='padding:14px;background:#e6f4ee;color:#164b36;border-radius:16px;overflow-wrap:anywhere';
+    const name=document.createElement('strong'),meta=document.createElement('small'),purchase=document.createElement('p');
+    name.textContent=session.email;
+    meta.textContent=session.remember?t('Connexion mémorisée','Stay signed in enabled'):t('Session temporaire','Temporary session');
+    card.append(name,meta,purchase);body.append(card);
+    heading(t('Bibliothèque','Library'));
     note(t('Une sauvegarde par compte. L’import ajoute les plans manquants à la bibliothèque locale. Ils restent sur cet appareil après déconnexion.','One backup per account. Import adds missing plans to this browser or device. They remain here after sign-out.'));
     const user=session;
     dialogStatus=document.createElement('p');dialogStatus.id='syncState';dialogStatus.setAttribute('role','status');body.append(dialogStatus);show();
@@ -10445,13 +10528,33 @@ const accountDialog=(()=>{
       status.textContent=t('Copie en ligne supprimée.','Online backup deleted.');
     });
     }
-    btn(t('Vérifier mon accès Premium','Check Premium status'),async()=>{
-      const rows=await call('/rest/v1/elec_premium?select=granted_at&revoked_at=is.null','GET',null);
-      status.textContent=rows.length?t('Premium à vie actif.','Lifetime Premium active.'):t('Aucun achat associé. Les ventes ne sont pas ouvertes.','No linked purchase. Sales have not opened.');
-    });
+    async function profile(){
+      purchase.textContent=t('Vérification des achats…','Checking purchases…');
+      try{
+        const rows=await call('/rest/v1/elec_premium?select=granted_at&revoked_at=is.null','GET',null);
+        purchase.textContent=rows.length?t('Premium à vie actif','Lifetime Premium active'):t('Aucun achat associé','No linked purchase');
+        purchase.textContent+=t(' · Aucun abonnement proposé',' · No subscriptions offered');
+      }catch{purchase.textContent=t('Achats non vérifiés','Purchase status unavailable')}
+    }
+    profile();
+    call('/auth/v1/user','GET').then(info=>{
+      if(info?.id===user.uid&&info.created_at)meta.textContent+=' · '+t('Membre depuis le ','Member since ')+new Date(info.created_at).toLocaleDateString(document.documentElement.lang);
+    }).catch(()=>{if(!session&&card.isConnected)login()});
+    btn(t('Vérifier mon accès Premium','Check Premium status'),profile);
+    heading(t('Sécurité du compte','Account security'));
+    btn(t('Modifier le mot de passe','Change password'),()=>passwordView(user));
     btn(t('Déconnexion','Sign out'),signOut);
+    btn(t('Supprimer mon compte','Delete my account'),()=>deleteView(user));
+    body.lastChild.style.color='#b42318';
   }
-  if(session)dashboard();else login();
+  if(typeof resetToken==='string'&&resetToken){
+    status.textContent=t('Vérification du lien…','Checking link…');
+    api('/auth/v1/user','GET',null,resetToken).then(verified=>{
+      if(!verified?.id||!verified.email)throw expired();
+      passwordView(null,resetToken,verified);
+    }).catch(()=>{back();status.textContent=t('Impossible de vérifier le lien. Vérifie ta connexion ou demande un nouveau lien.','Could not verify link. Check your connection or request another link.')});
+  }else back();
+  if(invalid)status.textContent=t('Lien invalide ou expiré. Demande un nouveau lien.','Link invalid or expired. Request a new link.');
  }
 })();
 window.addSupport=(panel,version)=>{
@@ -10507,7 +10610,7 @@ try{render()}catch(error){
 </script>
 
 <script>
-(()=>{const VERSION='1.1.201';let busy=false,reg;
+(()=>{const VERSION='1.1.202';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML=uiText('<summary>⚙ Paramètres</summary><p>Version ',"<summary>⚙ Settings</summary><p>Version ")+VERSION+uiText('</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>',"</p><p>Automatic updates</p><button type=\"button\">Check for updates</button><p role=\"status\"></p>");document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
