@@ -3953,11 +3953,11 @@ function panelView(sid){
   h+='<p class="hint" style="margin:0;height:5.5em;overflow:auto;overflow-anchor:none">'+esc(ui.wmsg||uiText('Ajoute des disjoncteurs (touche une place libre pour choisir où), pose les peignes, puis touche un fil et la borne N ou L du disjoncteur, ou la barrette de terre. Touche le levier pour armer ou couper. Télérupteur : bornes A1, A2, 1 et 2 sélectionnables.',"Add breakers and fit the busbars. Tap a wire and then N or L on the breaker or a terminal on the earth bar. Tap a lever to switch it on or off. The impulse relay has four selectable terminals, A1, A2, 1 and 2."))+'</p>';
   h+=uiText('<div class="row" style="margin-top:0"><button type="button" class="primary" data-act="wireBack">← Retour à la maquette</button><button type="button" class="ghost" data-act="wireClear">Tout débrancher</button></div>',"<div class=\"row\" style=\"margin-top:0\"><button type=\"button\" class=\"primary\" data-act=\"wireBack\">← Back to model</button><button type=\"button\" class=\"ghost\" data-act=\"wireClear\">Disconnect all</button></div>");
   h+='<div class="row" style="margin-top:0">'+P.rows.map((_,i)=>'<button type="button" class="ghost'+(i===ri?' on2':'')+'" data-act="pRow" data-arg="'+i+uiText('">Rangée ',"\">Row ")+(i+1)+'</button>').join('')+(P.rows.length<6?uiText('<button type="button" class="ghost" data-act="pAddRow">+ Rangée</button>',"<button type=\"button\" class=\"ghost\" data-act=\"pAddRow\">+ Row</button>"):'')+(P.rows.length>1?uiText('<button type="button" class="ghost" data-act="pDelRow">− Rangée</button>',"<button type=\"button\" class=\"ghost\" data-act=\"pDelRow\">− Row</button>"):'')+'</div>';
-  h+=uiText('<span class="sec">Peigne (glisse-le sur le haut d\'une place)</span><div class="row" style="margin-top:0;gap:4px"><button type="button" class="brkT" data-act="pCombAll" aria-label="Peigne" title="Peigne"><svg width="40" height="62" viewBox="0 0 46 72" aria-hidden="true"><use href="#combImg" x="1" y="24" width="44" height="14"/>',"<span class=\"sec\">Busbar (drag above a slot)</span><div class=\"row\" style=\"margin-top:0;gap:4px\"><button type=\"button\" class=\"brkT\" data-act=\"pCombAll\" aria-label=\"Busbar\" title=\"Busbar\"><svg width=\"40\" height=\"62\" viewBox=\"0 0 46 72\" aria-hidden=\"true\"><use href=\"#combImg\" x=\"1\" y=\"24\" width=\"44\" height=\"14\"/>")+''+uiText('<text x="23" y="65" text-anchor="middle" style="font:700 8px var(--font-body);fill:var(--ink)">peigne</text></svg></button></div>',"<text x=\"23\" y=\"65\" text-anchor=\"middle\" style=\"font:700 8px var(--font-body);fill:var(--ink)\">busbar</text></svg></button></div>");
+  h+=uiText('<span class="sec">Peigne (glisse-le sur le haut d\'une place)</span><div class="row" style="margin-top:0;gap:4px"><button type="button" class="brkT" data-act="pCombAll" aria-label="Peigne" title="Peigne"><svg width="40" height="62" viewBox="0 0 46 72" aria-hidden="true"><g class="combFour"><path fill="#c67b37" stroke="#925124" d="M5 31h4v15H5z M16 31h4v15h-4z M27 31h4v15h-4z M38 31h4v15h-4z"/><rect x="1" y="21" width="44" height="13" rx="2" fill="#e1e6eb" stroke="#778391"/><path d="M3 24h40" stroke="white" stroke-width="2"/><path d="M2 32h42" stroke="#acb6c0"/></g>',"<span class=\"sec\">Busbar (drag above a slot)</span><div class=\"row\" style=\"margin-top:0;gap:4px\"><button type=\"button\" class=\"brkT\" data-act=\"pCombAll\" aria-label=\"Busbar\" title=\"Busbar\"><svg width=\"40\" height=\"62\" viewBox=\"0 0 46 72\" aria-hidden=\"true\"><g class=\"combFour\"><path fill=\"#c67b37\" stroke=\"#925124\" d=\"M5 31h4v15H5z M16 31h4v15h-4z M27 31h4v15h-4z M38 31h4v15h-4z\"/><rect x=\"1\" y=\"21\" width=\"44\" height=\"13\" rx=\"2\" fill=\"#e1e6eb\" stroke=\"#778391\"/><path d=\"M3 24h40\" stroke=\"white\" stroke-width=\"2\"/><path d=\"M2 32h42\" stroke=\"#acb6c0\"/></g>")+''+uiText('<text x="23" y="65" text-anchor="middle" style="font:700 8px var(--font-body);fill:var(--ink)">peigne</text></svg></button></div>',"<text x=\"23\" y=\"65\" text-anchor=\"middle\" style=\"font:700 8px var(--font-body);fill:var(--ink)\">busbar</text></svg></button></div>");
   h+=uiText('<p class="hint" style="margin:0">Choisis les réglages, puis touche ou glisse l’appareil pour le poser.</p>',"<p class=\"hint\" style=\"margin:0\">Choose settings, then tap or drag the device into place.</p>");
   const picks=ui.wire.panelPicks||{}, type=picks.type||r.type||'AC', amp=picks.amp||r.amp||63, curve=breakerCurve(picks.curve), rating=picks.rating||16;
-  h+=uiText('<span class="sec">Interrupteur différentiel · 30 mA</span><div class="row" style="margin:0;align-items:center">',"<span class=\"sec\">Residual current device · 30 mA</span><div class=\"row\" style=\"margin:0;align-items:center\">")+panelPick('type','Type',['AC','A'],type)+panelPick('amp',uiText('Calibre',"Rating"),[40,63],amp)+'<button type="button" class="brkT" data-act="pDp" data-arg="'+amp+'/'+type+uiText('" aria-label="Différentiel ',"\" aria-label=\"RCD ")+amp+' A type '+type+'"><svg width="52" height="84" viewBox="0 0 93.1111 160" aria-hidden="true">'+diffBody({on:true,amp:amp,type:type})+'</svg></button></div>';
-  h+=uiText('<span class="sec">Disjoncteur à poser</span><div class="row" style="margin:0;align-items:center">',"<span class=\"sec\">Add a breaker</span><div class=\"row\" style=\"margin:0;align-items:center\">")+panelPick('curve',uiText('Courbe',"Curve"),['B','C','D'],curve)+panelPick('rating',uiText('Calibre',"Rating"),Object.keys(BRK).map(Number),rating)+brkTile(rating,curve)+uiText('<button type="button" class="brkT" data-act="pAdd" data-arg="tele" aria-label="Poser un télérupteur" title="Télérupteur"><svg width="30" height="74" viewBox="0 0 63.289 160" aria-hidden="true">',"<button type=\"button\" class=\"brkT\" data-act=\"pAdd\" data-arg=\"tele\" aria-label=\"Add impulse relay\" title=\"Impulse relay\"><svg width=\"30\" height=\"74\" viewBox=\"0 0 63.289 160\" aria-hidden=\"true\">")+modBody({kind:'tele',on:true})+'</svg></button></div>';
+  h+=uiText('<span class="sec">Interrupteur différentiel · 30 mA</span><div class="row" style="margin:0;align-items:center">',"<span class=\"sec\">Residual current device · 30 mA</span><div class=\"row\" style=\"margin:0;align-items:center\">")+'<button type="button" class="brkT" data-act="pDp" data-arg="'+amp+'/'+type+uiText('" aria-label="Différentiel ',"\" aria-label=\"RCD ")+amp+' A type '+type+'"><svg width="52" height="84" viewBox="0 0 93.1111 160" aria-hidden="true">'+diffBody({on:true,amp:amp,type:type})+'</svg></button>'+panelPick('type','Type',['AC','A'],type)+panelPick('amp',uiText('Calibre',"Rating"),[40,63],amp)+'</div>';
+  h+=uiText('<span class="sec">Disjoncteur à poser</span><div class="row" style="margin:0;align-items:center">',"<span class=\"sec\">Add a breaker</span><div class=\"row\" style=\"margin:0;align-items:center\">")+brkTile(rating,curve)+panelPick('curve',uiText('Courbe',"Curve"),['B','C','D'],curve)+panelPick('rating',uiText('Calibre',"Rating"),Object.keys(BRK).map(Number),rating)+uiText('<button type="button" class="brkT" data-act="pAdd" data-arg="tele" aria-label="Poser un télérupteur" title="Télérupteur"><svg width="30" height="74" viewBox="0 0 63.289 160" aria-hidden="true">',"<button type=\"button\" class=\"brkT\" data-act=\"pAdd\" data-arg=\"tele\" aria-label=\"Add impulse relay\" title=\"Impulse relay\"><svg width=\"30\" height=\"74\" viewBox=\"0 0 63.289 160\" aria-hidden=\"true\">")+modBody({kind:'tele',on:true})+'</svg></button></div>';
   h+='<div class="row"><button type="button" class="primary" data-act="pLinkJoin"'+(((ui.wire.linkPicks||[]).length===2||(ui.wire.w&&cn[ui.wire.w]))?'':' disabled')+'>'+((ui.wire.linkPicks||[]).length!==2&&ui.wire.w&&cn[ui.wire.w]?uiText('Débrancher le fil',"Disconnect wire"):(((ui.wire.linkPicks||[]).length===2&&(P.links||[]).some(l=>{const q=ui.wire.linkPicks;return (l.a===q[0]&&l.b===q[1])||(l.a===q[1]&&l.b===q[0]);}))?uiText('Déconnecter les bornes',"Disconnect terminals"):uiText('Connecter les bornes',"Connect terminals")))+'</button></div>';
   h+='<div id="pzwrap"><div id="pzoom" style="overflow-x:auto">'+s+'</div></div>';
     const labelEnt=id=>{const m=P.rows.flatMap(r=>r.slots).find(m=>m&&'B'+m.id===id.slice(0,-1));return (m?(m.t==='tele'?'TL':breakerCurve(m.curve)+m.a)+' #'+m.id:'')+' '+({A:'A1',B:'A2',P:'1',Q:'2'}[id.slice(-1)]||id.slice(-1));};
@@ -5836,7 +5836,7 @@ function dispose3d(T3){
 let parked3=null,expiry3=0;
 function sceneKey3(){
   try{
-    const keys='mode w3 d3 hideDeviceNames hideTubes focus selRoom selS selC selBand selCtrl selF selO stage a redo person piv tool clock flock lock mm mmS big3 nof straps strapAdd strapEdit strokes tsw tp on on2 pr tele tmsg'.split(' ');
+    const keys='mode w3 d3 hideDeviceNames hideTubes focus selRoom selS selC selBand selCtrl selF selO stage a redo person piv tool clock flock lock mm mmS big3 nof straps strapAdd strapEdit strokes tp on on2 pr tele'.split(' ');
     return JSON.stringify([document.documentElement.lang,window.devicePixelRatio,data,keys.map(k=>ui[k])]);
   }catch{return null}
 }
@@ -5852,7 +5852,7 @@ function leave3d(){
   if(!old)return;
   old.ro?.disconnect();
   clearParked3();
-  if(ui.screen==='plan'&&!ui.v3&&!ui.wire&&old.ready()&&old.key&&old.key===sceneKey3()){
+  if(ui.screen==='plan'&&(!ui.v3||ui.mode==='test')&&!ui.wire&&old.ready()&&old.key&&old.key===sceneKey3()){
     parked3=old;
     expiry3=setTimeout(clearParked3,20000);
   }else dispose3d(old);
@@ -5867,6 +5867,7 @@ function resume3d(box){
   box.replaceWith(old.box);
   T3=old;
   old.ro?.observe(old.box);
+  old.refreshSelection?.();
 
   return true;
 }
@@ -5943,7 +5944,7 @@ function init3d(){
   const HQ=!/Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent||'');
   {const bc=document.createElement('canvas'); bc.width=2; bc.height=256; const bq=bc.getContext('2d'), bg=bq.createLinearGradient(0,0,0,256); bg.addColorStop(0,'#f8f6f1'); bg.addColorStop(1,'#d8d1c7'); bq.fillStyle=bg; bq.fillRect(0,0,2,256); scene.background=new THREE.CanvasTexture(bc);}
   renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFShadowMap;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,ui.mode==='test'?1.5:2));
   box.innerHTML=''; box.appendChild(renderer.domElement);
   const camera=new THREE.PerspectiveCamera(35,1,10,30000);
   const M=function(c,r,ex){return new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:r==null?.85:r},ex||{}));};
@@ -6010,7 +6011,7 @@ function init3d(){
   }
   const fill=new THREE.DirectionalLight(0xe4ecff,TST?.1:.13); fill.position.set(cx-span*.7,span*.9,cz-span*.6); fill.target.position.set(cx,0,cz); scene.add(fill); scene.add(fill.target);
   const sun=new THREE.DirectionalLight(0xffefd7,TST?.35:.29); sun.position.set(cx+span*(-.35),span*1.4,cz+span*(-.55)); sun.target.position.set(cx,0,cz);
-  sun.castShadow=true; sun.shadow.radius=HQ?6:3; sun.shadow.mapSize.set(HQ?4096:2048,HQ?4096:2048); const sc=sun.shadow.camera, e=span*.9;
+  sun.castShadow=true; sun.shadow.radius=HQ?6:3; sun.shadow.mapSize.set(HQ&&!TST?4096:2048,HQ&&!TST?4096:2048); const sc=sun.shadow.camera, e=span*.9;
   sc.left=-e;sc.right=e;sc.top=e;sc.bottom=-e;sc.near=10;sc.far=span*4; sun.shadow.bias=-.0005; sun.shadow.normalBias=1.2;
   scene.add(sun); scene.add(sun.target);
 
@@ -7364,8 +7365,18 @@ function init3d(){
   }
   const fplane=new THREE.Plane(new THREE.Vector3(0,1,0),0), fpt=new THREE.Vector3();
   const floorHit=function(e){aim(e,true); return ray.ray.intersectPlane(fplane,fpt)?{x:fpt.x,y:fpt.z}:null;};
-  const ringFor=function(id,col){const g=symG[id]; if(!g)return; const rg=new THREE.Mesh(new THREE.RingGeometry(11,14,28),new THREE.MeshBasicMaterial({color:col,side:THREE.DoubleSide,depthTest:false,transparent:true,opacity:.95})); rg.renderOrder=15; rg.position.z=.4; g.add(rg);};
-  if(TST&&ui.tsw&&symG[ui.tsw])ringFor(ui.tsw,0xE8590C);
+  const ringFor=function(id,col){const g=symG[id]; if(!g)return; const rg=new THREE.Mesh(new THREE.RingGeometry(11,14,28),new THREE.MeshBasicMaterial({color:col,side:THREE.DoubleSide,depthTest:false,transparent:true,opacity:.95})); rg.renderOrder=15; rg.position.z=.4; g.add(rg);return rg;};
+  let marked=TST&&ui.tsw, testRing=marked&&ringFor(marked,0xE8590C);
+  function refreshSelection(){
+    if(!TST||marked===ui.tsw)return;
+    if(testRing){
+      testRing.parent.remove(testRing);
+      testRing.geometry.dispose(); testRing.material.dispose();
+    }
+    marked=ui.tsw;
+    testRing=marked&&ringFor(marked,0xE8590C);
+    drawNow(false);
+  }
   if(inter){
     if(ui.stage==='pickA'||ui.stage==='pickB'){Object.keys(symG).forEach(function(id){ringFor(id,id===ui.a?0xE8590C:0x2F9E44);});}
     else if(ui.selS&&symG[ui.selS])ringFor(ui.selS,0xE8590C);
@@ -7765,7 +7776,7 @@ function init3d(){
   cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up); cv.addEventListener('lostpointercapture',up);
   cv.addEventListener('wheel',function(e){e.preventDefault(); st.dist=clamp(st.dist*(1+e.deltaY*.001),span*.35,Math.max(span*4,fit*1.3)); drawNow(false);},{passive:false});
   T3={lastAuto3:function(){return lastAuto3;},laneArm:function(){return laneArm;},foot:function(cid,id){return footMemo[cid+'|'+id]||null;},lanes:()=>laneControls,hands:function(){return condHandles.map(function(q){return {cid:q.cid,vi:q.vi,p:q.hit.position.clone(),ea:q.ea0,eb:q.eb0,fa:q.Fa,fb:q.Fb};});},hpos:function(){return condHandle?condHandle.hit.position:null;},sp:function(id){return symG[id]?symG[id].getWorldPosition(new THREE.Vector3()):null;},ends:function(){return condEnds.map(function(q){return {cid:q.cid,end:q.end,p:q.hit.position.clone()};});},renderer:renderer,scene:scene,draw:()=>drawNow(false),st:st,fit:fit,span:span,cx:cx,cz:cz,proj:function(x,y,z){const v=new THREE.Vector3(x,y,z).project(camera), b=cv.getBoundingClientRect(); return {x:b.left+(v.x*.5+.5)*b.width,y:b.top+(-v.y*.5+.5)*b.height};}};
-  Object.assign(T3,{box,plan:data,key:sceneKey3(),
+  Object.assign(T3,{refreshSelection,box,plan:data,key:sceneKey3(),
     ready:()=>!shutterViews.length&&!condLow&&!ghost&&mode==='cam'&&!Object.keys(ptrs).length,
     resume:()=>{size();if(facesDirty)drawNow(false)}
   });
@@ -8893,7 +8904,11 @@ function act(name,arg){
     case 'testDa2':if(ui.tsw)testDa(ui.tsw,2);render();break;
     case 'testOn':if(ui.tsw){(ui.tp=ui.tp||{})[ui.tsw]='on';testSet(ui.tsw,true);}render();break;
     case 'testOff':if(ui.tsw){(ui.tp=ui.tp||{})[ui.tsw]='off';testSet(ui.tsw,false);}render();break;
-    case 'wireOpen':if(motorFor(arg))break;ui.bxIsoSid=null;ui.bxMulti=false;ui.bxz=1;ui.wgsel=null;ui.wire={sym:arg,w:null};ui.wmsg='';ui.wsel=[];ui.pslot=null;ui.prow=0;render();window.scrollTo(0,0);break;
+    case 'wireOpen':if(motorFor(arg))break;ui.bxIsoSid=null;ui.bxMulti=false;ui.bxz=1;ui.wgsel=null;ui.wire={sym:arg,w:null};ui.wmsg='';ui.wsel=[];ui.pslot=null;ui.prow=0;render();{const board=view.querySelector('#pzoom');
+      if(board){
+        board.scrollLeft=(board.scrollWidth-board.clientWidth)/2;
+        board.scrollIntoView({block:'center',behavior:'instant'});
+      }else window.scrollTo(0,0)};break;
     case 'wireBack':ui.bxIsoSid=null;ui.bxMulti=false;ui.wire=null;ui.wmsg='';render();break;
     case 'bxSel':{const a=ui.wsel||(ui.wsel=[]), j=a.indexOf(arg); if(j>=0)a.splice(j,1); else a.push(arg); ui.wmsg=''; render(); break;}
     case 'bxIsoPick':ui.bxMulti=!ui.bxMulti;ui.bxPicked=ui.bxMulti&&ui.wgsel?[ui.wgsel]:[];render();break;
@@ -10716,7 +10731,7 @@ try{render()}catch(error){
 </script>
 
 <script>
-(()=>{const VERSION='1.1.203';let busy=false,reg;
+(()=>{const VERSION='1.1.204';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML=uiText('<summary>⚙ Paramètres</summary><p>Version ',"<summary>⚙ Settings</summary><p>Version ")+VERSION+uiText('</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>',"</p><p>Automatic updates</p><button type=\"button\">Check for updates</button><p role=\"status\"></p>");document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
