@@ -5,7 +5,7 @@ Status: NOT submitted. French and English are available in the interface.
 - App name: Elec Sims (check store availability).
 - Proposed package/bundle ID: com.onetwistedfinger.elecsims (confirm before first store registration).
 - Category recommendation: Education.
-- First store release version: current source version, 1.1.201.
+- First store release version: current source version, 1.1.202.
 - Support email, publisher identity, website, privacy policy URL: owner confirmation required.
 - Option A sets the French price at €14.99 for lifetime Premium. No monthly or annual fees. The current build has no checkout and all existing projects remain accessible.
 - Audience: general educational tool; answer age-rating questionnaires from the actual features. Do not select Kids category without specific review.
