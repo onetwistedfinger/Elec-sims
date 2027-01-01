@@ -1,7 +1,7 @@
 {
   "name": "elec-sims-mobile",
   "private": true,
-  "version": "1.1.202",
+  "version": "1.1.203",
   "scripts": {
     "build": "node scripts/build.mjs",
     "android": "npm run build && node scripts/platform.mjs android",

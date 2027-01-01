@@ -6,6 +6,7 @@ function once(source, old, updated) {
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
 if (scripts.length !== 2 || !scripts[0][1].includes('window.elecBackup=') || !scripts[1][1].includes('navigator.serviceWorker')) throw Error('Web source changed: review native transformation');
 let app = scripts[0][1];
+app = once(app, 'const nativeEdition=false;', 'const nativeEdition=true;');
 app = once(app, 'await navigator.clipboard.writeText(ta.value)', 'await window.elecNative.copy(ta.value)');
 app = once(app, "const link=document.createElement('a');\n          link.href=URL.createObjectURL(blob);link.download='Elec-Sims-3D.png';\n          link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);", "window.elecNative.shareBlob(blob,'Elec-Sims-3D.png').catch(e=>alert('Export impossible : '+e.message));");
 html = once(html, scripts[1][0], '');

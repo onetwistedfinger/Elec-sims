@@ -4286,6 +4286,7 @@ function pocketWall(q){
   relinkAll(); return nr;
 }
 function splitRoom(rid,axis,pos){
+  if(roomLimit())return false;
   const r=room(rid); if(!r)return false;
   const v=axis==='v';
   const lo=v?r.x:r.y, len=v?r.w:r.h;
@@ -4508,7 +4509,7 @@ function toggleShutter(o){
   if(!acceptsShutter(o))return;
   const twin=o.link&&opn(o.link);
   if(o.shutter||twin?.shutter){vrMotion.delete(o);if(twin)vrMotion.delete(twin);delete o.shutter;if(twin)delete twin.shutter;}
-  else o.shutter=true;
+  else if(!premium)return premiumInfo();else o.shutter=true;
   ui.selF=null;
   finishPlacement(); save();
 }
@@ -5343,6 +5344,7 @@ function statCalc(){
   return out;
 }
 function statHtml(){
+  if(!premium)return '<section class="card"><button type="button" class="ghost" data-act="detailsPremium">'+uiText('Bilan détaillé · Premium','Detailed materials · Premium')+'</button></section>';
   const S=statCalc(), m=cm=>(cm/100).toFixed(2).replace('.',uiText(',','.'))+' m';
   const row=(a,b)=>'<div class="item" style="justify-content:space-between"><span>'+a+'</span><b>'+b+'</b></div>';
   const sum=o=>Object.keys(o).reduce((t,k)=>t+o[k],0);
@@ -8744,8 +8746,8 @@ view.addEventListener('pointerdown',function(e){
   const M=ui.mode;
   if(shutterActive()&&t.closest('#planSvg')){startP(e,{k:'new',c:'shutter',t:ui.tool.t,tile:false});return;}
   if(M==='rooms'){
-    el=t.closest('[data-pedge]'); if(el){e.preventDefault(); const q=el.dataset.pedge.split('|'); const nr=pocketWall({x:+q[0],y:+q[1],w:+q[2],h:+q[3],sd:q[4],lo:+q[5],hi:+q[6]}); ui.selRoom=nr.id; swallowUntil=Date.now()+150; ui.cut=false;ui.cutMark=null;save(); render(); return;}
-    el=t.closest('[data-pocket]'); if(el){e.preventDefault(); const q=el.dataset.pocket.split('|').map(Number); let nm='Hall', k=2; while(data.rooms.some(r=>r.n===nm))nm='Hall '+(k++); const nr={id:nid('r'),n:nm,x:q[0],y:q[1],w:q[2],h:q[3]}; data.rooms.push(nr); ui.selRoom=nr.id; swallowUntil=Date.now()+150; ui.cut=false;ui.cutMark=null;save(); render(); return;}
+    el=t.closest('[data-pedge]'); if(el){e.preventDefault();if(roomLimit())return; const q=el.dataset.pedge.split('|'); const nr=pocketWall({x:+q[0],y:+q[1],w:+q[2],h:+q[3],sd:q[4],lo:+q[5],hi:+q[6]}); ui.selRoom=nr.id; swallowUntil=Date.now()+150; ui.cut=false;ui.cutMark=null;save(); render(); return;}
+    el=t.closest('[data-pocket]'); if(el){e.preventDefault();if(roomLimit())return; const q=el.dataset.pocket.split('|').map(Number); let nm='Hall', k=2; while(data.rooms.some(r=>r.n===nm))nm='Hall '+(k++); const nr={id:nid('r'),n:nm,x:q[0],y:q[1],w:q[2],h:q[3]}; data.rooms.push(nr); ui.selRoom=nr.id; swallowUntil=Date.now()+150; ui.cut=false;ui.cutMark=null;save(); render(); return;}
     el=t.closest('[data-awall]'); if(el){e.preventDefault(); const q=el.dataset.awall.split('|'); restoreGap(q[0],q[1],+q[2],+q[3]); swallowUntil=Date.now()+150; ui.cut=false;ui.cutMark=null;save(); render(); return;}
     el=t.closest('[data-dwall]'); if(el){e.preventDefault(); delWallSeg(el.dataset.dwall); swallowUntil=Date.now()+150; save(); render(); return;}
     el=t.closest('[data-cut]'); if(el){ui.vb=planBox(); const cp=el.dataset.cut.split('|'); startP(e,{k:'cut',room:cp[0],s:cp[1],lo:+cp[2],hi:+cp[3]}); return;}
@@ -8782,6 +8784,7 @@ function dropSymbols(pred){
   data.conduits=data.conduits.filter(c=>ids.indexOf(c.a)<0&&ids.indexOf(c.b)<0);
 }
 function addRect(c){
+  if(roomLimit())return;
   if(!fits(c))return;
   const nr={id:nid('r'),n:uiText('Pièce ',"Room ")+(groupsList().length+1),x:c.x,y:c.y,w:c.w,h:c.h};
   data.rooms.push(nr); ui.selRoom=nr.id; save(); render();
@@ -8809,6 +8812,15 @@ function onPoint(id){
 function curOp(){return ui.screen==='wall'?opn(ui.sel):opn(ui.selO);}
 function afterOp(){save(); if(ui.screen==='wall')redrawWall(); else render();}
 function act(name,arg){
+  if(!premium){
+    if(!nativeEdition)return;
+    if(['shareLib','importPlan','detailsPremium'].includes(name)||
+       (name==='pAdd'&&arg==='tele')||
+       (['swk','swkSel'].includes(name)&&['vr','bp','voy'].includes(arg))||
+       (name.startsWith('ledCount')&&+arg>0)||name.startsWith('ledSide')||
+       (name==='startPlan'&&buildPlan(arg).rooms.length>2))return premiumInfo();
+    if(name==='lvAdd'&&roomLimit(groupsList().length))return;
+  }
   if(name!=='clearAll')ui.clr=null;
   switch(name){
     case 'startPlan':if(autoBak()===false)break;resetTestState();data=buildPlan(arg);lvRestore();histReset();save();resetSel();ui.focus=null;ui.mode='rooms';ui.screen='plan';ui.selRoom=data.rooms[0].id;render();window.scrollTo(0,0);break;
@@ -9549,14 +9561,20 @@ function openSave(msg){
     +uiText('<span class="sec">Partager avec quelqu\'un qui a l\'app</span><p class="hint" style="margin:0">Génère un code, envoie-le (message, mail…), la personne le colle dans « Importer un plan » sur l\'écran d\'accueil.</p>',"<span class=\"sec\">Share with another app user</span><p class=\"hint\" style=\"margin:0\">Generate a code and send it by message or email. The recipient can paste it into Import a plan on the home screen.</p>")
     +uiText('<div class="row" style="margin-top:0"><button type="button" class="ghost" data-sact="share">Générer le code</button></div><div id="shareBox"></div>',"<div class=\"row\" style=\"margin-top:0\"><button type=\"button\" class=\"ghost\" data-sact=\"share\">Generate code</button></div><div id=\"shareBox\"></div>")
     +uiText('<div class="row" style="margin-top:0"><button type="button" class="ghost" data-sact="close">Fermer</button></div>',"<div class=\"row\" style=\"margin-top:0\"><button type=\"button\" class=\"ghost\" data-sact=\"close\">Close</button></div>");
+  if(!premium)for(const button of sheet.querySelectorAll('[data-sact=share],[data-sact=copy]'))button.textContent+=' · Premium';
   sheetWrap.hidden=false;
 }
 async function showCode(d){
+  if(!premium)return premiumInfo();
   const box=document.getElementById('shareBox'); if(!box)return;
   const code=await encodePlan(d);
   box.innerHTML=uiText('<textarea id="shareCode" readonly aria-label="Code de partage">',"<textarea id=\"shareCode\" readonly aria-label=\"Sharing code\">")+esc(code)+uiText('</textarea><div class="row"><button type="button" class="ghost" data-sact="copycode">Copier le code</button></div><p class="ok" id="cmsg"></p>',"</textarea><div class=\"row\"><button type=\"button\" class=\"ghost\" data-sact=\"copycode\">Copy code</button></div><p class=\"ok\" id=\"cmsg\"></p>");
 }
 function saveToLib(asCopy){
+  if(!premium){
+    const named=libLoad().filter(p=>!p.auto);
+    if(named.length&&(asCopy||!named.some(p=>p.id===data.libId)))return premiumInfo();
+  }
   let nm=(document.getElementById('planName').value||'').trim()||uiText('Mon plan',"My plan"); if(asCopy&&nm===(data.name||''))nm+=uiText(' (copie)'," (copy)");
   const priorId=data.libId,priorName=data.name;data.name=nm;
   const lib=libLoad(), snap=plain();
@@ -9597,6 +9615,7 @@ function openFromLib(id){
   resetSel();ui.focus=null;ui.mode='rooms';ui.screen='plan';ui.selRoom=data.rooms[0].id;render();window.scrollTo(0,0);
 }
 async function importPlan(){
+  if(!premium)return premiumInfo();
   const ta=document.getElementById('impCode'), m=document.getElementById('impMsg');
   try{
     const d=await decodePlan(ta.value);
@@ -9635,7 +9654,13 @@ function homeUX(){
  const tutorial=guideButton();
  tutorial.textContent=data.lesson==='lighting'?uiText('▷  Reprendre le tutoriel','▷  Resume tutorial'):uiText('▷  Tutoriel','▷  Tutorial');
  view.prepend(tutorial);
- shortcuts.lastChild.onclick=()=>{imp.hidden=!imp.hidden;if(!imp.hidden)imp.querySelector('textarea').focus()};
+ if(!premium){
+   shortcuts.lastChild.textContent+=' · Premium';
+   const limits=document.createElement('button');limits.className='ghost';
+   limits.textContent=uiText('Gratuit · 1 plan enregistré, 2 pièces','Free · 1 saved plan, 2 rooms');
+   limits.onclick=premiumInfo;shortcuts.after(limits);
+ }
+ shortcuts.lastChild.onclick=()=>{if(!premium)return premiumInfo();imp.hidden=!imp.hidden;if(!imp.hidden)imp.querySelector('textarea').focus()};
  blank.previousElementSibling.remove();blank.remove();
  const examples=document.createElement('details');examples.className='autoMenu';examples.innerHTML=uiText('<summary class="card">Plans d’exemple</summary>',"<summary class=\"card\">Sample plans</summary>");
  const list=[...view.querySelectorAll(':scope > [data-act=startPlan]')];list[0]?.previousElementSibling?.remove();examples.append(...list);view.append(examples,auto);
@@ -9704,8 +9729,9 @@ function layoutUX(){
  else if(lv)lv.style.cssText='display:flex;position:static';
  if(M==='stat'){
  const first=q('.card');first.insertAdjacentHTML('beforebegin',reportUX());
+ if(premium){
  const rest=document.createElement('details');rest.className='autoMenu';rest.innerHTML=uiText('<summary class="card">Détails du plan et des longueurs</summary>',"<summary class=\"card\">Plan and length details</summary>");
- for(let el=view.querySelector('.inventory:last-of-type')?.nextElementSibling;el;){const next=el.nextElementSibling;rest.append(el);el=next}view.append(rest);
+ for(let el=view.querySelector('.inventory:last-of-type')?.nextElementSibling;el;){const next=el.nextElementSibling;rest.append(el);el=next}view.append(rest);}
  }
  const expand=document.createElement('button');expand.className='expand';expand.innerHTML=uxIcon('M4 10V4H10 M14 4H20V10 M20 14V20H14 M10 20H4V14');expand.setAttribute('aria-label',uiText('Plein écran',"Full screen"));
  if(M==='3d'&&ui.wire&&q('#wireSvg')){
@@ -9817,7 +9843,49 @@ function centerOn(sel){
   const r=el.getBoundingClientRect(), vh=window.innerHeight-76;
   window.scrollTo(0,Math.max(0,window.scrollY+r.top+Math.min(r.height,vh)/2-vh/2));
 }
+const nativeEdition=false;
+let premium=false;
+const premiumText=()=>uiText('Cette fonction nécessite Elec Sims Premium.','This feature requires Elec Sims Premium.');
+function premiumInfo(){
+  const section=helpDialog('Elec Sims Premium');
+  section.innerHTML='<p></p><p></p><button class="primary"></button>';
+  section.firstChild.textContent=uiText('Sur mobile, crée gratuitement un projet de deux pièces et teste tes circuits hors ligne.','On mobile, save one two-room project and test circuits offline for free.');
+  section.children[1].textContent=uiText('Premium débloque les projets et pièces illimités, les appareils avancés, le bilan détaillé, le partage, la synchronisation et la version web. Achats bientôt disponibles.','Premium unlocks unlimited projects and rooms, advanced devices, detailed reports, sharing, sync and web access. Purchases are coming soon.');
+  section.lastChild.textContent=uiText('Mon compte','My account');
+  section.lastChild.onclick=()=>{section.parentNode.close();accountDialog()};
+  return false;
+}
+function roomLimit(extra=1){
+  if(premium)return false;
+  const count=(data.levels||[data]).reduce((n,l,i)=>n+new Set((i===data.cur?data:l).rooms.map(gid)).size,0);
+  if(count+extra<=2)return false;
+  premiumInfo();return true;
+}
+function webEntry(){
+  if(T3)leave3d();
+  closeSheet();coach.hidden=true;
+  $('#hdr').hidden=false;
+  for(const id of ['plansBtn','learnBtn','saveBtn','undoBtn'])$('#'+id).hidden=true;
+  $('#ttl').textContent='Elec Sims';$('#sub').textContent='Premium';
+  view.className='app';
+  view.innerHTML='<section id="premiumWeb" class="card" style="max-width:460px;margin:9vh auto 16px;padding:26px;gap:14px"><img src="./icon-180.png" alt="" width="68" height="68" style="border-radius:16px"><h2 style="margin:0">Elec Sims Premium</h2><p style="margin:0;line-height:1.55"></p><button class="primary"></button><small></small></section>';
+  const card=view.firstChild;
+  card.querySelector('p').textContent=uiText('Connecte-toi avec ton compte Premium pour ouvrir le simulateur web et retrouver tes plans.','Sign in with your Premium account to open the web simulator and access your plans.');
+  card.querySelector('button').textContent=uiText('Accéder à mon compte','Open my account');
+  card.querySelector('button').onclick=()=>accountDialog();
+  card.lastChild.textContent=uiText('Tes plans locaux restent sur cet appareil. La version gratuite est réservée à l’application mobile.','Your local plans stay on this device. Free access is available only in the native mobile app.');
+}
+function setPremium(value){
+  if(premium===value)return;
+  premium=value;
+  if(!premium){
+    ui.swk='sa';ui.leds=0;ui.tool=null;
+    if(!nativeEdition){resetSel();ui.screen='start';ui.focus=null}
+  }
+  render();
+}
 function render(){
+  if(!nativeEdition&&!premium)return webEntry();
   try{relinkAll();}catch(e){}
   const previous=renderLabels;
   renderLabels=deviceLabels();
@@ -9888,7 +9956,7 @@ async function cloudWrite(){
 }
 (async function cloudInit(){
   try{
-    if(!window.claude||!window.claude.use)return;
+    if(!premium||!window.claude||!window.claude.use)return;
     const db=await window.claude.use('db'), user=await window.claude.use('user');
     if(!db||!user)return;
     const id=await user.id(); if(!id)return;
@@ -10099,6 +10167,7 @@ function reportBug(version){
   const meta='Elec Sims '+version+' · '+innerWidth+' × '+innerHeight+' · '+navigator.userAgent;
   box.querySelector('small').textContent=meta;
   const desc=box.querySelector('textarea'),plan=box.querySelector('input'),status=box.querySelector('p[role]'),result=box.lastChild;
+  if(!premium)plan.closest('p').hidden=true;
   let revision=0;
   box.oninput=()=>{revision++;result.replaceChildren();status.textContent=''};
   box.querySelector('button').onclick=async()=>{
@@ -10106,7 +10175,7 @@ function reportBug(version){
     const id=++revision,privateCopy=plan.checked;
     result.replaceChildren();
     let report=desc.value.trim()+'\n\n'+meta;
-    if(privateCopy){
+    if(privateCopy&&premium){
       try{
         const snapshot=plain();
         if(!validPlan(snapshot))throw Error();
@@ -10158,12 +10227,12 @@ const accountDialog=(()=>{
  function stored(){try{return JSON.parse(localStorage.getItem(authKey))}catch{return null}}
  function current(s){return session===s&&(!s.remember||stored()?.id===s.id)}
  function keep(s){
-   if(s.remember)localStorage.setItem(authKey,JSON.stringify({id:s.id,uid:s.uid,email:s.email,refresh:s.refresh,auto:s.auto}));
+   if(s.remember)localStorage.setItem(authKey,JSON.stringify({id:s.id,uid:s.uid,email:s.email,refresh:s.refresh,auto:s.auto,offlineUntil:s.offlineUntil}));
  }
  function forget(){
    clearTimeout(timer);
    if(session?.remember&&stored()?.id===session.id)localStorage.removeItem(authKey);
-   session=null;show('idle','');
+   session=null;setPremium(false);show('idle','');
  }
  const expired=()=>Error(t('Session expirée. Reconnecte-toi.','Session expired. Sign in again.'));
  const locked=(key,fn)=>navigator.locks?navigator.locks.request(key,fn):fn();
@@ -10183,7 +10252,31 @@ const accountDialog=(()=>{
    }).finally(()=>{s.renewing=null});
    return s.renewing;
  }
+ async function checkPremium(s){
+   if(!s||!current(s))throw expired();
+   if(s.checking)return s.checking;
+   s.checking=(async()=>{
+     const token=await access(s);
+     const rows=await api('/rest/v1/elec_premium?select=granted_at&revoked_at=is.null','GET',null,token);
+     if(!current(s))throw expired();
+     const allowed=Array.isArray(rows)&&rows.some(r=>r.granted_at);
+     if(!allowed){s.auto=false;s.cache=null;clearTimeout(timer);show('idle','')}
+     s.offlineUntil=nativeEdition&&allowed?Date.now()+7*86400000:0;
+     setPremium(allowed);
+     keep(s);
+     return allowed;
+   })().finally(()=>{s.checking=null});
+   return s.checking;
+ }
+ async function refreshAccess(){
+   const s=session;
+   if(!s||!navigator.onLine||document.hidden)return;
+   try{if(await checkPremium(s))queue(0)}
+   catch{if(current(s)&&!premium)show('error',t('Vérifie ta connexion.','Check your connection.'))}
+ }
+ setInterval(()=>{if(session&&nativeEdition&&Date.now()>session.offlineUntil)setPremium(false);refreshAccess()},300000);
  function queue(delay=1600){
+   if(!premium)return;
    if(!session?.auto)return;
    clearTimeout(timer);
    if(!navigator.onLine){show('offline','');return}
@@ -10191,10 +10284,10 @@ const accountDialog=(()=>{
    timer=setTimeout(run,delay);
  }
  window.addEventListener('elec-change',()=>queue());
- window.addEventListener('online',()=>queue(0));
+ window.addEventListener('online',refreshAccess);
  window.addEventListener('offline',()=>{if(session?.auto)show('offline','')});
- window.addEventListener('pageshow',()=>queue(0));
- document.addEventListener('visibilitychange',()=>queue(0));
+ window.addEventListener('pageshow',refreshAccess);
+ document.addEventListener('visibilitychange',refreshAccess);
  window.addEventListener('storage',e=>{
    if((!e.key||e.key===authKey)&&session?.remember){
      const record=stored();
@@ -10246,7 +10339,7 @@ const accountDialog=(()=>{
    return {plans,conflict};
  }
  async function reconcile(s){
-   const active=()=>current(s)&&s.auto;
+   const active=()=>current(s)&&s.auto&&premium;
    const token=await access(s);
    if(!active())return;
    let row;
@@ -10304,7 +10397,7 @@ const accountDialog=(()=>{
  }
  function run(){
    const s=session;
-   if(!s?.auto)return;
+   if(!s?.auto||!premium)return;
    clearTimeout(timer);
    if(task){again=true;return task}
    if(!navigator.onLine){show('offline','');return}
@@ -10331,7 +10424,9 @@ const accountDialog=(()=>{
  if(recovery||badLink)setTimeout(()=>accountDialog(recovery,badLink),0);
  })();
  const saved=stored();
- if(saved?.refresh&&saved.uid&&saved.id){session={...saved,remember:true};show('idle','');queue(0)}
+ if(saved?.refresh&&saved.uid&&saved.id){session={id:saved.id,uid:saved.uid,email:saved.email,refresh:saved.refresh,auto:!!saved.auto,offlineUntil:saved.offlineUntil,remember:true};
+   if(nativeEdition&&session.offlineUntil>Date.now())premium=true;
+   show('idle','');setTimeout(refreshAccess,0)}
  async function api(path,method='GET',body,token){
    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
    try{
@@ -10429,7 +10524,7 @@ const accountDialog=(()=>{
   }
   function login(){
     resetView();
-    note(t('Compte facultatif. Ferme pour travailler hors ligne.','Optional account. Close to work offline.'));
+    if(nativeEdition)note(t('Compte facultatif. Ferme pour travailler hors ligne.','Optional account. Close to work offline.'));
     note(t('Supabase traite tes identifiants en Irlande. Active la synchronisation uniquement sur un appareil privé.','Supabase processes sign-in details in Ireland. Only turn on sync on a private device.'));
     const mail=field('email','E-mail'),pw=field('password',t('Mot de passe','Password'));
     const remember=document.createElement('input'),label=document.createElement('label');
@@ -10470,13 +10565,29 @@ const accountDialog=(()=>{
     name.textContent=session.email;
     meta.textContent=session.remember?t('Connexion mémorisée','Stay signed in enabled'):t('Session temporaire','Temporary session');
     card.append(name,meta,purchase);body.append(card);
+    const user=session;
+    const signOut=async()=>{
+      if(!current(user)){login();return}
+      const token=user.token;
+      forget();login();status.textContent=t('Déconnecté sur cet appareil.','Signed out on this device.');
+      if(token)api('/auth/v1/logout?scope=local','POST',null,token).catch(()=>{});
+    };
+    const call=async(path,method,payload)=>{
+      const token=await access(user);
+      if(path.startsWith(library)&&!premium)throw Error(premiumText());
+      const result=await api(path,method,payload,token);
+      if(!current(user))throw expired();
+      return result;
+    };
+    const cloud=document.createElement('div');cloud.hidden=true;body.append(cloud);
+    const firstCloud=body.children.length;
     heading(t('Bibliothèque','Library'));
     note(t('Une sauvegarde par compte. L’import ajoute les plans manquants à la bibliothèque locale. Ils restent sur cet appareil après déconnexion.','One backup per account. Import adds missing plans to this browser or device. They remain here after sign-out.'));
-    const user=session;
     dialogStatus=document.createElement('p');dialogStatus.id='syncState';dialogStatus.setAttribute('role','status');body.append(dialogStatus);show();
     note(t('La synchronisation partage les plans locaux, les sauvegardes auto et le travail en cours avec ce compte. Les suppressions de plans enregistrés sont aussi synchronisées. Le plan ouvert reste local.','Sync shares saved plans, autosaves and current work with this account. Saved plan deletions also sync. Your open editor stays local.'));
     btn(user.auto?t('Désactiver la synchronisation','Turn off sync'):t('Activer la synchronisation','Turn on sync'),async()=>{
       if(!current(user))throw expired();
+      if(!premium)return premiumInfo();
       if(!user.auto&&!confirm(t('Synchroniser tous les plans de cet appareil avec ','Sync all plans on this device with ')+user.email+' ?'))return;
       user.auto=!user.auto;
       try{keep(user)}catch(e){user.auto=!user.auto;throw e}
@@ -10484,19 +10595,7 @@ const accountDialog=(()=>{
       if(!user.auto){if(task)await task;show('idle','');user.cache=null}
       if(current(user)){dashboard();queue(0)}
     });
-    const signOut=async()=>{
-      if(!current(user)){login();return}
-      const token=user.token;
-      forget();login();status.textContent=t('Déconnecté sur cet appareil.','Signed out on this device.');
-      if(token)api('/auth/v1/logout?scope=local','POST',null,token).catch(()=>{});
-    };
     if(user.auto)btn(t('Synchroniser maintenant','Sync now'),run,true);
-    const call=async(path,method,payload)=>{
-      const token=await access(user);
-      const result=await api(path,method,payload,token);
-      if(!current(user))throw expired();
-      return result;
-    };
     if(!user.auto){
     const metadata=async()=>(await call(library+'?select=revision,saved_at','GET',null))[0];
     const stamp=row=>new Date(row.saved_at).toLocaleString(document.documentElement.lang);
@@ -10528,13 +10627,15 @@ const accountDialog=(()=>{
       status.textContent=t('Copie en ligne supprimée.','Online backup deleted.');
     });
     }
+    cloud.append(...Array.from(body.children).slice(firstCloud));
     async function profile(){
       purchase.textContent=t('Vérification des achats…','Checking purchases…');
       try{
-        const rows=await call('/rest/v1/elec_premium?select=granted_at&revoked_at=is.null','GET',null);
-        purchase.textContent=rows.length?t('Premium à vie actif','Lifetime Premium active'):t('Aucun achat associé','No linked purchase');
-        purchase.textContent+=t(' · Aucun abonnement proposé',' · No subscriptions offered');
-      }catch{purchase.textContent=t('Achats non vérifiés','Purchase status unavailable')}
+        const allowed=await checkPremium(user);
+        cloud.hidden=!allowed;
+        purchase.textContent=allowed?t('Premium à vie actif','Lifetime Premium active'):t('Version gratuite mobile · Web, synchronisation et partage réservés à Premium.','Free mobile plan · Web, sync and sharing require Premium.');
+        if(allowed&&user.auto&&state==='idle')queue(0);
+      }catch{cloud.hidden=true;purchase.textContent=t('Achats non vérifiés','Purchase status unavailable')}
     }
     profile();
     call('/auth/v1/user','GET').then(info=>{
@@ -10558,6 +10659,11 @@ const accountDialog=(()=>{
  }
 })();
 window.addSupport=(panel,version)=>{
+  panel.addEventListener('click',e=>{
+    if(!premium&&e.target.closest('#backupAll, #backupAll + input + button')){
+      e.preventDefault();e.stopImmediatePropagation();panel.open=false;premiumInfo();
+    }
+  },true);
   function entry(name,action){
     const b=document.createElement('button');
     b.className='supportAction';b.textContent=name;
@@ -10592,10 +10698,10 @@ languages.onChange(()=>{
   }
 });
 window.elecBackup={
-exportData(){const plans=libLoad().slice();const add=d=>{if(validPlan(d)&&!plans.some(p=>JSON.stringify(p.d)===JSON.stringify(d)))plans.push({id:'backup'+Date.now()+Math.random().toString(36).slice(2),name:d.name||uiText('Plan en cours',"Current plan"),t:Date.now(),d});};add(plain());try{add(JSON.parse(localStorage.getItem('elec-sim-recovery')||'null'));}catch(e){}const backup={format:'elec-library',version:1,plans};
+exportData(){if(!premium)throw Error(premiumText());const plans=libLoad().slice();const add=d=>{if(validPlan(d)&&!plans.some(p=>JSON.stringify(p.d)===JSON.stringify(d)))plans.push({id:'backup'+Date.now()+Math.random().toString(36).slice(2),name:d.name||uiText('Plan en cours',"Current plan"),t:Date.now(),d});};add(plain());try{add(JSON.parse(localStorage.getItem('elec-sim-recovery')||'null'));}catch(e){}const backup={format:'elec-library',version:1,plans};
 if(isolatedEntries.length||Object.keys(damagedCopies).length)backup.unreadable={raw:{...damagedCopies},entries:isolatedEntries.slice()};
 return backup;},
-restore(b){if(!b||b.format!=='elec-library'||b.version!==1||!Array.isArray(b.plans)||!b.plans.every(p=>p&&validPlan(p.d)))throw Error(uiText('Fichier de sauvegarde invalide.',"Invalid backup file."));const l=libLoad();let n=0;for(const p of b.plans){if(l.some(q=>JSON.stringify(q.d)===JSON.stringify(p.d)))continue;l.push({id:'restore'+Date.now()+Math.random().toString(36).slice(2),name:String(p.name||p.d.name||uiText('Plan importé',"Imported plan")),t:Date.now(),d:p.d});n++;}if(!libSave(l))throw Error(uiText('Stockage insuffisant.',"Insufficient storage."));render();return n;}
+restore(b){if(!premium)throw Error(premiumText());if(!b||b.format!=='elec-library'||b.version!==1||!Array.isArray(b.plans)||!b.plans.every(p=>p&&validPlan(p.d)))throw Error(uiText('Fichier de sauvegarde invalide.',"Invalid backup file."));const l=libLoad();let n=0;for(const p of b.plans){if(l.some(q=>JSON.stringify(q.d)===JSON.stringify(p.d)))continue;l.push({id:'restore'+Date.now()+Math.random().toString(36).slice(2),name:String(p.name||p.d.name||uiText('Plan importé',"Imported plan")),t:Date.now(),d:p.d});n++;}if(!libSave(l))throw Error(uiText('Stockage insuffisant.',"Insufficient storage."));render();return n;}
 };
 try{render()}catch(error){
   console.error(uiText('Échec du chargement du plan',"Plan failed to load"),error);
@@ -10610,7 +10716,7 @@ try{render()}catch(error){
 </script>
 
 <script>
-(()=>{const VERSION='1.1.202';let busy=false,reg;
+(()=>{const VERSION='1.1.203';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML=uiText('<summary>⚙ Paramètres</summary><p>Version ',"<summary>⚙ Settings</summary><p>Version ")+VERSION+uiText('</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>',"</p><p>Automatic updates</p><button type=\"button\">Check for updates</button><p role=\"status\"></p>");document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');

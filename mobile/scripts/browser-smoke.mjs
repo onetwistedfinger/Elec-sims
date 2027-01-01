@@ -34,6 +34,8 @@ try {
   await page.screenshot({path:join(screenshots,'01-home-browser-preview.png')});
   await page.locator('summary').filter({hasText:'Plans d’exemple'}).click();
   await page.locator('[data-act="startPlan"][data-arg="appart"]:visible').first().click();
+  await page.locator('dialog[aria-label="Elec Sims Premium"] .exit').click();
+  await page.locator('[data-act="startPlan"][data-arg="studio"]:visible').first().click();
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('elec-sim-v2')||'{}').rooms?.length>0);
   await page.screenshot({path:join(screenshots,'02-plan-browser-preview.png')});
   const threeToggle = page.locator('[data-act="v3"][data-arg="3d"]:visible').first();
@@ -51,14 +53,10 @@ try {
   assert.equal(await page.locator('html').getAttribute('lang'),'en');
   assert.equal(await page.getByText('Export library',{exact:true}).count(),1);
   await page.selectOption('#appLanguage','fr');
-  const download = page.waitForEvent('download');
   await page.getByRole('button',{name:'Exporter la bibliothèque'}).click();
-  const file = await download;
-  assert.ok(file.suggestedFilename().endsWith('.json'));
-  const parsed = JSON.parse(await readFile(await file.path(),'utf8'));
-  assert.equal(parsed.format,'elec-library');
-  assert.ok(Array.isArray(parsed.plans) && parsed.plans.length > 0);
+  await page.locator('dialog[aria-label="Elec Sims Premium"]').waitFor();
+  assert.ok(await page.evaluate(()=>{try{window.elecBackup.exportData();return false}catch{return true}}));
   assert.deepEqual(errors,[]);
   assert.deepEqual(remote,[]);
-  console.log('Offline web bundle: app boot, local Three.js r128, export and no remote requests passed');
+  console.log('Offline web bundle: app boot, local Three.js r128, Premium limits and no remote requests passed');
 } finally { await browser.close(); await new Promise(ok=>server.close(ok)); }
