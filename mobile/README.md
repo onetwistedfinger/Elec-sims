@@ -1,6 +1,6 @@
 # Elec Sims mobile release preflight
 
-This branch wraps the existing root PWA (v1.1.200 at the base commit) with Capacitor 8. The original deployed PWA, index, service worker and cache are untouched. The native web bundle is generated from the current root source on every build; do not edit the generated www directory.
+This branch wraps the existing root PWA (v1.1.201 at the base commit) with Capacitor 8. The original deployed PWA, index, service worker and cache are untouched. The native web bundle is generated from the current root source on every build; do not edit the generated www directory.
 
 ## Before buying any developer membership
 
