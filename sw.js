@@ -1,4 +1,4 @@
-const CACHE = 'elec-pwa-v20.1.180';
+const CACHE = 'elec-pwa-v20.1.181';
 const CORE = ['./vendor/three.min.js','./index.html','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png'];
 
 self.addEventListener('install', e => e.waitUntil((async () => {

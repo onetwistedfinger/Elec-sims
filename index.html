@@ -9880,7 +9880,7 @@ function nearUndo(){
 ['gesturestart','gesturechange','gestureend'].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault();},{passive:false});});
 /* sauvegarde automatique en ligne (compte) */
 var cloudDoc=null, cloudReady=false, cloudDirty=false, cloudTimer=0, cloudBusy=false, cloudAgain=false;
-function cloudPush(){ if(!cloudReady){cloudDirty=true;return;} clearTimeout(cloudTimer); cloudTimer=setTimeout(cloudWrite,1200); }
+function cloudPush(){window.dispatchEvent(new Event('elec-change')); if(!cloudReady){cloudDirty=true;return;} clearTimeout(cloudTimer); cloudTimer=setTimeout(cloudWrite,1200); }
 async function cloudWrite(){
   if(!cloudDoc)return; if(cloudBusy){cloudAgain=true;return;} cloudBusy=true;
   try{ lvSync(); await cloudDoc.set({d:JSON.stringify(data),lib:localStorage.getItem(LIB)||'[]',ts:Number(localStorage.getItem('elec-sim-ts')||Date.now())}); if(faults.has('cloud'))storageNotice('cloud'); }catch(e){storageNotice('cloud',uiText('Synchronisation en ligne impossible.',"Online sync failed."));}
@@ -10125,11 +10125,206 @@ function reportBug(version){
     if(!privateCopy)result.insertAdjacentHTML('beforeend','<a target="_blank" rel="noopener noreferrer" href="'+issuesURL+uiText('/new">Ouvrir GitHub Issues ↗</a>',"/new\">Open GitHub Issues ↗</a>"));
   };
 }
-// Optional account. Credentials and access tokens are never written to local storage.
+// Only an opted-in refresh token persists. Passwords and access tokens stay out of storage.
 const accountDialog=(()=>{
  const base='https://nlpobajfekyaufqigseg.supabase.co',apikey='sb_publishable_AiLxt4hRhHXeZCcrt0eN_w_TJVw_2BA';
  let session=null;
  const t=uiText, library='/rest/v1/elec_libraries';
+ const authKey='elec-auth-v1', deviceKey='elec-device-v1';
+ let timer,task,again=false,notice='',state='idle',dialogStatus;
+ const badge=document.createElement('button');
+ badge.type='button';badge.id='syncBadge';badge.className='ghost iconb';
+ badge.style.cssText='position:relative;flex:none;width:34px;padding:4px!important';
+ badge.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 19a5 5 0 0 1-1-10 7 7 0 0 1 13 1 4.5 4.5 0 0 1-1 9Z"/></svg><small style="position:absolute;right:1px;bottom:1px;font:bold 13px system-ui;background:white;border-radius:8px;min-width:14px"></small>';
+ document.querySelector('#hdr .hbtns').append(badge);
+ badge.onclick=()=>accountDialog();
+ function show(kind=state,msg=notice){
+   state=kind;notice=msg;
+   const [label,mark,color]=({
+     idle:[t('Synchronisation désactivée','Sync off'),'–','#526575'],
+     pending:[t('Modifications en attente','Changes pending'),'…','#996100'],
+     busy:[t('Synchronisation en cours','Syncing'),'↻','#0065ba'],
+     offline:[t('Hors ligne · reprise à la reconnexion','Offline · will retry online'),'…','#996100'],
+     ok:[t('Synchronisé','Synced'),'✓','#087555'],
+     error:[t('Synchronisation interrompue','Sync interrupted'),'!','#ba3723'],
+     conflict:[t('Deux versions conservées · vérifie tes plans','Both versions saved · review your plans'),'!','#996100']
+   })[kind];
+   badge.hidden=!session&&kind!=='error';
+   badge.style.color=color;badge.lastChild.textContent=mark;
+   badge.title=label+(msg?' · '+msg:'');badge.setAttribute('aria-label',badge.title);
+   if(dialogStatus?.isConnected)dialogStatus.textContent=badge.title;
+ }
+ languages.onChange(()=>show());
+ function stored(){try{return JSON.parse(localStorage.getItem(authKey))}catch{return null}}
+ function current(s){return session===s&&(!s.remember||stored()?.id===s.id)}
+ function keep(s){
+   if(s.remember)localStorage.setItem(authKey,JSON.stringify({id:s.id,uid:s.uid,email:s.email,refresh:s.refresh,auto:s.auto}));
+ }
+ function forget(){
+   clearTimeout(timer);
+   if(session?.remember&&stored()?.id===session.id)localStorage.removeItem(authKey);
+   session=null;show('idle','');
+ }
+ const expired=()=>Error(t('Session expirée. Reconnecte-toi.','Session expired. Sign in again.'));
+ const locked=(key,fn)=>navigator.locks?navigator.locks.request(key,fn):fn();
+ async function access(s){
+   if(!s||!current(s))throw expired();
+   if(s.token&&Date.now()<s.until-60000)return s.token;
+   if(!s.renewing)s.renewing=locked('elec-refresh',async()=>{
+     if(!current(s))throw expired();
+     const refresh=s.remember?stored().refresh:s.refresh;
+     if(!refresh){forget();throw expired()}
+     let next;
+     try{next=await api('/auth/v1/token?grant_type=refresh_token','POST',{refresh_token:refresh})}
+     catch(e){if(current(s)&&[400,401,403].includes(e.http)){forget();throw expired()}throw e}
+     if(!current(s)||next?.user?.id!==s.uid||!next.access_token||!next.refresh_token)throw expired();
+     s.token=next.access_token;s.refresh=next.refresh_token;s.until=Date.now()+1000*(next.expires_in||3600);
+     keep(s);return s.token;
+   }).finally(()=>{s.renewing=null});
+   return s.renewing;
+ }
+ function queue(delay=1600){
+   if(!session?.auto)return;
+   clearTimeout(timer);
+   if(!navigator.onLine){show('offline','');return}
+   if(delay)show('pending','');
+   timer=setTimeout(run,delay);
+ }
+ window.addEventListener('elec-change',()=>queue());
+ window.addEventListener('online',()=>queue(0));
+ window.addEventListener('offline',()=>{if(session?.auto)show('offline','')});
+ window.addEventListener('pageshow',()=>queue(0));
+ document.addEventListener('visibilitychange',()=>queue(0));
+ window.addEventListener('storage',e=>{
+   if((!e.key||e.key===authKey)&&session?.remember){
+     const record=stored();
+     if(!record||record.id!==session.id){forget();dialogStatus?.closest('dialog')?.close()}
+     else if(session.auto!==record.auto){session.auto=record.auto;dialogStatus?.closest('dialog')?.close();show('idle','');queue(0)}
+   }
+   if(e.key===LIB&&ui.screen==='start')render();
+ });
+ const issue=()=>Error(t('Bibliothèque illisible ou stockage insuffisant. Exporte une copie locale.','Library unreadable or storage full. Export a local backup.'));
+ const json=JSON.stringify;
+ const uuid=()=>crypto.randomUUID();
+ async function fingerprints(items){
+   const out=new Map();
+   for(const p of items){
+     if(!validEntry(p)||out.has(p.id))throw issue();
+     const bytes=new TextEncoder().encode(json([p.name,!!p.auto,p.d]));
+     out.set(p.id,Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).join('.'));
+   }
+   return out;
+ }
+ // Compare each saved item with the last common version. Never replace the open editor.
+ async function merge(local,remote,base,draft){
+   const left=new Map(local.map(p=>[p.id,p])),right=new Map(remote.map(p=>[p.id,p]));
+   const a=await fingerprints(local),b=await fingerprints(remote),plans=[];
+   let conflict=false;
+   for(const id of new Set([...left.keys(),...right.keys()])){
+     const l=left.get(id),r=right.get(id),old=base.get(id);
+     if(id===draft){
+       if(l)plans.push(l);
+       if(r&&a.get(id)!==b.get(id)&&b.get(id)!==old){
+         const copy='copy-'+uuid();
+         plans.push({...r,id:copy,auto:false,name:r.name+t(' (copie cloud)',' (cloud copy)'),d:{...r.d,libId:copy}});
+         conflict=true;
+       }
+       continue;
+     }
+     if(!l||!r){
+       const p=l||r;
+       if(old&&old===(a.get(id)||b.get(id))&&data.libId!==id)continue;
+       if(old)conflict=true;
+       plans.push(p);continue;
+     }
+     if(a.get(id)===b.get(id)||b.get(id)===old){plans.push(l);continue}
+     if(a.get(id)===old&&data.libId!==id){plans.push(r);continue}
+     conflict=true;
+     const copy='copy-'+uuid();
+     plans.push(l,{...r,id:copy,auto:false,name:r.name+t(' (copie cloud)',' (cloud copy)'),d:{...r.d,libId:copy}});
+   }
+   return {plans,conflict};
+ }
+ async function reconcile(s){
+   const active=()=>current(s)&&s.auto;
+   const token=await access(s);
+   if(!active())return;
+   let row;
+   if(s.cache){
+     const [meta]=await api(library+'?select=revision','GET',null,token);
+     if(meta?.revision===s.cache.revision)row=s.cache;
+   }
+   if(!row)[row]=await api(library+'?select=revision,payload','GET',null,token);
+   if(!active())return;
+   const key='elec-base-'+s.uid;
+   const prior=JSON.parse(localStorage.getItem(key)||'null');
+   if(!row&&prior?.revision){
+     s.auto=false;keep(s);localStorage.removeItem(key);
+     throw Error(t('Copie distante supprimée. Réactive la synchronisation pour la recréer.','Remote backup removed. Enable sync again to recreate it.'));
+   }
+   const remote=row?JSON.parse(row.payload):{format:'elec-library',version:1,plans:[]};
+   if(remote.format!=='elec-library'||remote.version!==1||!Array.isArray(remote.plans))throw issue();
+   let device=localStorage.getItem(deviceKey);
+   if(!device){device=uuid();localStorage.setItem(deviceKey,device)}
+   const draft='live-'+device;
+   const before=localStorage.getItem(LIB),work=localStorage.getItem(KEY);
+   const local=libLoad();
+   if(before===null&&prior?.entries?.some(([id])=>id!==draft))throw issue();
+   if(libraryBlocked||isolatedEntries.length||Object.keys(damagedCopies).length||faults.has(KEY))throw issue();
+   if(work){
+     const d=JSON.parse(work);
+     if(validPlan(d)&&!local.some(p=>json(p.d)===work)&&!remote.plans.some(p=>p?.id!==draft&&json(p?.d)===work)){
+       local.push({id:draft,name:d.name||t('Plan en cours','Current plan'),t:remote.plans.find(p=>p.id===draft&&json(p.d)===work)?.t||Number(localStorage.getItem('elec-sim-ts'))||0,d});
+     }
+   }
+   const {plans,conflict}=await merge(local,remote.plans,new Map(prior?.entries||[]),draft);
+   const result={format:'elec-library',version:1,plans},payload=json(result);
+   if(new Blob([payload]).size>4194304)throw Error(t('Limite de 4 Mio dépassée.','4 MiB limit exceeded.'));
+   const entries=[...await fingerprints(plans)];
+   const changed=()=>before!==localStorage.getItem(LIB)||work!==localStorage.getItem(KEY);
+   if(!active())return;
+   if(changed()){again=true;return}
+   let revision=row?.revision;
+   const remoteById=new Map(remote.plans.map(p=>[p.id,p]));
+   if(remote.plans.length!==plans.length||plans.some(p=>json(remoteById.get(p.id))!==json(p))){
+     const rows=await api(library+(row?'?revision=eq.'+revision+'&select=revision':'?select=revision'),row?'PATCH':'POST',{payload},token);
+     if(!rows?.[0]?.revision){again=true;return}
+     revision=rows[0].revision;
+   }
+   if(!active())return;
+   if(changed()){again=true;return}
+   const incoming=plans.filter(p=>p.id!==draft);
+   if(json(incoming)!==(before||'[]')){
+     if(!writeLibrary(incoming))throw issue();
+     if(ui.screen==='start')render();
+   }
+   localStorage.setItem(key,json({revision,entries}));
+   s.cache=revision?{revision,payload}:null;
+   show(conflict?'conflict':'ok',new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}));
+ }
+ function run(){
+   const s=session;
+   if(!s?.auto)return;
+   clearTimeout(timer);
+   if(task){again=true;return task}
+   if(!navigator.onLine){show('offline','');return}
+   show('busy','');
+   task=locked('elec-sync',async()=>{
+     for(let i=0;i<3&&current(s)&&s.auto;i++){
+       again=false;await reconcile(s);
+       if(!again)return;
+     }
+     if(again&&current(s)&&s.auto){show('pending','');timer=setTimeout(run,5000)}
+   }).catch(e=>{
+     if(session&&session!==s)return;
+     const retry=e instanceof TypeError||e.name==='AbortError'||e.http>=500||e.http===429;
+     show(retry?'offline':'error',retry?'':e.message);
+     if(retry&&current(s)&&s.auto)timer=setTimeout(run,60000);
+   }).finally(()=>{task=null});
+   return task;
+ }
+ const saved=stored();
+ if(saved?.refresh&&saved.uid&&saved.id){session={...saved,remember:true};show('idle','');queue(0)}
  async function api(path,method='GET',body,token){
    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
    try{
@@ -10137,10 +10332,10 @@ const accountDialog=(()=>{
      if(token)headers.Authorization='Bearer '+token;
      if(path.startsWith('/rest/')&&method!=='GET')headers.Prefer='return=representation';
      const res=await fetch(base+path,{method,headers,body:body?JSON.stringify(body):undefined,signal:controller.signal,cache:'no-store',credentials:'omit',redirect:'error'});
-     if(res.status===401&&token&&session?.token===token){session=null;throw Error(t('Session expirée. Reconnecte-toi.','Session expired. Sign in again.'))}
-     if(res.status===429)throw Error(t('Trop de tentatives. Réessaie plus tard.','Too many requests. Try again later.'));
+     if(res.status===401&&token&&session?.token===token){forget();throw Error(t('Session expirée. Reconnecte-toi.','Session expired. Sign in again.'))}
+     if(res.status===429)throw Object.assign(Error(t('Trop de tentatives. Réessaie plus tard.','Too many requests. Try again later.')),{http:429});
      if(res.status===409)return [];
-     if(!res.ok)throw Error(path.startsWith('/auth/')?t('Vérifie ton e-mail, sa confirmation et ton mot de passe.','Check your email, confirmation and password.'):t('Opération refusée. Vérifie ta sauvegarde avant de réessayer.','Request failed. Check your backup before retrying.'));
+     if(!res.ok)throw Object.assign(Error(path.startsWith('/auth/')?t('Vérifie ton e-mail, sa confirmation et ton mot de passe.','Check your email, confirmation and password.'):t('Opération refusée. Vérifie ta sauvegarde avant de réessayer.','Request failed. Check your backup before retrying.')),{http:res.status});
      return res.status===204?null:res.json();
    }finally{clearTimeout(timer)}
  }
@@ -10163,8 +10358,8 @@ const accountDialog=(()=>{
   }
   function login(){
     body.replaceChildren();
-    note(t('Compte facultatif. Ferme cette fenêtre pour travailler hors ligne. La connexion dure jusqu’au rechargement ou à l’expiration de la session.','Optional account. Close this window to work offline. Sign-in lasts until reload or session expiry.'));
-    note(t('Supabase traite tes identifiants en Irlande. Aucun plan envoyé sans ton accord.','Supabase processes sign-in details in Ireland. No plans are uploaded without your approval.'));
+    note(t('Compte facultatif. Ferme pour travailler hors ligne.','Optional account. Close to work offline.'));
+    note(t('Supabase traite tes identifiants en Irlande. Active la synchronisation uniquement sur un appareil privé.','Supabase processes sign-in details in Ireland. Only turn on sync on a private device.'));
     const field=(type,label)=>{
       const l=document.createElement('label'),input=document.createElement('input');
       input.type=type;input.required=true;input.autocomplete=type==='email'?'username':'current-password';
@@ -10172,6 +10367,9 @@ const accountDialog=(()=>{
       l.textContent=label;l.style.display='block';l.append(input);body.append(l);return input;
     };
     const mail=field('email','E-mail'),pw=field('password',t('Mot de passe','Password'));
+    const remember=document.createElement('input'),label=document.createElement('label');
+    remember.type='checkbox';remember.id='staySignedIn';label.style.display='block';
+    label.append(remember,t(' Rester connecté sur cet appareil privé',' Stay signed in on this private device'));body.append(label);
     async function authenticate(create){
       if(!mail.validity.valid||!pw.value)throw Error(t('Renseigne ton e-mail et ton mot de passe.','Enter your email and password.'));
       if(create&&pw.value.length<10)throw Error(t('Utilise au moins 10 caractères.','Use at least 10 characters.'));
@@ -10180,7 +10378,10 @@ const accountDialog=(()=>{
       if(!data?.access_token||!data.user?.id){
         status.textContent=t('Consulte tes e-mails pour confirmer ton compte, puis reviens ici pour te connecter.','Check your email to confirm your account, then return here to sign in.');return;
       }
-      session={token:data.access_token,email:data.user.email};dashboard();
+      const persistSession=remember.checked&&!!data.refresh_token;
+      const next={id:crypto.randomUUID(),uid:data.user.id,email:data.user.email,remember:persistSession,token:data.access_token,refresh:data.refresh_token,until:Date.now()+1000*(data.expires_in||3600),auto:false};
+      if(persistSession)keep(next);
+      session=next;show('idle','');dashboard();
     }
     btn(t('Se connecter','Sign in'),()=>authenticate(false),true);
     btn(t('Créer un compte','Create account'),()=>authenticate(true));
@@ -10188,8 +10389,33 @@ const accountDialog=(()=>{
   function dashboard(){
     body.replaceChildren();note(session.email);
     note(t('Une sauvegarde par compte. L’import ajoute les plans manquants à la bibliothèque locale. Ils restent sur cet appareil après déconnexion.','One backup per account. Import adds missing plans to this browser or device. They remain here after sign-out.'));
-    const token=session.token;
-    const metadata=async()=>(await api(library+'?select=revision,saved_at','GET',null,token))[0];
+    const user=session;
+    dialogStatus=document.createElement('p');dialogStatus.id='syncState';dialogStatus.setAttribute('role','status');body.append(dialogStatus);show();
+    note(t('La synchronisation partage les plans locaux, les sauvegardes auto et le travail en cours avec ce compte. Les suppressions de plans enregistrés sont aussi synchronisées. Le plan ouvert reste local.','Sync shares saved plans, autosaves and current work with this account. Saved plan deletions also sync. Your open editor stays local.'));
+    btn(user.auto?t('Désactiver la synchronisation','Turn off sync'):t('Activer la synchronisation','Turn on sync'),async()=>{
+      if(!current(user))throw expired();
+      if(!user.auto&&!confirm(t('Synchroniser tous les plans de cet appareil avec ','Sync all plans on this device with ')+user.email+' ?'))return;
+      user.auto=!user.auto;
+      try{keep(user)}catch(e){user.auto=!user.auto;throw e}
+      clearTimeout(timer);
+      if(!user.auto){if(task)await task;show('idle','');user.cache=null}
+      if(current(user)){dashboard();queue(0)}
+    });
+    const signOut=async()=>{
+      if(!current(user)){login();return}
+      const token=user.token;
+      forget();login();status.textContent=t('Déconnecté sur cet appareil.','Signed out on this device.');
+      if(token)api('/auth/v1/logout?scope=local','POST',null,token).catch(()=>{});
+    };
+    if(user.auto)btn(t('Synchroniser maintenant','Sync now'),run,true);
+    const call=async(path,method,payload)=>{
+      const token=await access(user);
+      const result=await api(path,method,payload,token);
+      if(!current(user))throw expired();
+      return result;
+    };
+    if(!user.auto){
+    const metadata=async()=>(await call(library+'?select=revision,saved_at','GET',null))[0];
     const stamp=row=>new Date(row.saved_at).toLocaleString(document.documentElement.lang);
     const conflict=t('La copie a changé. Vérifie-la avant de réessayer.','Backup changed. Check it before retrying.');
     btn(t('Sauvegarder en ligne','Back up online'),async()=>{
@@ -10200,31 +10426,30 @@ const accountDialog=(()=>{
       const old=await metadata();
       const action=old?t('Remplacer la copie du ','Replace the backup from ')+stamp(old):t('Créer une sauvegarde','Create a backup');
       if(!confirm(action+' · '+plans.length+t(' plan(s) de cet appareil, copies automatiques incluses, vers ',' local plan(s), including autosaves, to ')+session.email+' ?'))return;
-      const rows=await api(library+(old?'?revision=eq.'+old.revision+'&select=revision':'?select=revision'),old?'PATCH':'POST',{payload},token);
+      const rows=await call(library+(old?'?revision=eq.'+old.revision+'&select=revision':'?select=revision'),old?'PATCH':'POST',{payload});
       if(!rows?.length)throw Error(conflict);
       status.textContent=t('Sauvegarde terminée.','Backup saved.');
     },true);
     btn(t('Importer depuis le cloud','Import from cloud'),async()=>{
-      const [row]=await api(library+'?select=payload,saved_at','GET',null,token);
+      const [row]=await call(library+'?select=payload,saved_at','GET',null);
       if(!row)throw Error(t('Aucune sauvegarde en ligne.','No online backup.'));
       if(!confirm(t('Ajouter les plans à cet appareil ? ','Add plans to this device? ')+stamp(row)))return;
       const n=window.elecBackup.restore(JSON.parse(row.payload));status.textContent=n+t(' plan(s) ajouté(s).',' plan(s) added.');
     });
-    btn(t('Vérifier mon accès Premium','Check Premium status'),async()=>{
-      const rows=await api('/rest/v1/elec_premium?select=granted_at&revoked_at=is.null','GET',null,token);
-      status.textContent=rows.length?t('Premium à vie actif.','Lifetime Premium active.'):t('Aucun achat associé. Les ventes ne sont pas ouvertes.','No linked purchase. Sales have not opened.');
-    });
     btn(t('Supprimer la sauvegarde en ligne','Delete online backup'),async()=>{
       const old=await metadata();if(!old)throw Error(t('Aucune sauvegarde.','No backup.'));
       if(!confirm(t('Supprimer définitivement la copie en ligne du ','Permanently delete the online backup from ')+stamp(old)+' ?'))return;
-      const rows=await api(library+'?revision=eq.'+old.revision+'&select=revision','DELETE',null,token);
+      const rows=await call(library+'?revision=eq.'+old.revision+'&select=revision','DELETE',null);
       if(!rows?.length)throw Error(conflict);
+      localStorage.removeItem('elec-base-'+user.uid);
       status.textContent=t('Copie en ligne supprimée.','Online backup deleted.');
     });
-    btn(t('Déconnexion','Sign out'),async()=>{
-      session=null;login();status.textContent=t('Déconnecté sur cet appareil.','Signed out on this device.');
-      api('/auth/v1/logout?scope=local','POST',null,token).catch(()=>{});
+    }
+    btn(t('Vérifier mon accès Premium','Check Premium status'),async()=>{
+      const rows=await call('/rest/v1/elec_premium?select=granted_at&revoked_at=is.null','GET',null);
+      status.textContent=rows.length?t('Premium à vie actif.','Lifetime Premium active.'):t('Aucun achat associé. Les ventes ne sont pas ouvertes.','No linked purchase. Sales have not opened.');
     });
+    btn(t('Déconnexion','Sign out'),signOut);
   }
   if(session)dashboard();else login();
  }
@@ -10239,7 +10464,7 @@ window.addSupport=(panel,version)=>{
   entry(uiText('Compte et sauvegarde','Account and backup'),accountDialog);
   entry(uiText('Signaler un bug',"Report a bug"),()=>reportBug(version));
   entry(uiText('Confidentialité, conditions et aide',"Privacy, terms and help"),()=>{
-    helpDialog(uiText('À propos d’Elec Sims',"About Elec Sims")).innerHTML=`${uiText("\n    <h3>Conditions d’utilisation et sécurité</h3>\n    <p>Utilise Elec Sims pour apprendre et expérimenter sur des circuits virtuels. Le modèle simplifie les protections et peut comporter des erreurs. Un test réussi ne valide aucune installation réelle. Pour des travaux, fais appel à un professionnel qualifié.</p>\n    <p>Référence pédagogique en France pour les logements</p>\n    <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://www.boutique.afnor.org/fr-fr/norme/nf-c1510010/installations-electriques-a-basse-tension-partie-10-installations-electriqu/fa197907/423386\">NF C 15-100-10 · août 2024 (AFNOR) ↗</a>\n    <h3>Politique de confidentialité</h3>\n    <p>Le compte Supabase est facultatif. Une sauvegarde en ligne envoie les plans et copies locales à Supabase en Irlande. Tu peux supprimer la copie en ligne dans Compte et sauvegarde. Le plan en cours, les copies de secours et la bibliothèque restent dans le stockage local du navigateur jusqu’à leur remplacement, leur suppression ou l’effacement des données du site. Exporte ta bibliothèque avant de vider ce stockage. Gère séparément les fichiers exportés.</p>\n    <p>Dans un environnement Claude avec compte et base de données disponibles, les plans et la bibliothèque peuvent aussi être synchronisés avec ce compte. Effacer les données locales ne supprime pas les copies distantes.</p>\n    <p>Le site et les mises à jour utilisent GitHub Pages. Cet hébergeur reçoit des données de connexion comme ton adresse IP. La bibliothèque 3D est intégrée à l’application.</p>\n    <p>Le rapport est préparé sur ton appareil avec ta description, la version, les dimensions de l’écran et les informations du navigateur. Aucun envoi automatique. Le code facultatif inclut le plan complet.</p>\n    <h3>Contact et assistance</h3>\n    <p>Les demandes sur GitHub sont publiques et peuvent rester visibles. N’y publie ni données personnelles ni code de plan.</p>\n    <a href=\"","\n    <h3>Terms of use and safety</h3>\n    <p>Use Elec Sims to learn and experiment with virtual circuits. The protection model is simplified and may contain errors. A successful test does not certify a real installation. Consult a qualified professional for electrical work.</p>\n    <p>Educational reference for homes in France</p>\n    <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://www.boutique.afnor.org/fr-fr/norme/nf-c1510010/installations-electriques-a-basse-tension-partie-10-installations-electriqu/fa197907/423386\">NF C 15-100-10 · August 2024 (AFNOR) ↗</a>\n    <h3>Privacy policy</h3>\n    <p>A Supabase account is optional. Online backup sends plans and local copies to Supabase in Ireland. Delete the online copy in Account and backup. The current plan, recovery copies and library stay in browser storage until replaced, deleted or cleared. Export your library before clearing site data. Manage exported files separately.</p>\n    <p>In a Claude environment with an account and database, plans and the library may also sync to that account. Clearing local data leaves remote copies intact.</p>\n    <p>GitHub Pages hosts the site and updates. It receives connection data such as your IP address. The 3D library is bundled with the app.</p>\n    <p>Reports are prepared on your device with your description, app version, screen size and browser details. Nothing is sent automatically. The optional code includes the entire plan.</p>\n    <h3>Contact and support</h3>\n    <p>GitHub issues are public and can stay visible. Keep personal details and plan codes private.</p>\n    <a href=\"")}${issuesURL}${uiText("\" target=\"_blank\" rel=\"noopener noreferrer\">Contacter l’équipe sur GitHub ↗</a>","\" target=\"_blank\" rel=\"noopener noreferrer\">Contact the team on GitHub ↗</a>")}`;
+    helpDialog(uiText('À propos d’Elec Sims',"About Elec Sims")).innerHTML=`${uiText("\n    <h3>Conditions d’utilisation et sécurité</h3>\n    <p>Utilise Elec Sims pour apprendre et expérimenter sur des circuits virtuels. Le modèle simplifie les protections et peut comporter des erreurs. Un test réussi ne valide aucune installation réelle. Pour des travaux, fais appel à un professionnel qualifié.</p>\n    <p>Référence pédagogique en France pour les logements</p>\n    <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://www.boutique.afnor.org/fr-fr/norme/nf-c1510010/installations-electriques-a-basse-tension-partie-10-installations-electriqu/fa197907/423386\">NF C 15-100-10 · août 2024 (AFNOR) ↗</a>\n    <h3>Politique de confidentialité</h3>\n    <p>Le compte Supabase est facultatif. Une sauvegarde en ligne ou la synchronisation activée envoie les plans et copies locales à Supabase en Irlande. Tu peux supprimer la copie en ligne dans Compte et sauvegarde. Le plan en cours, les copies de secours et la bibliothèque restent dans le stockage local du navigateur jusqu’à leur remplacement, leur suppression ou l’effacement des données du site. Exporte ta bibliothèque avant de vider ce stockage. Gère séparément les fichiers exportés.</p>\n    <p>Dans un environnement Claude avec compte et base de données disponibles, les plans et la bibliothèque peuvent aussi être synchronisés avec ce compte. Effacer les données locales ne supprime pas les copies distantes.</p>\n    <p>Le site et les mises à jour utilisent GitHub Pages. Cet hébergeur reçoit des données de connexion comme ton adresse IP. La bibliothèque 3D est intégrée à l’application.</p>\n    <p>Le rapport est préparé sur ton appareil avec ta description, la version, les dimensions de l’écran et les informations du navigateur. Aucun envoi automatique. Le code facultatif inclut le plan complet.</p>\n    <h3>Contact et assistance</h3>\n    <p>Les demandes sur GitHub sont publiques et peuvent rester visibles. N’y publie ni données personnelles ni code de plan.</p>\n    <a href=\"","\n    <h3>Terms of use and safety</h3>\n    <p>Use Elec Sims to learn and experiment with virtual circuits. The protection model is simplified and may contain errors. A successful test does not certify a real installation. Consult a qualified professional for electrical work.</p>\n    <p>Educational reference for homes in France</p>\n    <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://www.boutique.afnor.org/fr-fr/norme/nf-c1510010/installations-electriques-a-basse-tension-partie-10-installations-electriqu/fa197907/423386\">NF C 15-100-10 · August 2024 (AFNOR) ↗</a>\n    <h3>Privacy policy</h3>\n    <p>A Supabase account is optional. Online backup or enabled sync sends plans and local copies to Supabase in Ireland. Delete the online copy in Account and backup. The current plan, recovery copies and library stay in browser storage until replaced, deleted or cleared. Export your library before clearing site data. Manage exported files separately.</p>\n    <p>In a Claude environment with an account and database, plans and the library may also sync to that account. Clearing local data leaves remote copies intact.</p>\n    <p>GitHub Pages hosts the site and updates. It receives connection data such as your IP address. The 3D library is bundled with the app.</p>\n    <p>Reports are prepared on your device with your description, app version, screen size and browser details. Nothing is sent automatically. The optional code includes the entire plan.</p>\n    <h3>Contact and support</h3>\n    <p>GitHub issues are public and can stay visible. Keep personal details and plan codes private.</p>\n    <a href=\"")}${issuesURL}${uiText("\" target=\"_blank\" rel=\"noopener noreferrer\">Contacter l’équipe sur GitHub ↗</a>","\" target=\"_blank\" rel=\"noopener noreferrer\">Contact the team on GitHub ↗</a>")}`;
   });
 };
 
@@ -10282,7 +10507,7 @@ try{render()}catch(error){
 </script>
 
 <script>
-(()=>{const VERSION='1.1.200';let busy=false,reg;
+(()=>{const VERSION='1.1.201';let busy=false,reg;
 const panel=document.createElement('details');panel.id='appSettings';
 panel.innerHTML=uiText('<summary>⚙ Paramètres</summary><p>Version ',"<summary>⚙ Settings</summary><p>Version ")+VERSION+uiText('</p><p>Mises à jour automatiques</p><button type="button">Rechercher une mise à jour</button><p role="status"></p>',"</p><p>Automatic updates</p><button type=\"button\">Check for updates</button><p role=\"status\"></p>");document.body.appendChild(panel);
 const status=panel.querySelector('[role=status]');
