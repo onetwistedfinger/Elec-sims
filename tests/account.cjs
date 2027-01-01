@@ -8,7 +8,7 @@ async function run(){
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
  try{
   const page=await browser.newPage({locale:'en-US',viewport:{width:375,height:667},isMobile:true,hasTouch:true,serviceWorkers:'block'});
-  const html=readFileSync(resolve(__dirname,'..','index.html'),'utf8');
+  const html=readFileSync(resolve(__dirname,'..','index.html'),'utf8').replace('const nativeEdition=false','const nativeEdition=true');
   const errors=[];
   page.on('pageerror',err=>errors.push(String(err)));
   let deletes=0,updates=0,reset=false,allow=false;
@@ -45,7 +45,7 @@ async function run(){
   await click('Account and backup');
   await page.fill('dialog input[type=email]','demo@example.org');
   const pw=()=>page.fill('dialog input[type=password]','example-only');
-  await click('Forgot password?');await click('Send reset link');assert.ok(reset);
+  await click('Forgot password?');await click('Send reset link');await page.getByText(/If this account exists/).waitFor();assert.ok(reset);
   const login=async()=>{
     await page.fill('dialog input[type=email]','demo@example.org');await pw();await click('Sign in');
     await page.getByText(/Lifetime Premium active/).waitFor();

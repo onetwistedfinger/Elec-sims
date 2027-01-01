@@ -35,7 +35,7 @@ async function run(){
   const page=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true,serviceWorkers:'block'});
   const errors=[];
   page.on('pageerror',e=>errors.push(String(e)));
-  const html=read('index.html').replace('window.elecBackup={',()=> 'window.controls='+controls.toString()+';window.elecBackup={');
+  const html=read('index.html').replace('let premium=false','let premium=true').replace('window.elecBackup={',()=> 'window.controls='+controls.toString()+';window.elecBackup={');
   await page.route('**/*',r=>r.request().isNavigationRequest()?r.fulfill({body:html,contentType:'text/html;charset=utf-8'}):r.abort());
   await page.goto('http://localhost/');
   await page.evaluate(()=>window.controls());

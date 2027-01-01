@@ -97,7 +97,7 @@ async function main(){
     for(const html of [before,after]){
       const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
       page.on('pageerror',e=>errors.push(String(e)));
-      const source=html.replace('window.elecBackup={',()=> 'window.runBench='+scenario.toString()+';\nwindow.elecBackup={');
+      const source=html.replace("let premium=false","let premium=true").replace('window.elecBackup={',()=> 'window.runBench='+scenario.toString()+';\nwindow.elecBackup={');
       await page.route('**/*',r=>r.request().isNavigationRequest()
         ?r.fulfill({contentType:'text/html; charset=utf-8',body:source}):r.abort());
       await page.goto('http://localhost/');

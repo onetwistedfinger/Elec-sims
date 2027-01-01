@@ -8,7 +8,7 @@ async function run(){
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
  try{
   const page=await browser.newPage({locale:'en-US',viewport:{width:375,height:667},isMobile:true,hasTouch:true,serviceWorkers:'block'});
-  const html=readFileSync(resolve(__dirname,'..','index.html'),'utf8');
+  const html=readFileSync(resolve(__dirname,'..','index.html'),'utf8').replace('const nativeEdition=false','const nativeEdition=true');
   const errors=[];
   page.on('pageerror',err=>errors.push(String(err)));
   let row, conflict=false;
@@ -20,6 +20,7 @@ async function run(){
     if(url.pathname.endsWith('/signup'))return send({});
     if(url.pathname.endsWith('/token'))return send({access_token:'demo-token',user:{id:'demo',email:'demo@example.org'}});
     assert.equal(req.headers().authorization,'Bearer demo-token');
+    if(url.pathname.endsWith('/elec_premium'))return send([{granted_at:'2026-01-01'}]);
     if(url.pathname.endsWith('/logout'))return send({});
     if(req.method()==='POST')row={...req.postDataJSON(),revision:'one',saved_at:new Date().toISOString()};
     if(req.method()==='PATCH'&&conflict)return send([]);

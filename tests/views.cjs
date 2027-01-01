@@ -38,7 +38,7 @@ async function run(){
   const errors=[];
   p.on('pageerror',e=>errors.push(String(e)));
   p.on('console',m=>{if(/shader error|WebGL.*INVALID|context lost/i.test(m.text()))errors.push(m.text().slice(0,200))});
-  const html=fs.readFileSync(path.join(root,'index.html'),'utf8').replace('window.elecBackup={',()=> 'window.fixture='+fixture.toString()+';window.elecBackup={');
+  const html=fs.readFileSync(path.join(root,'index.html'),'utf8').replace('const nativeEdition=false','const nativeEdition=true').replace('let premium=false','let premium=true').replace('window.elecBackup={',()=> 'window.fixture='+fixture.toString()+';window.elecBackup={');
   await p.route('**/*',r=>r.request().isNavigationRequest()?r.fulfill({body:html,contentType:'text/html;charset=utf-8'}):r.request().url().endsWith('three.min.js')?r.fulfill({path:path.join(root,'vendor/three.min.js')}):r.abort());
   await p.goto('http://localhost/');
   const n=Number(process.argv[2]||1);

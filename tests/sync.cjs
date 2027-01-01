@@ -9,7 +9,7 @@ async function run(){
  try{
   let row,seq=0,refresh=0,stale=false;
   const errors=[];
-  const html=readFileSync(resolve(__dirname,'..','index.html'),'utf8');
+  const html=readFileSync(resolve(__dirname,'..','index.html'),'utf8').replace('const nativeEdition=false','const nativeEdition=true');
   const plans=()=>JSON.parse(row.payload).plans;
   async function device(){
    const p=await browser.newPage({locale:'en-US',viewport:{width:375,height:720},isMobile:true,hasTouch:true,serviceWorkers:'block'});
@@ -26,6 +26,7 @@ async function run(){
      return send({access_token:'demo-token',refresh_token:'demo-refresh-'+refresh,user:{id:'demo',email:'demo@example.org'}});
     }
     assert.equal(req.headers().authorization,'Bearer demo-token');
+    if(url.pathname.endsWith('/elec_premium'))return send([{granted_at:'2026-01-01'}]);
     if(url.pathname.endsWith('/logout'))return send({});
     if(req.method()==='PATCH'){
       if(stale){stale=false;row.revision=String(++seq);return send([])}

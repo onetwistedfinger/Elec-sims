@@ -8,7 +8,7 @@ async function run(){
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
  try{
   const page=await browser.newPage({locale:'fr-FR',viewport:{width:375,height:667},isMobile:true,hasTouch:true,serviceWorkers:'block'});
-  const html=readFileSync(resolve(__dirname,'..','index.html'),'utf8');
+  const html=readFileSync(resolve(__dirname,'..','index.html'),'utf8').replace('const nativeEdition=false','const nativeEdition=true').replace('let premium=false','let premium=true');
   const errors=[];
   page.on('pageerror',err=>errors.push(String(err)));
   await page.route('**/*',r=>r.request().isNavigationRequest()?r.fulfill({body:html,contentType:'text/html;charset=utf-8'}):r.abort());
