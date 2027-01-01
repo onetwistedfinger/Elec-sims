@@ -1,14 +1,24 @@
 # Elec Sims — Store listing draft
-Status: NOT submitted. French UI verified from source; English text is a translated store listing, not a claim that the UI is localized.
+Status: NOT submitted. French and English are available in the interface.
 
 ## Shared identity
 - App name: Elec Sims (check store availability).
 - Proposed package/bundle ID: com.onetwistedfinger.elecsims (confirm before first store registration).
 - Category recommendation: Education.
-- First store release version: current source version, 1.1.183.
+- First store release version: current source version, 1.1.199.
 - Support email, publisher identity, website, privacy policy URL: owner confirmation required.
-- Pricing: not decided; no in-app purchases, advertisements or subscription are included in this preflight.
+- Option A sets the French price at €14.99 for lifetime Premium. No monthly or annual fees. The current build has no checkout and all existing projects remain accessible.
 - Audience: general educational tool; answer age-rating questionnaires from the actual features. Do not select Kids category without specific review.
+
+## Premium launch plan
+
+The proposed implementation uses a free download and one permanent in-app unlock. See [the draft product record](premium.json) for the proposed identifier and localized text. Confirm identifiers before store registration. Display the store’s localized price at checkout.
+
+- Keep guest practice and the tutorial available. Preserve existing plans and exports.
+- Verify purchases and support restoration after reinstall. Test cancellation, pending approval, refunds and offline use before enabling sales.
+- Include web access in the same purchase. Link verified purchases to an optional Elec Sims account on a server. Prevent duplicate claims across accounts and handle revoked purchases.
+- Keep cloud storage separate from the purchase decision. Users can already transfer plans by export and import.
+- Publish the mobile and web access claim only after an end-to-end purchase and web sign-in test.
 
 ## French (primary)
 Subtitle: Simulateur électrique 2D/3D

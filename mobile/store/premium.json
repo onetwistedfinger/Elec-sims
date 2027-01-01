@@ -1,0 +1,21 @@
+{
+  "status": "draft",
+  "entitlement": "premium",
+  "productId": "com.onetwistedfinger.elecsims.premium.lifetime",
+  "appleType": "nonConsumable",
+  "googleType": "nonConsumable",
+  "referencePrice": { "country": "FR", "currency": "EUR", "minorUnits": 1499 },
+  "access": ["mobile", "web"],
+  "localizations": {
+    "fr": {
+      "name": "Elec Sims Premium à vie",
+      "description": "Un seul achat pour le mobile et le web.",
+      "restore": "Restaurer mes achats"
+    },
+    "en": {
+      "name": "Elec Sims Premium Lifetime",
+      "description": "One purchase for mobile and web access.",
+      "restore": "Restore purchases"
+    }
+  }
+}

@@ -25,3 +25,13 @@ if (process.argv[2]) {
   await writeFile(join(out,'native-settings.js'),settings);
 }
 console.log('Verified source transformation and JS syntax against production HTML v'+version);
+
+const offer = JSON.parse(await readFile(join(mobile,'store/premium.json'),'utf8'));
+assert.equal(offer.appleType,'nonConsumable');
+assert.equal(offer.googleType,'nonConsumable');
+assert.deepEqual(offer.referencePrice,{country:'FR',currency:'EUR',minorUnits:1499});
+assert.deepEqual(offer.access,['mobile','web']);
+for (const lang of ['fr','en']) {
+  const copy = offer.localizations[lang];
+  assert.ok(copy.name.length <= 30 && copy.description.length <= 45 && copy.restore);
+}
