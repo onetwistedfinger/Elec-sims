@@ -9,7 +9,7 @@ async function run(){
  try{
   let row,seq=0,refresh=0,stale=false;
   const errors=[];
-  const html=readFileSync(resolve(__dirname,'..','index.html'),'utf8').replace('const nativeEdition=false','const nativeEdition=true');
+  const html=readFileSync(resolve(__dirname,'..','.private/simulator.html'),'utf8').replace('const nativeEdition=false','const nativeEdition=true');
   const plans=()=>JSON.parse(row.payload).plans;
   async function device(){
    const p=await browser.newPage({locale:'en-US',viewport:{width:375,height:720},isMobile:true,hasTouch:true,serviceWorkers:'block'});

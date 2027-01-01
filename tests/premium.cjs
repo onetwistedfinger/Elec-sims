@@ -13,7 +13,7 @@ const checkLimits=()=>{
      try{window.elecBackup.restore({format:'elec-library',version:1,plans:[]})}catch{n++}
      return [data.rooms.length,libLoad().filter(p=>!p.auto).length,n];
     };
-const html=require('node:fs').readFileSync(__dirname+'/../index.html','utf8');
+const html=require('node:fs').readFileSync(__dirname+'/../.private/simulator.html','utf8');
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
  try{

@@ -12,7 +12,7 @@ const base=process.argv[2]||'8887dfadc83596086d6e85e950fe2544a6143703';
 const runs=Number(process.argv[3]||16);
 assert(Number.isInteger(runs)&&runs>0);
 const before=execFileSync('git',['show',base+':index.html'],{cwd:root,encoding:'utf8',maxBuffer:16*1024*1024});
-const after=readFileSync(resolve(root,'index.html'),'utf8');
+const after=readFileSync(resolve(root,'.private/simulator.html'),'utf8');
 
 // Injecté uniquement en mémoire dans la copie de test.
 function scenario(){
